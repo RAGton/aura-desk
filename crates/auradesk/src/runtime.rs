@@ -589,6 +589,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             crate::ipc::aura::chat_sessions_create,
             crate::ipc::aura::chat_sessions_get,
             crate::ipc::aura::chat_sessions_rename,
+            crate::ipc::aura::chat_sessions_auto_title,
             crate::ipc::aura::chat_sessions_set_status,
             crate::ipc::aura::chat_sessions_delete,
             crate::ipc::aura::context_engine_inspect,

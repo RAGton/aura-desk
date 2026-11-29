@@ -1019,7 +1019,16 @@ function runBrowserHermesPrompt(
     };
   }
 
-  if (lower.includes("resumo") || lower.includes("summary") || lower === "status") {
+  // The quick action sends the localized prompt ("Resuma o meu dia." /
+  // "Summarize my day."), so the intent is matched on the stem and not on
+  // the exact word.
+  if (
+    lower.includes("resumo") ||
+    lower.includes("resum") ||
+    lower.includes("summar") ||
+    lower.includes("summary") ||
+    lower === "status"
+  ) {
     const today = todayStr();
     const now = Date.now();
     const open = db.tasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
@@ -2882,6 +2891,12 @@ export const sessionsApi = {
     wrapInvoke<ChatSession | null>("chat_sessions_get", { sessionId }),
   rename: (sessionId: string, title: string): Promise<ChatSession> =>
     wrapInvoke<ChatSession>("chat_sessions_rename", { sessionId, title }),
+  /**
+   * Names the conversation from its own context. The backend keeps the
+   * current title when it was written by the user.
+   */
+  autoTitle: (sessionId: string): Promise<ChatSession> =>
+    wrapInvoke<ChatSession>("chat_sessions_auto_title", { sessionId }),
   setStatus: (sessionId: string, status: string): Promise<ChatSession> =>
     wrapInvoke<ChatSession>("chat_sessions_set_status", { sessionId, status }),
   /**

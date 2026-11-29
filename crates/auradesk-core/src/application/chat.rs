@@ -66,6 +66,182 @@ fn ensure_session_row(
     Ok(())
 }
 
+/// True when a session title is still the generic placeholder, meaning the
+/// automatic title generator is allowed to replace it.
+///
+/// A title the user typed by hand is not generic, so it is never replaced.
+pub fn is_generic_session_title(title: &str) -> bool {
+let clean = title.trim();
+if clean.is_empty() {
+    return true;
+}
+if matches!(
+    clean,
+    "Aura Main Session"
+        | "sessions.defaultTitle"
+        | "sessions.newTitle"
+        | "sessions.untitledSession"
+        | "default"
+) {
+    return true;
+}
+if clean.starts_with("aura-") && clean.len() == 15 {
+    // The `aura-YYYY-MM-DD` placeholder written when the session was
+    // created without a title.
+    return true;
+}
+false
+}
+
+/// Build a conversation title from the real context of the conversation.
+///
+/// The title is derived from the first exchange: the user's own words, with
+/// the conversational filler removed, and the assistant's answer as the
+/// fallback. It is never the whole message, and it never ends mid-word.
+pub fn derive_conversation_title(user_message: &str, assistant_message: Option<&str>) -> String {
+let from_user = title_candidate(user_message);
+if !from_user.is_empty() {
+    return from_user;
+}
+if let Some(assistant) = assistant_message {
+    let from_assistant = title_candidate(assistant);
+    if !from_assistant.is_empty() {
+        return from_assistant;
+    }
+}
+String::new()
+}
+
+/// Turn a message into a short title candidate.
+fn title_candidate(message: &str) -> String {
+let collapsed = message.split_whitespace().collect::<Vec<_>>().join(" ");
+let trimmed = collapsed.trim();
+if trimmed.is_empty() {
+    return String::new();
+}
+
+// Keep only the first sentence: a title is the subject of the request,
+// not the whole paragraph.
+let mut sentence = String::new();
+for ch in trimmed.chars() {
+    if ch == '.' || ch == '!' || ch == '?' || ch == ';' {
+        break;
+    }
+    sentence.push(ch);
+}
+let sentence = if sentence.trim().is_empty() {
+    trimmed.to_string()
+} else {
+    sentence
+};
+
+// Drop the conversational opener: "preciso configurar ..." becomes
+// "configurar ...".
+let lower = sentence.trim().to_ascii_lowercase();
+    const OPENERS: [&str; 20] = [
+        "por favor, ",
+        "por favor ",
+        "please, ",
+        "please ",
+        "olá, ",
+        "ola, ",
+        "oi, ",
+        "preciso que ",
+        "preciso de ",
+        "preciso ",
+        "quero que ",
+        "quero ",
+        "gostaria de ",
+        "me ajude a ",
+        "como faço para ",
+        "como posso ",
+        "como ",
+        "qual o jeito de ",
+        "me explique como ",
+        "me mostra como ",
+    ];
+    let mut body = sentence.trim();
+    for opener in OPENERS {
+        if lower.starts_with(opener) {
+            body = body[opener.len()..].trim_start();
+            break;
+        }
+    }
+    let body = body.trim().trim_end_matches(['.', '!', '?', ';', ',', ':']);
+    if body.is_empty() {
+        return String::new();
+    }
+
+    // A request that starts with a verb describes an action; the title names
+    // the subject: "configurar um servidor Proxmox" becomes "Servidor
+    // Proxmox".
+    let body = strip_leading_verb(body);
+    // The article is only dropped when enough words are left to describe
+    // the subject.
+    let body = strip_leading_article(&body);
+
+    // Cap the title on a word boundary.
+    const MAX: usize = 48;
+    if body.chars().count() <= MAX {
+        return capitalize(&body);
+    }
+    let head: String = body.chars().take(MAX).collect();
+    let cut = head.rfind(' ').unwrap_or(MAX);
+    let head = head[..cut].trim_end();
+    if head.is_empty() {
+        return String::new();
+    }
+    format!("{}…", capitalize(&head))
+}
+
+/// Remove the verb that opens a request, when the request starts with one.
+fn strip_leading_verb(text: &str) -> String {
+    const VERBS: [&str; 24] = [
+        "configurar", "criar", "fazer", "gerar", "analisar", "revisar", "organizar",
+        "preparar", "instalar", "migrar", "buscar", "montar", "definir", "escrever",
+        "enviar", "marcar", "agendar", "planejar", "implementar", "backupar",
+        "publicar", "atualizar", "explicar", "traduzir",
+    ];
+    let lower = text.to_ascii_lowercase();
+    for verb in VERBS {
+        if lower.starts_with(verb) {
+            let rest = text[verb.len()..].trim_start();
+            // Only drop the verb when enough words are left to describe the
+            // subject on their own.
+            if rest.split_whitespace().count() >= 3 {
+                return rest.to_string();
+            }
+            return text.to_string();
+        }
+    }
+    text.to_string()
+}
+
+/// Drop the article that opens a noun phrase, when enough words are left.
+fn strip_leading_article(text: &str) -> String {
+    const ARTICLES: [&str; 6] = ["um ", "uma ", "o ", "a ", "os ", "as "];
+    let lower = text.to_ascii_lowercase();
+    for article in ARTICLES {
+        if lower.starts_with(article) {
+            let rest = text[article.len()..].trim_start();
+            if rest.split_whitespace().count() >= 2 {
+                return rest.to_string();
+            }
+            return text.to_string();
+        }
+    }
+    text.to_string()
+}
+
+/// Uppercase the first letter of a title candidate.
+fn capitalize(text: &str) -> String {
+let mut chars = text.chars();
+match chars.next() {
+    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+    None => String::new(),
+}
+}
+
 impl<'a> ChatService<'a> {
     pub fn new(db: &'a Db) -> Self {
         Self { db }
@@ -84,7 +260,9 @@ impl<'a> ChatService<'a> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(derive_title)
-            .unwrap_or_else(|| format!("aura-{}", &now_iso[..10]));
+            // The generic title is the same key the browser build uses, so
+            // both runtimes show the same translated placeholder.
+            .unwrap_or_else(|| "sessions.untitledSession".to_string());
         let clean_model = model.map(str::trim).filter(|s| !s.is_empty());
         let clean_provider = provider.map(str::trim).filter(|s| !s.is_empty());
 
@@ -229,7 +407,7 @@ impl<'a> ChatService<'a> {
         Ok(sessions)
     }
 
-    /// Rename an existing session.
+/// Rename an existing session.
     pub fn rename_session(&self, session_id: &str, title: &str) -> Result<ChatSession, CoreError> {
         let sid = session_id.trim();
         let clean_title = title.trim();
@@ -250,6 +428,68 @@ impl<'a> ChatService<'a> {
         drop(conn);
         self.get_session(sid)?
             .ok_or_else(|| CoreError::not_found("chat_session", sid))
+    }
+
+    /// Generate the title of a conversation from its own context.
+    ///
+    /// The title is only replaced when the current one is still the generic
+    /// placeholder, so a title the user wrote by hand is preserved. The
+    /// operation is idempotent: a session that already has a real title is
+    /// returned untouched.
+    pub fn auto_title_session(&self, session_id: &str) -> Result<ChatSession, CoreError> {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return Err(CoreError::validation(
+                "session_id",
+                "session_id cannot be empty",
+            ));
+        }
+        let session = self
+            .get_session(sid)?
+            .ok_or_else(|| CoreError::not_found("chat_session", sid))?;
+        if !is_generic_session_title(&session.title) {
+            return Ok(session);
+        }
+        let (first_user, first_assistant) = self.first_exchange(sid)?;
+        let title = derive_conversation_title(&first_user, first_assistant.as_deref());
+        if title.trim().is_empty() {
+            return Ok(session);
+        }
+        self.rename_session(sid, &title)
+    }
+
+    /// Read the first user message and the first assistant answer of a
+    /// session, in chronological order.
+    fn first_exchange(&self, session_id: &str) -> Result<(String, Option<String>), CoreError> {
+        let conn = self.db.reader();
+        let mut stmt = conn
+            .prepare(
+                "SELECT role, content FROM chat_messages
+                 WHERE session_id = ?1 AND role IN ('user', 'assistant')
+                 ORDER BY created_at ASC, rowid ASC",
+            )
+            .map_err(|e| CoreError::internal(format!("first_exchange prepare: {e}")))?;
+        let rows = stmt
+            .query_map(params![session_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|e| CoreError::internal(format!("first_exchange query: {e}")))?;
+
+        let mut first_user = String::new();
+        let mut first_assistant: Option<String> = None;
+        for row in rows {
+            let (role, content) =
+                row.map_err(|e| CoreError::internal(format!("first_exchange row: {e}")))?;
+            if role == "user" && first_user.is_empty() {
+                first_user = content;
+            } else if role == "assistant" && first_assistant.is_none() {
+                first_assistant = Some(content);
+            }
+            if !first_user.is_empty() && first_assistant.is_some() {
+                break;
+            }
+        }
+        Ok((first_user, first_assistant))
     }
 
     /// Archive or reactivate a session (`active` or `archived`).
@@ -426,7 +666,9 @@ impl<'a> ChatService<'a> {
         let next_title = if role == "user"
             && (existing_title == "sessions.untitledSession" || existing_title.starts_with("aura-"))
         {
-            derive_title(&content)
+            // The conversation names itself: the title is derived from the
+            // message the user wrote, not from the raw text of the message.
+            derive_conversation_title(&content, None)
         } else {
             existing_title
         };
@@ -520,7 +762,9 @@ impl<'a> ChatService<'a> {
         let next_title = if role == "user"
             && (existing_title == "sessions.untitledSession" || existing_title.starts_with("aura-"))
         {
-            derive_title(&content)
+            // The conversation names itself: the title is derived from the
+            // message the user wrote, not from the raw text of the message.
+            derive_conversation_title(&content, None)
         } else {
             existing_title
         };
@@ -797,5 +1041,65 @@ mod tests {
         assert_eq!(defaulted.session_id, DEFAULT_CHAT_SESSION);
         let default_session = svc.get_session(DEFAULT_CHAT_SESSION).unwrap().unwrap();
         assert_eq!(default_session.message_count, 1);
+    }
+
+    #[test]
+    fn derives_a_title_from_the_conversation_and_not_from_the_whole_message() {
+        let title = derive_conversation_title(
+            "Preciso configurar um servidor Proxmox com armazenamento ZFS.",
+            Some("Vamos começar pelo pool de discos."),
+        );
+        assert_eq!(title, "Servidor Proxmox com armazenamento ZFS");
+        assert!(!title.contains("..."), "the title must not be a truncated message");
+        assert!(!title.ends_with('.'), "the title must not end with a full stop");
+    }
+
+    #[test]
+    fn a_very_long_request_is_capped_on_a_word_boundary() {
+        let long = "planejar uma migração completa do banco de dados postgres para \
+                    a nova arquitetura distribuída do aura sem perder nenhum registro";
+        let title = derive_conversation_title(long, None);
+        assert!(title.chars().count() <= 49, "title was too long: {title}");
+        assert!(title.ends_with('…'));
+        assert!(!title.contains("  "), "the title must not break mid-word");
+    }
+
+    #[test]
+    fn auto_title_names_the_conversation_and_keeps_a_title_written_by_the_user() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+
+        let session = svc.create_session(None, None, None).unwrap();
+        svc.append(NewChatMessage {
+            session_id: session.id.clone(),
+            role: "user".into(),
+            content: "Como faço para backupar o servidor?".into(),
+            provider: None,
+            model: None,
+            area_id: None,
+        })
+        .unwrap();
+
+        let titled = svc.auto_title_session(&session.id).unwrap();
+        assert_eq!(titled.title, "Backupar o servidor");
+
+        // A second call does not rename the conversation again.
+        let again = svc.auto_title_session(&session.id).unwrap();
+        assert_eq!(again.title, "Backupar o servidor");
+
+        // A title written by the user is preserved.
+        let renamed = svc.rename_session(&session.id, "Meu plano de backup").unwrap();
+        assert_eq!(renamed.title, "Meu plano de backup");
+        let kept = svc.auto_title_session(&session.id).unwrap();
+        assert_eq!(kept.title, "Meu plano de backup");
+    }
+
+    #[test]
+    fn a_new_session_starts_with_the_generic_placeholder_of_the_ui() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+        let session = svc.create_session(None, None, None).unwrap();
+        assert_eq!(session.title, "sessions.untitledSession");
+        assert!(is_generic_session_title(&session.title));
     }
 }

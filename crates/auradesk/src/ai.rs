@@ -316,7 +316,7 @@ pub fn send_chat_prompt(
     // Hermes CLI or deterministic offline fallback (preserves full existing proposal workflow)
     let prefer_hermes_cli =
         resolved.active == AiProviderKind::HermesCli || (use_cli_hint && resolved.hermes_cli);
-    let reply = crate::hermes::handle_chat_prompt(app, db, trimmed, prefer_hermes_cli)?;
+    let reply = crate::hermes::handle_chat_prompt(app, db, trimmed, prefer_hermes_cli, &sid)?;
     if !reply.streaming && !reply.reply_text.trim().is_empty() {
         let _ = ChatService::new(db).append(NewChatMessage {
             session_id: sid,

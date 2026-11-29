@@ -43,6 +43,7 @@ import {
   proposalsApi,
   remindersApi,
   routinesApi,
+  sessionsApi,
   settingsApi,
   tasksApi,
   updaterApi,
@@ -205,6 +206,17 @@ export function AppShell() {
   const [settingsMap, setSettingsMap] = useState<Record<string, unknown>>({});
 
   const popupAlert = useMemo(() => alerts[0] ?? null, [alerts]);
+  // A normal-severity alert must never take over the whole window: the browser
+  // build shows the alert as a full-screen overlay, so a routine "focus
+  // completed" notification would replace the entire app. Only an urgent
+  // alert, or any alert while the screen lock is on, is allowed to block.
+  // The remaining alerts stay visible in the nav badge, the dashboard widget
+  // and the reminders page.
+  const blockingPopupAlert = useMemo(() => {
+    if (!popupAlert) return null;
+    const blocking = popupAlert.severity === "urgent" || settingsMap["reminders.block_screen"] === true;
+    return blocking ? popupAlert : null;
+  }, [popupAlert, settingsMap]);
 
   const [statusBanner, setStatusBanner] = useState<{
     text: string;
@@ -250,6 +262,36 @@ export function AppShell() {
   const toastTimeoutRef = useRef<number | null>(null);
   const pomodoroSyncRef = useRef<(pomo: PomodoroSession | null) => void>(() => {});
   const mountedRef = useRef<boolean>(true);
+  const sessionBootstrappedRef = useRef<boolean>(false);
+
+  // The app always opens on a fresh conversation. The previous one stays in
+  // the history and no message is lost. The conversation is created once per
+  // launch — not on every render, and not when the user switches tabs.
+  useEffect(() => {
+    if (sessionBootstrappedRef.current) return;
+    sessionBootstrappedRef.current = true;
+    let active = true;
+    void (async () => {
+      try {
+        const list = await sessionsApi.list(null, "active");
+        const newest = Array.isArray(list) ? list[0] : null;
+        // Reusing an empty conversation is the same as creating a new one,
+        // and it keeps the history free of abandoned empty entries.
+        if (newest && newest.messageCount === 0) {
+          if (active) setActiveSessionId(newest.id);
+          return;
+        }
+        const created = await sessionsApi.create(null);
+        if (active && created?.id) setActiveSessionId(created.id);
+      } catch {
+        // The backend is unreachable: keep the default session so the chat
+        // still opens.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -1505,9 +1547,9 @@ export function AppShell() {
         </>
       )}
 
-      {!isTauriRuntime() && (
+      {!isTauriRuntime() && blockingPopupAlert && (
         <ReminderModal
-          alert={popupAlert}
+          alert={blockingPopupAlert}
           locked={blockScreenEnabled}
           playSound={soundEnabled}
           onResolve={handlePopupResolve}

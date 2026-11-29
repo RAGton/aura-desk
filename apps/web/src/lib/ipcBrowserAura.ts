@@ -1172,6 +1172,143 @@ function recordAgentEvent(
   return record;
 }
 
+/**
+ * Returns the session with the given id, creating it when it is unknown.
+ *
+ * Falling back to another session would write the messages of one
+ * conversation into another one.
+ */
+function ensureBrowserSession(
+  sessions: ChatSession[],
+  sid: string,
+  nowIso: string,
+  db: BrowserAuraStateSlice
+): ChatSession {
+  const found = sessions.find((s) => s.id === sid);
+  if (found) return found;
+  const created: ChatSession = {
+    ...defaultChatSession(nowIso, db.settings),
+    id: sid,
+    title: "sessions.untitledSession",
+  };
+  sessions.unshift(created);
+  return created;
+}
+
+/** True when a session title is still the generic placeholder. */
+function isGenericBrowserSessionTitle(title: string | undefined | null): boolean {
+  const clean = (title ?? "").trim();
+  if (!clean) return true;
+  if (
+    clean === "Aura Main Session" ||
+    clean === "sessions.defaultTitle" ||
+    clean === "sessions.newTitle" ||
+    clean === "sessions.untitledSession" ||
+    clean === "default"
+  ) {
+    return true;
+  }
+  return /^aura-\d{4}-\d{2}-\d{2}$/.test(clean);
+}
+
+/**
+ * Builds a conversation title from the real context of the conversation.
+ *
+ * Mirrors the Rust `derive_conversation_title`: the user's own words with
+ * the conversational opener removed, capped on a word boundary, with the
+ * assistant's answer as the fallback.
+ */
+function deriveBrowserSessionTitle(
+  userMessage: string,
+  assistantMessage?: string | null
+): string {
+  const candidate = (raw: string): string => {
+    const collapsed = raw.split(/\s+/).filter(Boolean).join(" ").trim();
+    if (!collapsed) return "";
+    let sentence = "";
+    for (const ch of collapsed) {
+      if (ch === "." || ch === "!" || ch === "?" || ch === ";") break;
+      sentence += ch;
+    }
+    const body = (sentence.trim() || collapsed).trim();
+    const lower = body.toLowerCase();
+    const openers = [
+      "por favor, ",
+      "por favor ",
+      "please, ",
+      "please ",
+      "olá, ",
+      "ola, ",
+      "oi, ",
+      "preciso que ",
+      "preciso de ",
+      "preciso ",
+      "quero que ",
+      "quero ",
+      "gostaria de ",
+      "me ajude a ",
+    ];
+    let stripped = body;
+    for (const opener of openers) {
+      if (lower.startsWith(opener)) {
+        stripped = body.slice(opener.length).trimStart();
+        break;
+      }
+    }
+    stripped = stripped.replace(/[.!?:;,]+$/, "").trim();
+    if (!stripped) return "";
+    stripped = stripBrowserLeadingVerb(stripped);
+    stripped = stripBrowserLeadingArticle(stripped);
+    const max = 48;
+    if (stripped.length <= max) {
+      return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+    }
+    const head = stripped.slice(0, max);
+    const cut = head.lastIndexOf(" ");
+    const trimmed = (cut > 0 ? head.slice(0, cut) : head).trim();
+    if (!trimmed) return "";
+    return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}…`;
+  };
+
+  const fromUser = candidate(userMessage);
+  if (fromUser) return fromUser;
+  if (assistantMessage) return candidate(assistantMessage);
+  return "";
+}
+
+/** Removes the verb that opens a request, when enough words are left. */
+function stripBrowserLeadingVerb(text: string): string {
+  const verbs = [
+    "configurar", "criar", "fazer", "gerar", "analisar", "revisar", "organizar",
+    "preparar", "instalar", "migrar", "buscar", "montar", "definir", "escrever",
+    "enviar", "marcar", "agendar", "planejar", "implementar", "backupar",
+    "publicar", "atualizar", "explicar", "traduzir",
+  ];
+  const lower = text.toLowerCase();
+  for (const verb of verbs) {
+    if (lower.startsWith(verb)) {
+      const rest = text.slice(verb.length).trimStart();
+      if (rest.split(/\s+/).filter(Boolean).length >= 3) return rest;
+      return text;
+    }
+  }
+  return text;
+}
+
+/** Drops the article that opens a noun phrase, when enough words are left. */
+function stripBrowserLeadingArticle(text: string): string {
+  const articles = ["um ", "uma ", "o ", "a ", "os ", "as "];
+  const lower = text.toLowerCase();
+  for (const article of articles) {
+    if (lower.startsWith(article)) {
+      const rest = text.slice(article.length).trimStart();
+      if (rest.split(/\s+/).filter(Boolean).length >= 2) return rest;
+      return text;
+    }
+  }
+  return text;
+}
+
 export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
   cmd: string,
   deps: BrowserAuraDeps<TDb>
@@ -2725,6 +2862,29 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       return { handled: true, result: found };
     }
 
+    case "chat_sessions_auto_title": {
+      const sessions = ensureSessions(db, nowIso);
+      const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
+      const found = sessions.find((s) => s.id === sid);
+      if (!found) throw new Error(`session_not_found: ${sid}`);
+      // A title that is not the generic placeholder was written by the user:
+      // it is kept.
+      if (!isGenericBrowserSessionTitle(found.title)) {
+        return { handled: true, result: found };
+      }
+      const messages = (db.chatMessages ?? []).filter((m) => m.sessionId === sid);
+      const firstUser = messages.find((m) => m.role === "user")?.content ?? "";
+      const firstAssistant = messages.find((m) => m.role === "assistant")?.content;
+      const title = deriveBrowserSessionTitle(firstUser, firstAssistant);
+      if (!title) {
+        return { handled: true, result: found };
+      }
+      found.title = title;
+      found.updatedAt = nowIso;
+      saveBrowserDb(db);
+      return { handled: true, result: found };
+    }
+
     case "chat_sessions_set_status": {
       const sessions = ensureSessions(db, nowIso);
       const sid = String(args.sessionId ?? args.session_id ?? DEFAULT_SESSION_ID);
@@ -2761,7 +2921,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
     case "chat_append": {
       const sessions = ensureSessions(db, nowIso);
       const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
-      const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const session = ensureBrowserSession(sessions, sid, nowIso, db);
       const rawRole = String(args.role ?? "user").trim().toLowerCase();
       const role: PersistedChatMessage["role"] =
         rawRole === "assistant" || rawRole === "system" ? rawRole : "user";
@@ -2846,7 +3006,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       if (!prompt.trim()) throw new Error("prompt is required");
       const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
       const sessions = ensureSessions(db, nowIso);
-      const sess = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const sess = ensureBrowserSession(sessions, sid, nowIso, db);
       const reply = runBrowserHermesPrompt(db, prompt, nowIso);
       if (!Array.isArray(db.chatMessages)) db.chatMessages = [];
       db.chatMessages.push({
@@ -2926,7 +3086,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
     case "context_engine_inspect": {
       const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
       const sessions = ensureSessions(db, nowIso);
-      const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const session = ensureBrowserSession(sessions, sid, nowIso, db);
       const sessMsgs = (db.chatMessages ?? []).filter((m) => m.sessionId === session.id);
       const { layers, totalTokens } = buildContextLayers(db, session, sessMsgs);
       const tokenBudget = Math.max(1024, session.tokenBudget);
@@ -2950,7 +3110,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
       const reason = asStr(args.reason) ?? "manual_compress";
       const sessions = ensureSessions(db, nowIso);
-      const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const session = ensureBrowserSession(sessions, sid, nowIso, db);
       const sessMsgs = (db.chatMessages ?? []).filter((m) => m.sessionId === session.id);
       const splitAt = Math.max(0, sessMsgs.length - Math.min(4, sessMsgs.length));
       const older = sessMsgs.slice(0, splitAt);
@@ -3002,7 +3162,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
     case "context_engine_build": {
       const sessions = ensureSessions(db, nowIso);
       const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
-      const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const session = ensureBrowserSession(sessions, sid, nowIso, db);
       const userPrompt = asStr(args.userPrompt ?? args.user_prompt);
       const sessMsgs = (db.chatMessages ?? []).filter((m) => m.sessionId === session.id);
       const { layers, totalTokens } = buildContextLayers(db, session, sessMsgs);
