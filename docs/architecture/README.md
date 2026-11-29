@@ -15,6 +15,7 @@ phases extend the same structure without re-architecting.
 | **ADRs** | `docs/decisions/0001-…-0013-…` + `docs/architecture/ADR-0014-…`, `ADR-0016-…` | Architectural decision records (13 in `docs/decisions/`, 2 in `docs/architecture/`). |
 | **Agent Engine** | `docs/architecture/ADR-0016-agent-engine.md` | ADR-0016: AuraDesk's own agent execution runtime — boundary, lifecycle, plan-as-data, tool model, model provider, planner, context, memory port, persistence, control, observability, security, concurrency. |
 | **Agent Engine status** | `docs/AGENT_ENGINE_STATUS.md` | Measured state of the engine (2026-11-29), documentation↔code divergences, gate status, and the ordered resumption plan. |
+| **UI Overhaul status** | `docs/UI_OVERHAUL_STATUS.md` | State of the UI overhaul, conversation experience and multi-provider engine (2026-11-29): the screen inventory, the corrections, the thirteen mandatory scenarios and the open decisions. |
 | **Dependency audit** | `docs/licensing/dependency-license-audit.md` | Preliminary (documentary). All declared deps A- or B-grade; 0 C-grade. Re-audit after lockfiles. |
 | **CI** | `.github/workflows/ci.yml`, `release.yml` | Linux/macOS/Windows build, Tauri release on tags. |
 
