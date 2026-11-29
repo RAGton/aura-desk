@@ -61,6 +61,8 @@ export interface SettingDef {
   placeholder?: string;
   numericValue?: boolean;
   visualField?: keyof VisualPrefs;
+  /** The value is a credential: the field is masked. */
+  secret?: boolean;
   group: SettingsGroupKey;
 }
 
@@ -95,7 +97,6 @@ export const SETTINGS_DEF: SettingDef[] = [
     type: "select",
     numericValue: true,
     options: [
-      { value: "3", label: "3s" },
       { value: "5", label: "5s" },
       { value: "10", label: "10s" },
       { value: "15", label: "15s" },
@@ -346,6 +347,7 @@ export const SETTINGS_DEF: SettingDef[] = [
     descriptionKey: "settings.items.aiApiKey.description",
     type: "string",
     placeholder: "sk-...",
+    secret: true,
     group: "ai",
   },
   {
@@ -503,7 +505,9 @@ export function defaultFor(s: SettingDef): unknown {
     case "reminders.block_screen":
       return false;
     case "alerts.max_queue_size":
-      return 20;
+      // The seeded value of the backend — a different number here would
+      // promise a queue the alerts service does not keep.
+      return 50;
     case "proposals.ttl_hours":
       return 24;
     case "routine.daily_planning_time":

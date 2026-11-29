@@ -96,7 +96,8 @@ export function SettingRow({
           <Input
             containerClassName="w-40"
             aria-label={t(def.labelKey)}
-            type="text"
+            // A credential is never shown in clear text on the screen.
+            type={def.secret ? "password" : "text"}
             placeholder={def.placeholder ?? ""}
             value={value == null ? "" : String(value)}
             onChange={(e) => onChange(e.target.value)}

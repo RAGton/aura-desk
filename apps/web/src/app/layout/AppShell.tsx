@@ -238,6 +238,11 @@ export function AppShell() {
     });
   }, []);
 
+  // The top navigation can be folded away. The header always keeps a
+  // button to bring it back — a navigation that cannot be reached is a
+  // navigation that does not exist.
+  const [topNavHidden, setTopNavHidden] = useState(false);
+
   // Core info floating menu
   const [coreMenuOpen, setCoreMenuOpen] = useState(false);
   const coreMenuRef = useRef<HTMLDivElement>(null);
@@ -945,8 +950,11 @@ export function AppShell() {
   ];
 
   const renderNavSection = () => {
-    if (!isSidebar && sidebarMode !== "hidden") {
-      // Top nav – unchanged
+    if (!isSidebar) {
+      // Top nav — the mode of the sidebar does not apply here: the top
+      // navigation is folded away by its own switch, not by the mode of a
+      // sidebar that does not exist.
+      if (topNavHidden) return null;
       return (
         <nav
           aria-label={t("app.title")}
@@ -1325,16 +1333,48 @@ export function AppShell() {
       {/* Top Header with Winged Notebook Logo + Quick Controls + Language Switcher */}
       <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          {/* Logo clicável – cicla sidebar: full → ícones → oculto */}
+          {/* Logo clicável – na barra lateral cicla o modo; na navegação
+              superior dobra e desdobra a própria navegação. */}
           <button
             type="button"
-            onClick={cycleSidebar}
-            title={sidebarMode === "full" ? "Recolher barra lateral" : sidebarMode === "icons" ? "Ocultar barra lateral" : "Mostrar barra lateral"}
-            aria-label="Alternar barra lateral"
+            onClick={() => {
+              if (isSidebar) {
+                cycleSidebar();
+                return;
+              }
+              setTopNavHidden((hidden) => !hidden);
+            }}
+            title={
+              isSidebar
+                ? sidebarMode === "full"
+                  ? "Recolher barra lateral"
+                  : sidebarMode === "icons"
+                    ? "Ocultar barra lateral"
+                    : "Mostrar barra lateral"
+                : topNavHidden
+                  ? "Mostrar navegação"
+                  : "Ocultar navegação"
+            }
+            aria-label={
+              isSidebar ? "Alternar barra lateral" : topNavHidden ? "Mostrar navegação" : "Ocultar navegação"
+            }
             className="inline-flex items-center justify-center rounded-xl shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             <AuraDeskLogo size={34} animated={false} />
           </button>
+          {/* The way back to a folded navigation. */}
+          {!isSidebar && topNavHidden && (
+            <button
+              type="button"
+              onClick={() => setTopNavHidden(false)}
+              aria-label="Mostrar navegação"
+              title="Mostrar navegação"
+              data-testid="app-shell-show-nav"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            >
+              <PanelTop className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1
@@ -1411,7 +1451,8 @@ export function AppShell() {
             onClick={handleToggleNavLayout}
             aria-label={isSidebar ? t("app.navTop") : t("app.navSidebar")}
             title={isSidebar ? t("app.navTop") : t("app.navSidebar")}
-            className="hidden md:inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            data-testid="app-shell-toggle-nav-layout"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             {isSidebar ? (
               <PanelTop className="h-4 w-4" aria-hidden="true" />
