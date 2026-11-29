@@ -47,6 +47,11 @@ import type {
   PrivatePluginAuditEntry,
   PrivatePluginManifest,
   PrivatePluginRecord,
+  CredentialRecord,
+  ProviderCandidate,
+  ProviderInput,
+  ProviderProbeResult,
+  ProviderRecord,
   EventDispatchResult,
   ExecutePluginActionInput,
   SelectedCapability,
@@ -2932,6 +2937,77 @@ export const sessionsApi = {
     }),
   delete: (sessionId: string): Promise<void> =>
     wrapInvoke<void>("chat_sessions_delete", { sessionId }),
+};
+
+export const providersApi = {
+  /** Every registered provider, with its credentials (never the secrets). */
+  list: (): Promise<ProviderRecord[]> =>
+    wrapInvoke<ProviderRecord[]>("providers_list"),
+  /** Creates or updates a provider. */
+  upsert: (input: ProviderInput): Promise<ProviderRecord> =>
+    wrapInvoke<ProviderRecord>("provider_upsert", {
+      id: input.id ?? null,
+      name: input.name,
+      kind: input.kind,
+      baseUrl: input.baseUrl ?? null,
+      defaultModel: input.defaultModel ?? null,
+      models: input.models ?? [],
+      priority: input.priority ?? null,
+      enabled: input.enabled ?? null,
+      supportsTools: input.supportsTools ?? null,
+      supportsVision: input.supportsVision ?? null,
+    }),
+  /** Removes a provider and its credentials. */
+  remove: (providerId: string): Promise<void> =>
+    wrapInvoke<void>("provider_delete", { providerId }),
+  /** The provider that serves the requests, when one is selected. */
+  active: (): Promise<string | null> => wrapInvoke<string | null>("provider_active"),
+  /** Selects the provider that serves the requests. */
+  setActive: (providerId: string | null): Promise<void> =>
+    wrapInvoke<void>("provider_set_active", { providerId: providerId ?? null }),
+  /** Registers a credential. The secret never comes back. */
+  addCredential: (
+    providerId: string,
+    label: string,
+    secret: string,
+    priority?: number
+  ): Promise<CredentialRecord> =>
+    wrapInvoke<CredentialRecord>("provider_credential_add", {
+      providerId,
+      label,
+      secret,
+      priority: priority ?? null,
+      enabled: null,
+    }),
+  /** Updates the metadata of a credential. */
+  updateCredential: (
+    credentialId: string,
+    patch: { label?: string | null; enabled?: boolean | null; priority?: number | null }
+  ): Promise<CredentialRecord> =>
+    wrapInvoke<CredentialRecord>("provider_credential_update", {
+      credentialId,
+      label: patch.label ?? null,
+      enabled: patch.enabled ?? null,
+      priority: patch.priority ?? null,
+    }),
+  /** Replaces the secret of a credential. */
+  rotateCredential: (credentialId: string, secret: string): Promise<CredentialRecord> =>
+    wrapInvoke<CredentialRecord>("provider_credential_rotate", { credentialId, secret }),
+  /** Removes a credential and its secret. */
+  removeCredential: (credentialId: string): Promise<void> =>
+    wrapInvoke<void>("provider_credential_delete", { credentialId }),
+  /** The order the providers and credentials would be tried in. */
+  resolve: (): Promise<ProviderCandidate[]> =>
+    wrapInvoke<ProviderCandidate[]>("providers_resolve"),
+  /** Tests a credential against its provider. */
+  test: (
+    providerId: string,
+    credentialId?: string | null
+  ): Promise<ProviderProbeResult> =>
+    wrapInvoke<ProviderProbeResult>("provider_test", {
+      providerId,
+      credentialId: credentialId ?? null,
+    }),
 };
 
 export const contextEngineApi = {

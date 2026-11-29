@@ -331,7 +331,58 @@
     "loadError": "Não foi possível carregar os relatórios. Tente novamente.",
     "emptyHint": "Conclua um ciclo Pomodoro ou finalize tarefas para preencher seu histórico de 14 dias."
   },
-  "settings": {
+  "settings": {"providers": {
+    "activeBadge": "Principal",
+    "title": "Providers e credenciais",
+    "subtitle": "Mantenha vários providers e várias chaves ao mesmo tempo. A AuraDesk troca de chave e de provider sozinha quando uma credencial é recusada.",
+    "refresh": "Atualizar",
+    "addProvider": "Novo provider",
+    "editProvider": "Editar provider",
+    "removeProvider": "Remover provider",
+    "confirmRemove": "Clique de novo para confirmar a remoção. As credenciais deste provider também serão apagadas.",
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "enable": "Ativar",
+    "disable": "Desativar",
+    "activate": "Usar este provider",
+    "activated": "Provider definido como o principal",
+    "removed": "Provider removido",
+    "saved": "Provider salvo",
+    "empty": "Nenhum provider registrado ainda.",
+    "priorityLabel": "Prioridade {{priority}}",
+    "orderTitle": "Ordem de uso",
+    "fields": {
+      "name": "Nome",
+      "namePlaceholder": "OpenAI principal",
+      "kind": "Tipo",
+      "baseUrl": "Base URL",
+      "defaultModel": "Modelo padrão",
+      "priority": "Prioridade (menor primeiro)",
+      "supportsTools": "Suporta ferramentas",
+      "supportsVision": "Suporta visão"
+    },
+    "credential": {
+      "add": "Nova chave",
+      "label": "Identificação",
+      "defaultLabel": "Chave principal",
+      "secret": "Chave da API",
+      "save": "Cadastrar chave",
+      "added": "Chave cadastrada",
+      "removed": "Chave removida",
+      "remove": "Remover chave"
+    },
+    "test": {
+      "connection": "Testar conexão",
+      "action": "Testar",
+      "ok": "O provider respondeu ({{model}})",
+      "failed": "A credencial falhou ({{kind}}): {{message}}"
+    },
+    "errors": {
+      "nameRequired": "O provider precisa de um nome",
+      "secretRequired": "A chave da API não pode ficar vazia"
+    }
+  },
+  
     "title": "Configurações do Sistema",
     "subtitle": "Personalize aparência Liquid Glass, ritmos Pomodoro, alertas e backups.",
     "saved": "Salvo com sucesso!",

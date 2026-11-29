@@ -67,6 +67,10 @@ import type {
   HindsightRecallItem,
   HindsightStatus,
   PersistedChatMessage,
+  ProviderCandidate,
+  ProviderInput,
+  ProviderProbeResult,
+  ProviderRecord,
   ProposalItem,
   RaglightStatus,
 } from "./ipc";
@@ -97,6 +101,7 @@ export interface BrowserAuraStateSlice {
   privatePlugins?: PrivatePluginRecord[];
   privatePluginAudits?: PrivatePluginAuditEntry[];
   privatePluginEvents?: NormalizedPluginEvent[];
+  aiProviders?: ProviderRecord[];
 }
 
 export interface BrowserAuraDeps<TDb extends BrowserAuraStateSlice> {
@@ -2830,6 +2835,106 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
         handled: true,
         result: [...filtered].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt)),
       };
+    }
+
+    case "providers_list": {
+      const providers = db.aiProviders ?? [];
+      return {
+        handled: true,
+        result: providers.map((p) => ({ ...p, credentials: [] })),
+      };
+    }
+
+    case "provider_upsert": {
+      const providers = db.aiProviders ?? (db.aiProviders = []);
+      const input = (args ?? {}) as Partial<ProviderInput> & Record<string, unknown>;
+      const nowIso = new Date().toISOString();
+      const existing = providers.find((p) => p.id === input.id);
+      const record: ProviderRecord = {
+        id: String(input.id ?? `prov-${providers.length + 1}`),
+        name: String(input.name ?? "Provider"),
+        kind: String(input.kind ?? "custom"),
+        baseUrl: (input.baseUrl as string | null) ?? null,
+        defaultModel: (input.defaultModel as string | null) ?? null,
+        models: (input.models as string[] | null) ?? [],
+        priority: typeof input.priority === "number" ? input.priority : 100,
+        enabled: input.enabled !== false,
+        supportsTools: input.supportsTools !== false,
+        supportsVision: input.supportsVision === true,
+        status: existing?.status ?? "unknown",
+        lastError: existing?.lastError ?? null,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+        credentials: [],
+      };
+      if (existing) {
+        providers[providers.indexOf(existing)] = record;
+      } else {
+        providers.push(record);
+      }
+      saveBrowserDb(db);
+      return { handled: true, result: record };
+    }
+
+    case "provider_delete": {
+      const providerId = asStr(args.providerId ?? args.provider_id);
+      const providers = db.aiProviders ?? [];
+      db.aiProviders = providers.filter((p) => p.id !== providerId);
+      saveBrowserDb(db);
+      return { handled: true, result: null };
+    }
+
+    case "provider_active": {
+      const activeId = String(db.settings["ai.active_provider_id"] ?? "").trim();
+      return { handled: true, result: activeId || null };
+    }
+
+    case "provider_set_active": {
+      const providerId = asStr(args.providerId ?? args.provider_id) ?? "";
+      db.settings["ai.active_provider_id"] = providerId;
+      saveBrowserDb(db);
+      return { handled: true, result: null };
+    }
+
+    case "provider_credential_add":
+    case "provider_credential_update":
+    case "provider_credential_rotate":
+    case "provider_credential_delete": {
+      // The browser build has no secret store: a credential must never be
+      // written to the local storage of the browser.
+      throw new Error(
+        "credentials_unavailable_in_browser: the browser build cannot store secrets"
+      );
+    }
+
+    case "providers_resolve": {
+      const activeId = String(db.settings["ai.active_provider_id"] ?? "").trim();
+      const providers = (db.aiProviders ?? [])
+        .filter((p) => p.enabled)
+        .filter((p) => !activeId || p.id === activeId)
+        .sort((a, b) => a.priority - b.priority);
+      const candidates: ProviderCandidate[] = providers.map((p) => ({
+        providerId: p.id,
+        providerName: p.name,
+        kind: p.kind,
+        baseUrl: p.baseUrl,
+        model: p.defaultModel,
+        credentialId: null,
+        credentialLabel: null,
+        supportsTools: p.supportsTools,
+        priority: p.priority,
+      }));
+      return { handled: true, result: candidates };
+    }
+
+    case "provider_test": {
+      const result: ProviderProbeResult = {
+        ok: false,
+        kind: "unavailable_in_browser",
+        message: "the browser build cannot reach the provider registry",
+        model: null,
+      };
+      return { handled: true, result };
     }
 
     case "chat_sessions_create": {

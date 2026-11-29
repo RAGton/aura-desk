@@ -777,3 +777,81 @@ export interface ExecutePluginActionInput {
   confirmed_by_user?: boolean;
 }
 
+
+/** A provider registered in the provider registry. */
+export interface ProviderRecord {
+  id: string;
+  name: string;
+  kind: string;
+  baseUrl: string | null;
+  defaultModel: string | null;
+  models: string[];
+  priority: number;
+  enabled: boolean;
+  supportsTools: boolean;
+  supportsVision: boolean;
+  status: "unknown" | "ok" | "degraded" | "error" | string;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  credentials: CredentialRecord[];
+}
+
+/** A credential of a provider. Never carries the secret itself. */
+export interface CredentialRecord {
+  id: string;
+  providerId: string;
+  label: string;
+  priority: number;
+  enabled: boolean;
+  status:
+    | "unknown"
+    | "ok"
+    | "rate_limited"
+    | "invalid"
+    | "exhausted"
+    | "error"
+    | string;
+  unavailableUntil: string | null;
+  lastError: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The masked secret, safe to show. */
+  secretHint: string;
+}
+
+/** One provider and credential that may serve a request. */
+export interface ProviderCandidate {
+  providerId: string;
+  providerName: string;
+  kind: string;
+  baseUrl: string | null;
+  model: string | null;
+  credentialId: string | null;
+  credentialLabel: string | null;
+  supportsTools: boolean;
+  priority: number;
+}
+
+/** The result of testing a credential against its provider. */
+export interface ProviderProbeResult {
+  ok: boolean;
+  kind: string | null;
+  message: string;
+  model: string | null;
+}
+
+/** The fields of a provider when it is created or edited. */
+export interface ProviderInput {
+  id?: string | null;
+  name: string;
+  kind: string;
+  baseUrl?: string | null;
+  defaultModel?: string | null;
+  models?: string[];
+  priority?: number | null;
+  enabled?: boolean | null;
+  supportsTools?: boolean | null;
+  supportsVision?: boolean | null;
+}

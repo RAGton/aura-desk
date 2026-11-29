@@ -331,7 +331,58 @@
     "loadError": "Could not load the reports. Try again.",
     "emptyHint": "Complete a Pomodoro block or finish tasks to populate your 14-day history."
   },
-  "settings": {
+  "settings": {"providers": {
+    "activeBadge": "Primary",
+    "title": "Providers and credentials",
+    "subtitle": "Keep several providers and several keys at the same time. AuraDesk switches to another key and another provider on its own when a credential is refused.",
+    "refresh": "Refresh",
+    "addProvider": "New provider",
+    "editProvider": "Edit provider",
+    "removeProvider": "Remove provider",
+    "confirmRemove": "Click again to confirm. The credentials of this provider are removed too.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "enable": "Enable",
+    "disable": "Disable",
+    "activate": "Use this provider",
+    "activated": "The provider is now the primary one",
+    "removed": "Provider removed",
+    "saved": "Provider saved",
+    "empty": "No provider registered yet.",
+    "priorityLabel": "Priority {{priority}}",
+    "orderTitle": "Order of use",
+    "fields": {
+      "name": "Name",
+      "namePlaceholder": "Primary OpenAI",
+      "kind": "Kind",
+      "baseUrl": "Base URL",
+      "defaultModel": "Default model",
+      "priority": "Priority (lower first)",
+      "supportsTools": "Supports tools",
+      "supportsVision": "Supports vision"
+    },
+    "credential": {
+      "add": "New key",
+      "label": "Label",
+      "defaultLabel": "Main key",
+      "secret": "API key",
+      "save": "Register key",
+      "added": "Key registered",
+      "removed": "Key removed",
+      "remove": "Remove key"
+    },
+    "test": {
+      "connection": "Test connection",
+      "action": "Test",
+      "ok": "The provider answered ({{model}})",
+      "failed": "The credential failed ({{kind}}): {{message}}"
+    },
+    "errors": {
+      "nameRequired": "The provider needs a name",
+      "secretRequired": "The API key cannot be empty"
+    }
+  },
+  
     "title": "System Settings",
     "subtitle": "Customize Liquid Glass appearance, Pomodoro rhythms, alerts, and backups.",
     "saved": "Saved successfully!",

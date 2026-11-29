@@ -632,6 +632,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             crate::ipc::providers::provider_upsert,
             crate::ipc::providers::provider_delete,
             crate::ipc::providers::provider_set_active,
+            crate::ipc::providers::provider_active,
             crate::ipc::providers::provider_credential_add,
             crate::ipc::providers::provider_credential_update,
             crate::ipc::providers::provider_credential_rotate,

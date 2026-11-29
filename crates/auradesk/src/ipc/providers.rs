@@ -81,6 +81,15 @@ pub fn provider_set_active(
         .map_err(|e| format!("provider_set_active: {e}"))
 }
 
+/// The provider that serves the requests, when one is selected.
+#[tauri::command]
+pub fn provider_active(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    let db = db_from(&state);
+    let secret_store = SecretStore::default();
+    let registry = ProviderRegistry::new(&db, &secret_store);
+    Ok(registry.active_provider_id())
+}
+
 /// Register a credential. The secret is stored in the secret store and is
 /// never written in the database.
 #[tauri::command]
