@@ -90,8 +90,11 @@ export function ReminderModal({
     if (!alert) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // The alert itself must not close on Escape (it still needs a
+        // decision), but the event is not swallowed: another overlay opened
+        // underneath (the shared Dialog, the command palette) must still be
+        // able to close itself with the keyboard.
         e.preventDefault();
-        e.stopPropagation();
         return;
       }
       if (e.key === "Tab" && dialogRef.current) {

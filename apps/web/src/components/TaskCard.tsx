@@ -141,6 +141,8 @@ export function TaskCard({
     <div
       data-task-card={task.id}
       data-dragging={isDragging ? "true" : "false"}
+      role="group"
+      aria-label={task.title}
       tabIndex={isEditing ? -1 : 0}
       onKeyDown={handleCardKeyDown}
       onPointerDown={(e) => {
@@ -163,7 +165,7 @@ export function TaskCard({
         <div className="space-y-2" data-no-drag="true">
           <Input
             type="text"
-            aria-label={t("kanban.newTaskPlaceholder")}
+            aria-label={t("kanban.editTaskTitle")}
             value={editingTitle}
             onChange={(e) => onChangeEditTitle(e.target.value)}
             className="py-1.5 text-xs"

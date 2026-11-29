@@ -119,6 +119,7 @@
     "clearFilters": "Clear filters",
     "showingCount": "Showing {{shown}} of {{total}} tasks",
     "newTaskPlaceholder": "New task title...",
+    "editTaskTitle": "Task title",
     "estimatePlaceholder": "Min",
     "searchPlaceholder": "Search tasks...",
     "allPriorities": "All priorities",
@@ -327,6 +328,7 @@
     "exportCsv": "Export CSV",
     "exportJson": "Export JSON",
     "noData": "No metrics recorded in this period yet.",
+    "loadError": "Could not load the reports. Try again.",
     "emptyHint": "Complete a Pomodoro block or finish tasks to populate your 14-day history."
   },
   "settings": {

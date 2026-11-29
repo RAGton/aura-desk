@@ -516,7 +516,16 @@ export function RemindersPage({
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => setExceptAlertId(exceptAlertId === a.id ? null : a.id)}
+                        onClick={() => {
+                          // Switching to another alert must not carry the note
+                          // typed for the previous one.
+                          if (exceptAlertId === a.id) {
+                            setExceptAlertId(null);
+                          } else {
+                            setExceptAlertId(a.id);
+                            setExceptNote("");
+                          }
+                        }}
                         className="rounded-xl text-xs font-medium text-amber-300"
                       >
                         {t("reminders.except")}

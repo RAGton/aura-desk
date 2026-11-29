@@ -119,6 +119,7 @@
     "clearFilters": "Limpar filtros",
     "showingCount": "Exibindo {{shown}} de {{total}} tarefas",
     "newTaskPlaceholder": "Título da nova tarefa...",
+    "editTaskTitle": "Título da tarefa",
     "estimatePlaceholder": "Min",
     "searchPlaceholder": "Buscar tarefa...",
     "allPriorities": "Todas prioridades",
@@ -327,6 +328,7 @@
     "exportCsv": "Exportar CSV",
     "exportJson": "Exportar JSON",
     "noData": "Nenhuma métrica registrada no período ainda.",
+    "loadError": "Não foi possível carregar os relatórios. Tente novamente.",
     "emptyHint": "Conclua um ciclo Pomodoro ou finalize tarefas para preencher seu histórico de 14 dias."
   },
   "settings": {

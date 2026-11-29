@@ -25,6 +25,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
   const { t } = useTranslation();
   const [report, setReport] = useState<ReportSummary | null>(initialReport);
   const [loading, setLoading] = useState<boolean>(!initialReport);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -33,7 +34,13 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
       .then((res) => {
         if (active && res) setReport(res);
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        // A failed load must not look like "there is no data": the user needs
+        // to know the backend did not answer.
+        if (active) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -55,7 +62,10 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
   const exportCsv = () => {
     if (!report) return;
     const header = "date,focus_min,break_min,water_count,pomodoros,tasks_done";
-    const rows = report.byDay.map(
+    // `days` is the chronological order the chart and the table show; the
+    // backend returns the newest day first, so exporting `report.byDay`
+    // directly produced a CSV in the opposite order of the screen.
+    const rows = days.map(
       (d) => `${d.date},${d.focusMin},${d.breakMin},${d.waterCount},${d.pomodoros},${d.tasksDone}`
     );
     const today = new Date().toISOString().slice(0, 10);
@@ -150,6 +160,19 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
         ].map((card) => {
           const totalRatioMin = card.focusMin + card.breakMin;
           const focusPct = totalRatioMin > 0 ? Math.round((card.focusMin / totalRatioMin) * 100) : 0;
+          // While the summary is still loading the cards would render real
+          // zeros, which reads as "you did nothing today" before the data
+          // arrives.
+          if (loading && !report) {
+            return (
+              <div
+                key={card.key}
+                className={`rounded-2xl aura-glass aura-card-interactive ${card.accentClass} p-5 space-y-3`}
+              >
+                <Skeleton lines={4} className="h-24" />
+              </div>
+            );
+          }
           return (
             <div
               key={card.key}
@@ -262,6 +285,8 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
 
         {loading && !report ? (
           <Skeleton lines={4} className="h-6" />
+        ) : error ? (
+          <EmptyState title={t("reports.loadError")} className="py-8" />
         ) : days.length === 0 ? (
           <EmptyState title={t("reports.noData")} className="py-8" />
         ) : (

@@ -282,7 +282,13 @@ export function DashboardPage({
                   placeholder={t("dashboard.planNotesPlaceholder")}
                   className="text-xs"
                 />
-                <Button type="submit" size="md" variant="secondary" className="text-xs text-aura-accent shrink-0">
+                <Button
+                  type="submit"
+                  size="md"
+                  variant="secondary"
+                  disabled={!dailyPlan}
+                  className="text-xs text-aura-accent shrink-0"
+                >
                   {t("dashboard.saveNotes")}
                 </Button>
               </form>
@@ -294,6 +300,7 @@ export function DashboardPage({
                       ? "primary"
                       : "secondary"
                   }
+                  disabled={!dailyPlan}
                   onClick={() => void onSetPlanState("in_progress")}
                   className="flex-1 text-xs font-semibold"
                 >
@@ -302,6 +309,7 @@ export function DashboardPage({
                 <Button
                   size="sm"
                   variant={dailyPlan?.state === "in_progress" ? "primary" : "secondary"}
+                  disabled={!dailyPlan}
                   onClick={() => void onSetPlanState("completed")}
                   className={`flex-1 text-xs font-semibold ${
                     dailyPlan?.state === "in_progress"
@@ -316,6 +324,7 @@ export function DashboardPage({
                 <Button
                   size="sm"
                   variant="ghost"
+                  disabled={!dailyPlan}
                   onClick={() => void onSetPlanState("skipped")}
                   className="text-xs text-slate-300 hover:text-amber-300"
                 >

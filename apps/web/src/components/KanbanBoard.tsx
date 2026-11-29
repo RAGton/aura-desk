@@ -43,6 +43,8 @@ interface PointerDragSession {
   x: number;
   y: number;
   active: boolean;
+  /** True once the pointer actually travelled past the drag threshold. */
+  moved: boolean;
 }
 
 const DRAG_THRESHOLD_PX = 6;
@@ -177,6 +179,7 @@ export function KanbanBoard({
         x: clientX,
         y: clientY,
         active,
+        moved: cur.moved || movedEnough,
       };
       dragSessionRef.current = next;
       setDragSession(next);
@@ -205,6 +208,10 @@ export function KanbanBoard({
             void onMoveTaskRef.current(cur.task, targetCol);
           }
         } else if (targetCol && targetCol === cur.task.status && onReorderTaskRef.current) {
+          // A press-and-hold that never travelled is not a reorder: the card
+          // would silently jump to another position just because the pointer
+          // was released over the upper half of it.
+          if (!cur.moved) return;
           const colTasks = tasksRef.current
             .filter((x) => x.status === targetCol)
             .sort((a, b) => a.kanban_order - b.kanban_order);
@@ -246,6 +253,7 @@ export function KanbanBoard({
       x: startX,
       y: startY,
       active: false,
+      moved: false,
     };
     dragSessionRef.current = initial;
     setDragSession(initial);
