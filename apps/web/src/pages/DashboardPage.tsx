@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ArrowDown,
@@ -171,6 +171,9 @@ export function DashboardPage({
   onRejectProposal,
 }: DashboardPageProps) {
   const { t, i18n } = useTranslation();
+  // The task is being created: the button shows it, so a second click does
+  // not create a second task.
+  const [creatingTask, setCreatingTask] = useState(false);
   const isCompact = layout.density === "compact";
   const safeRoutines = asArray<Routine>(routines);
   const safeProposals = asArray<ProposalItem>(proposals);
@@ -341,7 +344,7 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onNavigateTab("kanban")}
-              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-sky-400/70 ${padClass} hover:ring-1 hover:ring-sky-500/40 cursor-pointer space-y-1.5`}
+              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-sky-400/70 ${padClass} hover:ring-1 hover:ring-sky-500/40 cursor-pointer space-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus focus-visible:ring-offset-2 focus-visible:ring-offset-aura-canvas`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.pendingTasks")}</span>
@@ -363,7 +366,7 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onNavigateTab("kanban")}
-              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-emerald-400/70 ${padClass} hover:ring-1 hover:ring-emerald-500/40 cursor-pointer space-y-1.5`}
+              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-emerald-400/70 ${padClass} hover:ring-1 hover:ring-emerald-500/40 cursor-pointer space-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus focus-visible:ring-offset-2 focus-visible:ring-offset-aura-canvas`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.completedToday")}</span>
@@ -378,7 +381,7 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onNavigateTab("pomodoro")}
-              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-amber-400/70 ${padClass} hover:ring-1 hover:ring-amber-500/40 cursor-pointer space-y-1.5`}
+              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-amber-400/70 ${padClass} hover:ring-1 hover:ring-amber-500/40 cursor-pointer space-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus focus-visible:ring-offset-2 focus-visible:ring-offset-aura-canvas`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.focusMinutes")}</span>
@@ -393,7 +396,7 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onNavigateTab("reminders")}
-              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-indigo-400/70 ${padClass} hover:ring-1 hover:ring-indigo-500/40 cursor-pointer space-y-1.5`}
+              className={`text-left rounded-2xl aura-glass aura-card-interactive border-t-2 border-t-indigo-400/70 ${padClass} hover:ring-1 hover:ring-indigo-500/40 cursor-pointer space-y-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus focus-visible:ring-offset-2 focus-visible:ring-offset-aura-canvas`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.pendingReminders")}</span>
@@ -480,7 +483,10 @@ export function DashboardPage({
             )}
 
             <form
-              onSubmit={(e) => void onCreateTask(e)}
+              onSubmit={(e) => {
+                setCreatingTask(true);
+                void Promise.resolve(onCreateTask(e)).finally(() => setCreatingTask(false));
+              }}
               className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1"
             >
               <Input
@@ -505,7 +511,13 @@ export function DashboardPage({
                   <option value="high">{t("kanban.priority.high")}</option>
                   <option value="urgent">{t("kanban.priority.urgent")}</option>
                 </Select>
-                <Button type="submit" size="md" variant="primary" className="text-xs font-semibold shrink-0">
+                <Button
+                  type="submit"
+                  size="md"
+                  variant="primary"
+                  loading={creatingTask}
+                  className="text-xs font-semibold shrink-0"
+                >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   {t("dashboard.addTask")}
                 </Button>

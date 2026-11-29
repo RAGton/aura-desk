@@ -286,7 +286,11 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
         {loading && !report ? (
           <Skeleton lines={4} className="h-6" />
         ) : error ? (
-          <EmptyState title={t("reports.loadError")} className="py-8" />
+          <EmptyState
+            title={t("reports.loadError")}
+            description={error}
+            className="py-8"
+          />
         ) : days.length === 0 ? (
           <EmptyState title={t("reports.noData")} className="py-8" />
         ) : (

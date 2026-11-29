@@ -301,7 +301,7 @@ export function KanbanBoard({
             <div
               key={col}
               data-kanban-column={col}
-              className={`rounded-2xl aura-glass ${colAccent} p-3.5 flex flex-col gap-3 min-h-[360px] transition-colors ${
+              className={`rounded-2xl aura-glass ${colAccent} p-3.5 flex flex-col gap-3 min-h-[160px] md:min-h-[360px] transition-colors ${
                 isDropTarget ? "ring-2 ring-sky-400 bg-sky-500/10" : ""
               }`}
             >

@@ -1024,6 +1024,7 @@
     "editMessage": "Editar",
     "resend": "Enviar de novo",
     "jumpToLatest": "Mensagem mais recente",
+    "loadingTranscript": "Carregando a conversa...",
     "chatEmptyTitle": "O que a Aura deve assumir?",
     "chatEmptyHint": "Pergunte sobre suas tarefas, suas anotações ou o que a Aura lembra de você.",
     "suggestions": {

@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Info,
   Layers,
+  Loader2,
   MessageSquare,
   Mic,
   PanelLeft,
@@ -291,6 +292,10 @@ export function AuraChatPanel({
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string | null>(null);
   const [raglightStatus, setRaglightStatus] = useState<RaglightStatus | null>(null);
   const historyLoadedRef = useRef(false);
+  // While the history of the conversation is being read, the panel is not
+  // empty — it does not know yet. The empty state only appears when the
+  // load has finished with an empty conversation.
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [useCli, setUseCli] = useState(false);
   const [prompt, setPrompt] = useState("");
   // The prompts already sent in this session, so ↑/↓ can walk through them.
@@ -680,11 +685,14 @@ export function AuraChatPanel({
     if (loadedSessionRef.current !== activeSessionId) {
       loadedSessionRef.current = activeSessionId;
       historyLoadedRef.current = false;
+      setHistoryLoading(true);
       setMessages([]);
     }
   }, [activeSessionId]);
 
   const loadData = useCallback(async () => {
+    // The failure of the history — it is kept to be shown to the user.
+    let historyError: unknown = null;
     try {
       const targetSession = activeSessionId || "default";
       const [
@@ -705,7 +713,10 @@ export function AuraChatPanel({
           Promise.resolve([] as HindsightRecallItem[]),
         raglightApi?.status?.()?.catch(() => null) ?? Promise.resolve(null),
         !historyLoadedRef.current && aiApi?.chatHistory
-          ? aiApi.chatHistory(50, targetSession).catch(() => [] as PersistedChatMessage[])
+          ? aiApi.chatHistory(50, targetSession).catch((err: unknown) => {
+              historyError = err;
+              return [] as PersistedChatMessage[];
+            })
           : Promise.resolve(null),
         hindsightExploreApi?.galaxySnapshot?.(null, 14)?.catch(() => null) ??
           Promise.resolve(null),
@@ -732,6 +743,12 @@ export function AuraChatPanel({
       }
       if (persistedHistory !== null) {
         historyLoadedRef.current = true;
+        setHistoryLoading(false);
+        if (historyError) {
+          setErrorMsg(
+            historyError instanceof Error ? historyError.message : String(historyError)
+          );
+        }
         if (Array.isArray(persistedHistory)) {
           const mapped = persistedHistory
             .filter((m) => m.role === "user" || m.role === "assistant")
@@ -748,6 +765,7 @@ export function AuraChatPanel({
       }
     } catch (err) {
       if (!mountedRef.current) return;
+      setHistoryLoading(false);
       setErrorMsg(String(err));
     }
   }, [activeSessionId]);
@@ -2062,7 +2080,7 @@ export function AuraChatPanel({
             compactHeader ? "px-3 py-2" : "px-4 py-3"
           } ${transparency.header}`}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Button
               type="button"
               size="sm"
@@ -2100,7 +2118,10 @@ export function AuraChatPanel({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          {/* The controls of the header wrap instead of being cut — the
+              panel is much narrower than the window in the four column
+              layout. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
             {/* A fresh conversation, always one click away: it creates a new
                 session id, initialises its context and clears the transcript
                 so no history leaks between sessions. */}
@@ -2124,7 +2145,7 @@ export function AuraChatPanel({
               variant="ghost"
               data-testid="aura-layout-menu-btn"
               onClick={() => setLayoutMenuOpen((v) => !v)}
-              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full"
+              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
               aria-label={t("hermes.chatLayoutMenu")}
               title={t("hermes.chatLayoutMenu")}
               aria-expanded={layoutMenuOpen}
@@ -2137,7 +2158,7 @@ export function AuraChatPanel({
               size="sm"
               variant="ghost"
               onClick={() => setVoiceSettingsOpen(true)}
-              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full"
+              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
               aria-label={t("hermes.openVoiceSettings")}
               title={t("hermes.openVoiceSettings")}
             >
@@ -2165,7 +2186,7 @@ export function AuraChatPanel({
               }}
               className={
                 compactHeader
-                  ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white"
+                  ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   : "h-7 shrink-0 rounded-full px-2 text-[11px] text-slate-300 hover:text-white"
               }
               aria-label={t("hermes.clearChat")}
@@ -2185,7 +2206,7 @@ export function AuraChatPanel({
                 onClick={() => setShowTranscript(false)}
                 className={
                   compactHeader
-                    ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white"
+                    ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                     : "h-7 shrink-0 rounded-full px-2 text-[11px] text-slate-300 hover:text-white"
                 }
                 aria-label={t("hermes.voice.hideTranscript")}
@@ -2203,7 +2224,7 @@ export function AuraChatPanel({
                 variant="ghost"
                 data-testid="aura-show-transcript-btn"
                 onClick={() => setShowTranscript(true)}
-                className="h-7 w-7 p-0 shrink-0 rounded-full text-sky-300 hover:text-white"
+                className="h-7 w-7 p-0 shrink-0 rounded-full text-sky-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                 aria-label={t("hermes.voice.showTranscript")}
                 title={t("hermes.voice.showTranscript")}
               >
@@ -2342,6 +2363,17 @@ export function AuraChatPanel({
             className={`flex-1 overflow-y-auto space-y-4 p-4 min-h-0 ${transparency.transcript}`}
           >
             {messages.length === 0 ? (
+              historyLoading ? (
+                // The conversation is still being read: it is not empty yet.
+                <div
+                  data-testid="aura-transcript-loading"
+                  role="status"
+                  className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center text-xs text-slate-400"
+                >
+                  <Loader2 className="h-5 w-5 animate-spin text-sky-400/70" aria-hidden="true" />
+                  <span>{t("hermes.loadingTranscript")}</span>
+                </div>
+              ) : (
               <div className="h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
                 <div className="space-y-1.5">
                   <Sparkles className="mx-auto h-7 w-7 text-sky-400/60" aria-hidden="true" />
@@ -2375,6 +2407,7 @@ export function AuraChatPanel({
                   ))}
                 </div>
               </div>
+              )
             ) : (
               messages.map((msg) => {
                 const isUser = msg.role === "user";
@@ -2758,7 +2791,7 @@ export function AuraChatPanel({
                   className={
                     liveMode || liveConnecting
                       ? "rounded-lg h-7 px-2.5 shrink-0"
-                      : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0"
+                      : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   }
                 >
                   {liveConnecting ? (
@@ -2832,7 +2865,7 @@ export function AuraChatPanel({
                       className={
                         micActive
                           ? "rounded-lg h-7 px-2.5 shrink-0"
-                          : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0"
+                          : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                       }
                     >
                       {isWavFallbackRecording ? (

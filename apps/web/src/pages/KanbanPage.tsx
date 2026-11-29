@@ -187,7 +187,7 @@ export function KanbanPage({
           aria-label={t("kanban.priorityFilterLabel")}
           value={priorityFilter}
           onChange={(e) => onChangePriorityFilter(e.target.value)}
-          className="h-9 rounded-xl py-1.5 text-xs"
+          className="h-9 rounded-aura-md py-1.5 text-xs"
         >
           <option value="all">{t("kanban.allPriorities")}</option>
           <option value="urgent">{t("kanban.priority.urgent")}</option>
@@ -201,7 +201,7 @@ export function KanbanPage({
             aria-label={t("kanban.projectFilterLabel")}
             value={projectFilter}
             onChange={(e) => onChangeProjectFilter(e.target.value)}
-            className="h-9 rounded-xl py-1.5 text-xs"
+            className="h-9 rounded-aura-md py-1.5 text-xs"
           >
             <option value="all">{t("kanban.allProjects")}</option>
             <option value="none">{t("kanban.noProject")}</option>
@@ -221,7 +221,7 @@ export function KanbanPage({
               onChangePriorityFilter("all");
               onChangeProjectFilter?.("all");
             }}
-            className="h-9 rounded-xl text-xs font-medium text-slate-300 hover:text-amber-300"
+            className="h-9 rounded-aura-md text-xs font-medium text-slate-300 hover:text-amber-300"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
             {t("kanban.clearFilters")}
@@ -243,7 +243,7 @@ export function KanbanPage({
             placeholder={t("kanban.projectNamePlaceholder")}
             className="h-9 py-1.5 text-xs"
           />
-          <Button type="submit" size="sm" variant="primary" className="h-9 rounded-xl text-xs font-semibold">
+          <Button type="submit" size="sm" variant="primary" className="h-9 rounded-aura-md text-xs font-semibold">
             {t("kanban.createProject")}
           </Button>
         </form>
@@ -279,7 +279,7 @@ export function KanbanPage({
             aria-label={t("kanban.priorityLabel")}
             value={newTaskPriority}
             onChange={(e) => onChangeNewPriority(e.target.value as TaskPriority)}
-            className="h-9 rounded-xl py-1.5 text-xs"
+            className="h-9 rounded-aura-md py-1.5 text-xs"
           >
             <option value="low">{t("kanban.priority.low")}</option>
             <option value="normal">{t("kanban.priority.normal")}</option>
@@ -293,7 +293,7 @@ export function KanbanPage({
               variant="outline"
               aria-expanded={extraFieldsExpanded}
               onClick={() => setShowExtraFields((v) => !v)}
-              className="h-9 rounded-xl px-3 text-xs text-aura-secondary hover:text-aura-accent"
+              className="h-9 rounded-aura-md px-3 text-xs text-aura-secondary hover:text-aura-accent"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{extraFieldsExpanded ? t("kanban.lessOptions") : t("kanban.moreOptions")}</span>
@@ -303,7 +303,7 @@ export function KanbanPage({
             type="submit"
             size="md"
             variant="primary"
-            className="h-9 rounded-xl text-xs font-semibold shadow-sm"
+            className="h-9 rounded-aura-md text-xs font-semibold shadow-sm"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t("kanban.create")}
@@ -318,7 +318,7 @@ export function KanbanPage({
                 aria-label={t("kanban.projectLabel")}
                 value={newTaskProjectId}
                 onChange={(e) => onChangeNewProjectId(e.target.value)}
-                className="h-8 rounded-xl py-1 text-xs"
+                className="h-8 rounded-aura-md py-1 text-xs"
               >
                 <option value="">{t("kanban.noProject")}</option>
                 {projects.map((p) => (

@@ -992,7 +992,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setCustomizingLayout((v) => !v)}
-              className={`max-md:hidden inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                 customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
               }`}
             >
@@ -1067,7 +1067,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setCustomizingLayout((v) => !v)}
-            className={`max-md:hidden inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
               customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
             }`}
           >
@@ -1331,8 +1331,10 @@ export function AppShell() {
       </a>
 
       {/* Top Header with Winged Notebook Logo + Quick Controls + Language Switcher */}
-      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      {/* The header scrolls sideways instead of cutting the controls when
+          the window is narrow — the language switcher is the last one. */}
+      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-3 min-w-0 shrink">
           {/* Logo clicável – na barra lateral cicla o modo; na navegação
               superior dobra e desdobra a própria navegação. */}
           <button
@@ -1410,7 +1412,7 @@ export function AppShell() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
@@ -1543,7 +1545,7 @@ export function AppShell() {
                 {updateState.status === "downloading" && (
                   <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800/80">
                     <div
-                      className="h-full bg-indigo-400 transition-all duration-300"
+                      className="h-full bg-indigo-400 transition-[width] duration-300"
                       style={{ width: `${Math.max(4, updateState.progressPct)}%` }}
                     />
                   </div>

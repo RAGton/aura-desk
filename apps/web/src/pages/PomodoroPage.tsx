@@ -261,7 +261,7 @@ export function PomodoroPage({
               </svg>
               <span
                 data-testid="pomodoro-clock"
-                className="absolute text-5xl font-extrabold tracking-tight text-slate-100 tabular-nums"
+                className="absolute text-5xl font-extrabold tracking-tight text-aura-primary tabular-nums"
               >
                 {formatClock(focusMin * 60)}
               </span>
