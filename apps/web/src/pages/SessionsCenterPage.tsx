@@ -118,6 +118,9 @@ export function SessionsCenterPage({
 
   // Inline rename state
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // A conversation holds the whole history: the removal asks for a second
+  // click.
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState<string>("");
 
   // Selection & raw transcript inspection for Management view
@@ -574,12 +577,24 @@ export function SessionsCenterPage({
             size="sm"
             variant="ghost"
             disabled={session.id === "default" || isBusy}
-            onClick={() => void handleDeleteSession(session)}
+            onClick={() => {
+              if (pendingDeleteId === session.id) {
+                setPendingDeleteId(null);
+                void handleDeleteSession(session);
+                return;
+              }
+              setPendingDeleteId(session.id);
+              window.setTimeout(
+                () =>
+                  setPendingDeleteId((current) => (current === session.id ? null : current)),
+                4000
+              );
+            }}
             data-testid={`session-delete-${session.id}`}
             className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("sessions.delete")}
+            {pendingDeleteId === session.id ? t("sessions.deleteConfirm") : t("sessions.delete")}
           </Button>
         </div>
       </article>

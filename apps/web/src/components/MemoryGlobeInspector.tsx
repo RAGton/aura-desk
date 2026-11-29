@@ -75,11 +75,15 @@ export function MemoryGlobeInspector({
   const [detail, setDetail] = useState<HindsightMemoryDetail | null>(null);
   const [richDetail, setRichDetail] = useState<MemoryDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  // A failed lookup is not the same as "there is no detail": the operator
+  // has to see the difference instead of a silently truncated card.
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setDetail(null);
     setRichDetail(null);
+    setDetailError(null);
     if (!globe.bankId || !globe.id || globe.id.startsWith("mem-")) {
       return;
     }
@@ -102,8 +106,13 @@ export function MemoryGlobeInspector({
               setDetail(res);
             }
           })
-          .catch(() => {
-            // Keep base globe snapshot cleanly if daemon detail endpoint is unavailable
+          .catch((fallbackErr) => {
+            if (!active) return;
+            // Keep the base globe snapshot — but say that it is the snapshot
+            // and not the full detail.
+            const message =
+              fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+            setDetailError(message || "unknown error");
           }),
       )
       .finally(() => {
@@ -201,6 +210,16 @@ export function MemoryGlobeInspector({
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           <span>{t("hermes.galaxy.loadingDetail")}</span>
         </div>
+      )}
+
+      {detailError && (
+        <p
+          role="status"
+          data-testid="memory-globe-detail-error"
+          className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200"
+        >
+          {t("hermes.galaxy.detailError", { message: detailError })}
+        </p>
       )}
 
       {effectiveEntities.length > 0 && (

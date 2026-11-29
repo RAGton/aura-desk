@@ -352,6 +352,10 @@ export function HindsightPanelPage({
   const [memoryTagFilter, setMemoryTagFilter] = useState("");
   const [memoryEditorOpen, setMemoryEditorOpen] = useState(false);
   const [memoryEditorText, setMemoryEditorText] = useState("");
+  // The memory the editor was opened for. Without it, editing one memory and
+  // then inspecting another one would write the text of the first into the
+  // second.
+  const [memoryEditorId, setMemoryEditorId] = useState<string | null>(null);
   const [memoryBusyId, setMemoryBusyId] = useState<string | null>(null);
   const [documentBusyId, setDocumentBusyId] = useState<string | null>(null);
   const [operationBusyId, setOperationBusyId] = useState<string | null>(null);
@@ -740,7 +744,10 @@ export function HindsightPanelPage({
         bankId: cleanId,
         name: newBankName.trim() || cleanId,
         mission: newBankMission.trim() || null,
-        background: newBankMission.trim() || null,
+        // The daemon keeps the mission and the background apart: the form
+        // asks for the mission, so the background is left empty instead of
+        // carrying the same text twice.
+        background: null,
       });
       setShowCreateBankForm(false);
       setNewBankId("");
@@ -802,6 +809,8 @@ export function HindsightPanelPage({
    */
   const handleSaveMemoryText = async () => {
     if (!selectedBank || !selectedMemory) return;
+    // The text belongs to the memory the editor was opened for.
+    if (memoryEditorId && memoryEditorId !== selectedMemory.id) return;
     const text = memoryEditorText.trim();
     if (!text) return;
 
@@ -1030,6 +1039,10 @@ export function HindsightPanelPage({
         scopes: globalSearchScopes,
         modes: [globalSearchMode],
         limit: 30,
+        // The kind filter is applied by the unified layer too — otherwise it
+        // would be silently ignored whenever the search left the classic
+        // Hindsight path.
+        factType: globalFactTypeFilter || undefined,
       });
       setGlobalHits((result?.hits ?? []).map(globalHitFromMemory));
       setGlobalSearchSummary({
@@ -1063,6 +1076,11 @@ export function HindsightPanelPage({
     try {
       const detail = await hindsightExploreApi.memoryGet(bankId, memoryId);
       setSelectedMemory(detail);
+      // The editor belonged to the previous memory: it must not be able to
+      // write its text over this one.
+      setMemoryEditorOpen(false);
+      setMemoryEditorId(null);
+      setMemoryEditorText("");
     } catch (err) {
       setTabError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1497,18 +1515,11 @@ export function HindsightPanelPage({
                             : "border-aura-border/40 bg-aura-canvas/40 hover:border-aura-border-strong/70 hover:bg-aura-surface"
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedBank(bank.id);
-                            if (activeTab === "globalHits") {
-                              setActiveTab("memories");
-                            }
-                          }}
-                          className="block w-full text-left"
-                        >
-                        <div className="flex items-center justify-between gap-2">
-                          {editingBankId === bank.id ? (
+                        {editingBankId === bank.id ? (
+                          // While the name is being edited the card is not a
+                          // button: an input inside a button is invalid markup
+                          // and swallows the clicks of the field.
+                          <div className="space-y-2">
                             <Input
                               containerClassName="flex-1"
                               value={editingBankName}
@@ -1527,46 +1538,57 @@ export function HindsightPanelPage({
                               }}
                               aria-label={t("hindsightPanel.banks.rename")}
                             />
-                          ) : (
-                            <span className="truncate text-sm font-semibold text-aura-primary">
-                              {bank.name || bank.id}
-                            </span>
-                          )}
-                          {editingBankId !== bank.id && bank.name && bank.name !== bank.id && (
-                            <span className="shrink-0 font-mono text-[10px] text-aura-text-muted">
-                              {bank.id}
-                            </span>
-                          )}
-                        </div>
-
-                        {editingBankId === bank.id && (
-                          <div className="mt-2 flex items-center justify-end gap-1">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                setEditingBankId(null);
-                                setEditingBankName("");
-                              }}
-                              className="h-6 rounded-full px-2.5 text-[10px]"
-                            >
-                              {t("common.cancel", { defaultValue: "Cancel" })}
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="primary"
-                              data-testid="hindsight-bank-save-btn"
-                              loading={bankBusyId === bank.id}
-                              onClick={() => void handleRenameBank()}
-                              disabled={!editingBankName.trim()}
-                              className="h-6 rounded-full px-2.5 text-[10px]"
-                            >
-                              {t("common.save", { defaultValue: "Save" })}
-                            </Button>
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="primary"
+                                data-testid="hindsight-bank-save-btn"
+                                loading={bankBusyId === bank.id}
+                                disabled={!editingBankName.trim()}
+                                onClick={() => void handleRenameBank()}
+                                className="h-6 rounded-aura-sm px-2 text-[10px]"
+                              >
+                                {t("common.save", { defaultValue: "Save" })}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setEditingBankId(null);
+                                  setEditingBankName("");
+                                }}
+                                className="h-6 rounded-aura-sm px-2 text-[10px]"
+                              >
+                                {t("hindsightPanel.createBank.cancel")}
+                              </Button>
+                            </div>
                           </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBank(bank.id);
+                              if (activeTab === "globalHits") {
+                                setActiveTab("memories");
+                              }
+                            }}
+                            className="block w-full text-left"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-sm font-semibold text-aura-primary">
+                                {bank.name || bank.id}
+                              </span>
+                              {bank.name && bank.name !== bank.id && (
+                                <span className="shrink-0 font-mono text-[10px] text-aura-text-muted">
+                                  {bank.id}
+                                </span>
+                              )}
+                            </div>
+                          </button>
                         )}
+
                         <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11px]">
                           <div className="rounded-aura-sm bg-aura-surface/80 px-2 py-1">
                             <div className="text-aura-text-muted">
@@ -1593,7 +1615,6 @@ export function HindsightPanelPage({
                             </div>
                           </div>
                         </div>
-                        </button>
 
                         {/* Bank lifecycle: a bank you can create must also
                             be renamable and removable. */}
@@ -1615,14 +1636,32 @@ export function HindsightPanelPage({
                           <button
                             type="button"
                             data-testid={`hindsight-bank-delete-${bank.id}`}
-                            onClick={() => void handleDeleteBank(bank.id)}
+                            onClick={() => {
+                              // A bank holds everything it was given: the
+                              // removal asks for a second click.
+                              if (pendingConfirm === `bank:${bank.id}`) {
+                                void handleDeleteBank(bank.id);
+                                setPendingConfirm(null);
+                                return;
+                              }
+                              setPendingConfirm(`bank:${bank.id}`);
+                              window.setTimeout(
+                                () =>
+                                  setPendingConfirm((current) =>
+                                    current === `bank:${bank.id}` ? null : current
+                                  ),
+                                4000
+                              );
+                            }}
                             disabled={bankBusyId === bank.id}
                             className="inline-flex items-center gap-1 rounded-aura-sm border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/15 transition-colors disabled:opacity-40"
                             aria-label={t("hindsightPanel.banks.delete")}
                             title={t("hindsightPanel.banks.delete")}
                           >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />
-                            {t("hindsightPanel.banks.delete")}
+                            {pendingConfirm === `bank:${bank.id}`
+                              ? t("hindsightPanel.banks.deleteConfirm")
+                              : t("hindsightPanel.banks.delete")}
                           </button>
                         </div>
                       </div>
@@ -2228,7 +2267,10 @@ export function HindsightPanelPage({
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  onClick={() => setMemoryEditorOpen(false)}
+                                  onClick={() => {
+                                    setMemoryEditorOpen(false);
+                                    setMemoryEditorId(null);
+                                  }}
                                 >
                                   {t("hindsightPanel.createBank.cancel")}
                                 </Button>
@@ -2241,6 +2283,7 @@ export function HindsightPanelPage({
                                   data-testid="hindsight-memory-edit"
                                   onClick={() => {
                                     setMemoryEditorText(selectedMemory.text);
+                                    setMemoryEditorId(selectedMemory.id);
                                     setMemoryEditorOpen(true);
                                   }}
                                 >

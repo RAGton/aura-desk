@@ -2217,6 +2217,8 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       const modes = normalizeMemoryModes(request.modes);
       const scopes = normalizeMemoryScopes(request.scopes);
       const onlyTextMode = modes.length === 1 && modes[0] === "text";
+      // The kind filter — the same one the Rust layer applies.
+      const factType = (asStr(request.factType) ?? "").toLowerCase();
 
       const matched: MemorySearchHit[] = [];
       const offlineSources: string[] = [];
@@ -2225,6 +2227,12 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
 
       const pushCandidates = (candidates: MemoryCandidate[]) => {
         for (const candidate of candidates) {
+          if (factType) {
+            // A memory that does not declare its kind is dropped too, the
+            // same way the Rust layer drops it.
+            const category = (candidate.category ?? "").trim().toLowerCase();
+            if (category !== factType) continue;
+          }
           const scored = scoreMemoryCandidate(candidate, query, modes);
           if (!scored) continue;
           matched.push({

@@ -735,7 +735,10 @@ describe("HindsightPanelPage", () => {
       });
     });
 
-    // 2. Delete a bank — it must reach the backend too.
+    // 2. Delete a bank — it must reach the backend too, and it asks for a
+    // second click because a bank holds everything it was given.
+    fireEvent.click(screen.getByTestId("hindsight-bank-delete-estudos"));
+    expect(mockExplore.bankDelete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("hindsight-bank-delete-estudos"));
     await waitFor(() => {
       expect(mockExplore.bankDelete).toHaveBeenCalledWith("estudos");
@@ -756,7 +759,7 @@ describe("HindsightPanelPage", () => {
     fireEvent.change(screen.getByLabelText("Display Name"), {
       target: { value: "Cloud Architecture" },
     });
-    fireEvent.change(screen.getByLabelText("Bank Mission & Context (optional)"), {
+    fireEvent.change(screen.getByLabelText("Bank Mission (optional)"), {
       target: { value: "AWS and GCP distributed systems notes" },
     });
     fireEvent.click(screen.getByTestId("hindsight-create-bank-submit"));
@@ -766,7 +769,8 @@ describe("HindsightPanelPage", () => {
         bankId: "arquitetura-cloud",
         name: "Cloud Architecture",
         mission: "AWS and GCP distributed systems notes",
-        background: "AWS and GCP distributed systems notes",
+        // The daemon keeps the mission and the background apart.
+        background: null,
       });
     });
 

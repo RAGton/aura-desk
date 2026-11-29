@@ -443,6 +443,8 @@ export interface MemorySearchRequest {
   scopes?: MemorySearchScope[];
   modes?: MemorySearchMode[];
   limit?: number;
+  /** Restricts the search to one kind of memory (world, experience, observation). */
+  factType?: string;
 }
 
 export interface MemorySearchHit {

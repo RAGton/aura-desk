@@ -182,10 +182,13 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
   const [hubActionError, setHubActionError] = useState<string | null>(null);
   const [pendingTools, setPendingTools] = useState<Record<string, boolean>>({});
   const [toolSearch, setToolSearch] = useState("");
+  // Removing a bot is not undoable: the removal asks for a second click.
+  const [pendingBotDeleteId, setPendingBotDeleteId] = useState<string | null>(null);
   const [goal, setGoal] = useState("");
   const [planning, setPlanning] = useState(false);
   const [runningPlanId, setRunningPlanId] = useState<string | null>(null);
   const [runEvents, setRunEvents] = useState<AgentEventRecord[]>([]);
+  const [runEventsError, setRunEventsError] = useState<string | null>(null);
   const [runControlBusyId, setRunControlBusyId] = useState<string | null>(null);
 
   // Bot composer state
@@ -263,8 +266,12 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
       const events = await lister(runId ?? null, 50);
       if (!mountedRef.current) return;
       setRunEvents(Array.isArray(events) ? events : []);
-    } catch {
+      setRunEventsError(null);
+    } catch (err) {
       if (!mountedRef.current) return;
+      // A failing audit query is not the same as "no event happened": the
+      // operator has to see the difference.
+      setRunEventsError(extractErrorMessage(err));
       setRunEvents([]);
     }
   }, []);
@@ -350,9 +357,18 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
     setPlanError(null);
     setRunningPlanId(run.id);
     try {
-      const summary = approveAndResume
-        ? await agentsApi.resumeRun(run.id)
-        : await agentsApi.executeRun(run.id);
+      // "Approve and continue" approves the next step that is waiting for a
+      // decision — not every gated step at once. The run then stops again at
+      // the next one, so nothing privileged is approved unseen.
+      let summary;
+      if (approveAndResume) {
+        const gated = asArray<AgentPlanStep>(run.plan).find((step) => step.requiresApproval);
+        summary = gated
+          ? await agentsApi.approveStep(run.id, String(gated.step), true)
+          : await agentsApi.resumeRun(run.id);
+      } else {
+        summary = await agentsApi.executeRun(run.id);
+      }
       if (!mountedRef.current) return;
       setOverview((prev) => {
         if (!prev) return prev;
@@ -361,7 +377,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           runs: asArray<AgentRunRecord>(prev.runs).map((item) => {
             if (item.id !== run.id) return item;
             const steps = asArray<AgentPlanStep>(item.plan).map((step) =>
-              approveAndResume || summary.status === "completed"
+              summary.status === "completed"
                 ? { ...step, requiresApproval: false }
                 : step
             );
@@ -434,7 +450,9 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
             if (item.id !== run.id) return item;
             const steps = asArray<AgentPlanStep>(item.plan).map((planStep) =>
               planStep.step === step.step
-                ? { ...planStep, requiresApproval: !approve }
+                ? // Both outcomes settle the step: a rejected step is not
+                  // waiting for an approval any more.
+                  { ...planStep, requiresApproval: false }
                 : planStep,
             );
             return { ...item, status: summary.status, plan: steps };
@@ -1224,11 +1242,27 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       size="sm"
                       variant="ghost"
                       data-testid={`bot-delete-${bot.slug}`}
-                      onClick={() => void handleDeleteBot(bot.id)}
+                      onClick={() => {
+                        if (pendingBotDeleteId === bot.id) {
+                          setPendingBotDeleteId(null);
+                          void handleDeleteBot(bot.id);
+                          return;
+                        }
+                        setPendingBotDeleteId(bot.id);
+                        window.setTimeout(
+                          () =>
+                            setPendingBotDeleteId((current) =>
+                              current === bot.id ? null : current
+                            ),
+                          4000
+                        );
+                      }}
                       className="text-aura-danger hover:text-aura-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t("agentsHub.bots.deleteAction")}
+                      {pendingBotDeleteId === bot.id
+                        ? t("agentsHub.bots.deleteConfirm")
+                        : t("agentsHub.bots.deleteAction")}
                     </Button>
                   </div>
                 </article>
@@ -2228,7 +2262,14 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                 {t("agentsHub.eventsTitle")}
               </h4>
 
-              {runEvents.length === 0 ? (
+              {runEventsError ? (
+                <div
+                  role="alert"
+                  className="rounded-aura-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+                >
+                  {t("agentsHub.eventsError", { message: runEventsError })}
+                </div>
+              ) : runEvents.length === 0 ? (
                 <EmptyState
                   icon={<History className="h-5 w-5" />}
                   title={t("agentsHub.noEvents")}
