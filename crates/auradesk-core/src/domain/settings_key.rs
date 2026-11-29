@@ -232,6 +232,8 @@ impl SettingsKey {
             "hindsight.auto_create_banks" => Self::HindsightAutoCreateBanks,
             "hindsight.daily_maintenance" => Self::HindsightDailyMaintenance,
             "hindsight.last_maintenance_date" => Self::HindsightLastMaintenanceDate,
+            "hindsight.graph_node_limit" => Self::HindsightGraphNodeLimit,
+            "hindsight.recall_top_k" => Self::HindsightRecallTopK,
             _ => return None,
         })
     }

@@ -88,6 +88,14 @@ pub struct MemorySearchRequest {
     /// Page size, clamped to 1..=200.
     #[serde(default)]
     pub limit: Option<usize>,
+    /// Restrict the search to one kind of memory — `world`, `experience` or
+    /// `observation`. `None` keeps every kind.
+    ///
+    /// The filter is applied to the category of the hit (the Hindsight
+    /// `fact_type`), so a memory without a category is dropped when the
+    /// filter is on.
+    #[serde(default)]
+    pub fact_type: Option<String>,
 }
 
 /// One normalized memory.
@@ -285,6 +293,20 @@ pub fn search_with_sources(
     let scopes = normalized_scopes(&request.scopes);
     let limit = clamp_limit(request.limit);
     let query = request.query.trim().to_string();
+    // The kind of memory the caller asked for. The filter runs on the
+    // category of the hit, so the stores are asked for more rows than the
+    // page size: the rows of the other kinds are dropped afterwards.
+    let fact_type = request
+        .fact_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| value.to_lowercase());
+    let per_source_limit = if fact_type.is_some() {
+        (limit.saturating_mul(3)).clamp(1, MAX_LIMIT)
+    } else {
+        limit
+    };
 
     let mut by_source: BTreeMap<String, usize> = BTreeMap::new();
     for scope in &scopes {
@@ -307,7 +329,7 @@ pub fn search_with_sources(
             continue;
         }
 
-        let raw = match source.search(request, limit) {
+        let raw = match source.search(request, per_source_limit) {
             Ok(raw) => raw,
             Err(err) => {
                 if !offline_sources.iter().any(|name| name == source.name()) {
@@ -319,7 +341,7 @@ pub fn search_with_sources(
         };
 
         let semantic = if modes.iter().any(|mode| mode == MODE_SEMANTIC) && !query.is_empty() {
-            match source.semantic_rank(request, limit) {
+            match source.semantic_rank(request, per_source_limit) {
                 Ok(ids) => ids,
                 Err(err) => {
                     diagnostics.push(format!("{}_semantic: {err}", source.name()));
@@ -332,6 +354,18 @@ pub fn search_with_sources(
 
         for hit in raw {
             if let Some(scored) = score_hit(&hit, &query, &modes, &semantic) {
+                // The kind filter drops the memories of the other kinds —
+                // including the ones that do not declare a kind at all.
+                if let Some(kind) = fact_type.as_deref() {
+                    let matches = scored
+                        .category
+                        .as_deref()
+                        .map(|category| category.trim().to_lowercase() == kind)
+                        .unwrap_or(false);
+                    if !matches {
+                        continue;
+                    }
+                }
                 collected.push(scored);
             }
         }
@@ -1794,6 +1828,7 @@ mod tests {
             scopes: Vec::new(),
             modes: modes.iter().map(|mode| mode.to_string()).collect(),
             limit: None,
+            fact_type: None,
         }
     }
 
@@ -1928,6 +1963,43 @@ mod tests {
 
         assert_eq!(response.hits.len(), 1);
         assert_eq!(response.hits[0].match_kind, MODE_CATEGORY);
+    }
+
+    #[test]
+    fn the_kind_filter_keeps_only_the_memories_of_that_kind() {
+        let mut world = hit("mem-1", SOURCE_HINDSIGHT, "a");
+        world.category = Some("world".to_string());
+        let mut experience = hit("mem-2", SOURCE_HINDSIGHT, "b");
+        experience.category = Some("experience".to_string());
+        // A memory that does not declare its kind is dropped as well.
+        let unknown = hit("mem-3", SOURCE_HINDSIGHT, "c");
+
+        let source = FakeSource::new(SOURCE_HINDSIGHT).with_hits(vec![
+            world.clone(),
+            experience.clone(),
+            unknown.clone(),
+        ]);
+
+        let mut request = request(&["text"], "a");
+        request.fact_type = Some("world".to_string());
+        let response = search_with_sources(&sources(vec![source]), &request);
+
+        assert_eq!(response.hits.len(), 1);
+        assert_eq!(response.hits[0].id, world.id);
+    }
+
+    #[test]
+    fn without_the_kind_filter_every_memory_is_kept() {
+        let mut world = hit("mem-1", SOURCE_HINDSIGHT, "a");
+        world.category = Some("world".to_string());
+        let unknown = hit("mem-2", SOURCE_HINDSIGHT, "b");
+
+        let source =
+            FakeSource::new(SOURCE_HINDSIGHT).with_hits(vec![world.clone(), unknown.clone()]);
+
+        let response = search_with_sources(&sources(vec![source]), &request(&["text"], "a"));
+
+        assert_eq!(response.hits.len(), 2);
     }
 
     #[test]

@@ -14,10 +14,39 @@ use crate::infrastructure::event_bus::{EventBus, EventDispatchResult};
 use crate::infrastructure::secret_store::SecretStore;
 use crate::CoreError;
 
+/// The home directory of the user, on every platform.
+///
+/// `HOME` is the Unix convention; Windows spells it `USERPROFILE`.
+pub fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty())
+}
+
+/// Resolves a path the interface may send with a leading `~`.
+///
+/// The interface used to build `~/.local/share/...` by hand, and the
+/// backend read that literally — so the plugin was never found. A path that
+/// starts with `~/` is now resolved against the home directory of the user.
+pub fn expand_user_path(path: &str) -> PathBuf {
+    let trimmed = path.trim();
+    if let Some(rest) = trimmed.strip_prefix("~/") {
+        if let Some(home) = home_dir() {
+            return home.join(rest);
+        }
+    }
+    if trimmed == "~" {
+        if let Some(home) = home_dir() {
+            return home;
+        }
+    }
+    PathBuf::from(trimmed)
+}
+
 /// Input for executing an action through a plugin.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ExecutePluginActionInput {
-    pub plugin_id: String,
+pub struct ExecutePluginActionInput {    pub plugin_id: String,
     pub action: String,
     pub params: serde_json::Value,
     #[serde(default)]
@@ -48,13 +77,22 @@ impl<'a> PluginManager<'a> {
         }
     }
 
+    /// The directory the manager discovers and installs plugins in.
+    pub fn plugins_dir(&self) -> &Path {
+        &self.plugins_dir
+    }
+
     /// Default plugins directory path: `~/.local/share/com.ragton.auradesk/plugins`
     pub fn default_plugins_dir() -> PathBuf {
         let base = std::env::var("XDG_DATA_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
-                PathBuf::from(home).join(".local/share")
+                // The home directory of the user, on every platform. The old
+                // fallback to `/tmp` made Windows installations look at a
+                // directory that never holds a plugin.
+                home_dir()
+                    .unwrap_or_else(|| PathBuf::from("."))
+                    .join(".local/share")
             });
         base.join("com.ragton.auradesk").join("plugins")
     }

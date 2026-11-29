@@ -61,6 +61,10 @@ pub fn plugins_discover(
 }
 
 /// Install a plugin from a local directory path.
+///
+/// The path may be absolute, may start with `~` (which is resolved against
+/// the home directory of the user) or may be the bare id of a plugin — an
+/// id is looked up inside the directory the manager discovers plugins in.
 #[tauri::command]
 pub fn plugins_install(
     path: String,
@@ -69,9 +73,45 @@ pub fn plugins_install(
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
     let mgr = get_manager(&state, &runtime);
-    let record = mgr.install_plugin(&PathBuf::from(path)).map_err(|e| format!("plugins_install: {e}"))?;
+    let resolved = resolve_install_path(&mgr, &path);
+    let record = mgr
+        .install_plugin(&resolved)
+        .map_err(|e| format!("plugins_install: {e}"))?;
     let _ = app.emit("auradesk://plugins-updated", ());
     Ok(record)
+}
+
+/// Turns the path of the interface into a real directory.
+fn resolve_install_path(mgr: &PluginManager<'_>, path: &str) -> PathBuf {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return mgr.plugins_dir().to_path_buf();
+    }
+    let looks_like_a_path = trimmed.contains('/') || trimmed.contains('\\');
+    if !looks_like_a_path {
+        // A bare id: the plugin lives in the directory the manager knows.
+        let candidate = mgr.plugins_dir().join(trimmed);
+        if candidate.exists() {
+            return candidate;
+        }
+        // The name of the directory may differ from the id declared in the
+        // manifest: look for the folder that declares this id.
+        if let Ok(entries) = std::fs::read_dir(mgr.plugins_dir()) {
+            for entry in entries.flatten() {
+                let dir = entry.path();
+                if !dir.is_dir() {
+                    continue;
+                }
+                if let Ok(manifest) = PluginManager::read_manifest(&dir) {
+                    if manifest.id == trimmed {
+                        return dir;
+                    }
+                }
+            }
+        }
+        return candidate;
+    }
+    auradesk_core::application::plugins::expand_user_path(trimmed)
 }
 
 /// Install or update a plugin from a remote Git / GitHub repository.

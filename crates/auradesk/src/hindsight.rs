@@ -62,6 +62,24 @@ pub(crate) struct HindsightConfig {
     pub(crate) auto_create_banks: bool,
     pub(crate) daily_maintenance: bool,
     pub(crate) last_maintenance_date: String,
+    /// How many memories a single recall brings back. This is the
+    /// `hindsight.recall_top_k` setting, so the number the operator sets in
+    /// the interface is the number the Aura actually recalls.
+    pub(crate) recall_top_k: usize,
+}
+
+/// The number of memories a recall brings back when nothing was configured.
+pub(crate) const DEFAULT_RECALL_TOP_K: usize = 6;
+
+fn read_usize(settings: &SettingsService, key: SettingsKey, default: usize) -> usize {
+    settings
+        .get(key)
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_u64())
+        .map(|v| v as usize)
+        .filter(|v| *v > 0)
+        .unwrap_or(default)
 }
 
 fn read_bool(settings: &SettingsService, key: SettingsKey, default: bool) -> bool {
@@ -103,6 +121,11 @@ pub(crate) fn load_config(db: &Db) -> HindsightConfig {
         auto_create_banks: read_bool(&settings, SettingsKey::HindsightAutoCreateBanks, true),
         daily_maintenance: read_bool(&settings, SettingsKey::HindsightDailyMaintenance, true),
         last_maintenance_date: read_raw_str(&settings, SettingsKey::HindsightLastMaintenanceDate),
+        recall_top_k: read_usize(
+            &settings,
+            SettingsKey::HindsightRecallTopK,
+            DEFAULT_RECALL_TOP_K,
+        ),
     }
 }
 
@@ -541,13 +564,14 @@ pub fn recall_context_for_prompt(db: &Db, prompt: &str) -> Option<String> {
     if clean_prompt.is_empty() {
         return None;
     }
-    let items = recall(db, clean_prompt, None, 6);
+    let top_k = cfg.recall_top_k.clamp(1, 50);
+    let items = recall(db, clean_prompt, None, top_k);
     if items.is_empty() {
         return None;
     }
 
     let mut out = String::from("hindsight_memories:\n");
-    for item in items.into_iter().take(6) {
+    for item in items.into_iter().take(top_k) {
         let snippet = compact_snippet(&item.content, 240);
         if !snippet.is_empty() {
             out.push_str("- [");

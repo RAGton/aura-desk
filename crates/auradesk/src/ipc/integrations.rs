@@ -379,7 +379,10 @@ pub async fn hindsight_recall(
 ) -> Result<Vec<crate::hindsight::HindsightRecallItem>, String> {
     let db = db_from(&state);
     tauri::async_runtime::spawn_blocking(move || {
-        crate::hindsight::recall(&db, &query, bank.as_deref(), limit.unwrap_or(8))
+        // Without an explicit limit the recall follows the configured
+        // `hindsight.recall_top_k` — the same number the Aura uses.
+        let fallback = crate::hindsight::load_config(&db).recall_top_k;
+        crate::hindsight::recall(&db, &query, bank.as_deref(), limit.unwrap_or(fallback))
     })
     .await
     .map_err(|e| format!("hindsight_recall join: {e}"))

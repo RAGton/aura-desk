@@ -18,7 +18,7 @@ use auradesk_core::infrastructure::clock::SystemClock;
 use auradesk_core::infrastructure::db::Db;
 use auradesk_core::CoreError;
 use serde::Deserialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::ipc::parse_rfc3339;
 use crate::runtime::{db_from, AppState};
@@ -395,6 +395,9 @@ pub async fn settings_set(
     input: SetSettingInput,
 ) -> Result<(), String> {
     let db = db_from(&state);
+    // The window handle is used twice: inside the blocking task and after
+    // it, to announce the change.
+    let app_for_task = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let key = SettingsKey::from_str(&input.key)
             .ok_or_else(|| format!("settings_set: unknown key {}", input.key))?;
@@ -406,10 +409,15 @@ pub async fn settings_set(
                 auradesk_core::i18n::set_locale(locale_str);
             }
         } else if key == SettingsKey::RemindersBlockScreen {
-            crate::alert_lock::sync_blocking_windows(&app, &db);
+            crate::alert_lock::sync_blocking_windows(&app_for_task, &db);
         }
-        Ok(())
+        Ok::<(), String>(())
     })
     .await
-    .map_err(|e| format!("settings_set join: {e}"))?
+    .map_err(|e| format!("settings_set join: {e}"))??;
+
+    // The windows that read the settings on their own — the compact window
+    // and the alert lock — learn about the change through this event.
+    let _ = app.emit("auradesk://settings-updated", ());
+    Ok(())
 }
