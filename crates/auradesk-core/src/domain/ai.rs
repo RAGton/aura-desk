@@ -10,9 +10,12 @@ use serde::{Deserialize, Serialize};
 pub enum AiProviderKind {
     Auto,
     OpenAi,
+    Anthropic,
+    Gemini,
     MiniMax,
     Ollama,
     OpenRouter,
+    Groq,
     HermesCli,
     CodexCli,
     Custom,
@@ -24,9 +27,12 @@ impl AiProviderKind {
         match self {
             Self::Auto => "auto",
             Self::OpenAi => "openai",
+            Self::Anthropic => "anthropic",
+            Self::Gemini => "gemini",
             Self::MiniMax => "minimax",
             Self::Ollama => "ollama",
             Self::OpenRouter => "openrouter",
+            Self::Groq => "groq",
             Self::HermesCli => "hermes_cli",
             Self::CodexCli => "codex_cli",
             Self::Custom => "custom",
@@ -38,9 +44,12 @@ impl AiProviderKind {
     pub fn from_str(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
             "openai" | "codex" => Self::OpenAi,
+            "anthropic" | "claude" => Self::Anthropic,
+            "gemini" | "google" => Self::Gemini,
             "minimax" => Self::MiniMax,
             "ollama" => Self::Ollama,
             "openrouter" => Self::OpenRouter,
+            "groq" => Self::Groq,
             "hermes" | "hermes_cli" => Self::HermesCli,
             "codex_cli" => Self::CodexCli,
             "custom" => Self::Custom,
@@ -53,9 +62,12 @@ impl AiProviderKind {
     pub fn default_base_url(&self) -> Option<&'static str> {
         match self {
             Self::OpenAi => Some("https://api.openai.com/v1"),
+            Self::Anthropic => Some("https://api.anthropic.com/v1"),
+            Self::Gemini => Some("https://generativelanguage.googleapis.com/v1beta/openai"),
             Self::MiniMax => Some("https://api.minimax.io/v1"),
             Self::Ollama => Some("http://127.0.0.1:11434/v1"),
             Self::OpenRouter => Some("https://openrouter.ai/api/v1"),
+            Self::Groq => Some("https://api.groq.com/openai/v1"),
             _ => None,
         }
     }
@@ -64,9 +76,12 @@ impl AiProviderKind {
     pub fn default_model(&self) -> Option<&'static str> {
         match self {
             Self::OpenAi => Some("gpt-4.1-mini"),
+            Self::Anthropic => Some("claude-sonnet-4-5"),
+            Self::Gemini => Some("gemini-2.5-flash"),
             Self::MiniMax => Some("MiniMax-M1"),
             Self::Ollama => Some("llama3.2"),
             Self::OpenRouter => Some("openai/gpt-4.1-mini"),
+            Self::Groq => Some("llama-3.3-70b-versatile"),
             _ => None,
         }
     }
@@ -75,7 +90,14 @@ impl AiProviderKind {
     pub fn is_http_openai_compatible(&self) -> bool {
         matches!(
             self,
-            Self::OpenAi | Self::MiniMax | Self::Ollama | Self::OpenRouter | Self::Custom
+            Self::OpenAi
+                | Self::Anthropic
+                | Self::Gemini
+                | Self::MiniMax
+                | Self::Ollama
+                | Self::OpenRouter
+                | Self::Groq
+                | Self::Custom
         )
     }
 
@@ -83,8 +105,11 @@ impl AiProviderKind {
     pub fn env_api_key_name(&self) -> Option<&'static str> {
         match self {
             Self::OpenAi => Some("OPENAI_API_KEY"),
+            Self::Anthropic => Some("ANTHROPIC_API_KEY"),
+            Self::Gemini => Some("GEMINI_API_KEY"),
             Self::MiniMax => Some("MINIMAX_API_KEY"),
             Self::OpenRouter => Some("OPENROUTER_API_KEY"),
+            Self::Groq => Some("GROQ_API_KEY"),
             Self::Custom => Some("AURA_API_KEY"),
             _ => None,
         }

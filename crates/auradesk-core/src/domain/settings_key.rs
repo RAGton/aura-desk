@@ -75,6 +75,8 @@ pub enum SettingsKey {
     AiModel,
     /// Optional API key for the configured HTTP AI provider.
     AiApiKey,
+    /// The provider of the registry that serves the requests.
+    AiActiveProviderId,
     /// Optional custom persona instructions appended to Aura's system prompt.
     AiSystemPrompt,
     /// Whether RAGLight document/file retrieval is enabled for Aura.
@@ -150,6 +152,7 @@ impl SettingsKey {
             Self::AiBaseUrl => "ai.base_url",
             Self::AiModel => "ai.model",
             Self::AiApiKey => "ai.api_key",
+            Self::AiActiveProviderId => "ai.active_provider_id",
             Self::AiSystemPrompt => "ai.system_prompt",
             Self::RaglightEnabled => "raglight.enabled",
             Self::RaglightMode => "raglight.mode",
@@ -212,6 +215,7 @@ impl SettingsKey {
             "ai.base_url" => Self::AiBaseUrl,
             "ai.model" => Self::AiModel,
             "ai.api_key" => Self::AiApiKey,
+            "ai.active_provider_id" => Self::AiActiveProviderId,
             "ai.system_prompt" => Self::AiSystemPrompt,
             "raglight.enabled" => Self::RaglightEnabled,
             "raglight.mode" => Self::RaglightMode,
@@ -283,6 +287,7 @@ impl SettingsKey {
         Self::AiBaseUrl,
         Self::AiModel,
         Self::AiApiKey,
+        Self::AiActiveProviderId,
         Self::AiSystemPrompt,
         Self::RaglightEnabled,
         Self::RaglightMode,
