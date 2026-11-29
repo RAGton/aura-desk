@@ -6,12 +6,17 @@ use chrono::Utc;
 use rusqlite::params;
 use uuid::Uuid;
 
+use crate::application::context_engine::estimate_tokens;
 use crate::domain::ai::{ChatMessage, ChatSession, NewChatMessage};
 use crate::infrastructure::db::Db;
 use crate::CoreError;
 
 pub const DEFAULT_CHAT_SESSION: &str = "default";
 const DEFAULT_TOKEN_BUDGET: i64 = 8192;
+/// Lower bound accepted for `chat_sessions.token_budget`.
+pub const MIN_TOKEN_BUDGET: u64 = 1024;
+/// Upper bound accepted for `chat_sessions.token_budget`.
+pub const MAX_TOKEN_BUDGET: u64 = 200_000;
 
 pub struct ChatService<'a> {
     db: &'a Db,
@@ -36,7 +41,7 @@ fn derive_title(raw: &str) -> String {
 }
 
 fn estimate_msg_tokens(content: &str) -> i64 {
-    content.chars().count().div_ceil(4).max(1) as i64
+    estimate_tokens(content).max(1) as i64
 }
 
 fn ensure_session_row(
@@ -273,6 +278,57 @@ impl<'a> ChatService<'a> {
             .ok_or_else(|| CoreError::not_found("chat_session", sid))
     }
 
+    /// Update the mutable configuration of a session.
+    ///
+    /// Only the provided fields are written; `token_budget` is clamped to
+    /// `[MIN_TOKEN_BUDGET, MAX_TOKEN_BUDGET]`. Returns the refreshed session.
+    pub fn update_session(
+        &self,
+        session_id: &str,
+        title: Option<&str>,
+        token_budget: Option<u64>,
+        model: Option<&str>,
+        provider: Option<&str>,
+    ) -> Result<ChatSession, CoreError> {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return Err(CoreError::validation(
+                "session_id",
+                "session_id cannot be empty",
+            ));
+        }
+        let clean_title = title.map(str::trim).filter(|t| !t.is_empty());
+        let clean_model = model.map(str::trim).filter(|m| !m.is_empty());
+        let clean_provider = provider.map(str::trim).filter(|p| !p.is_empty());
+        let clean_budget = token_budget.map(|b| b.clamp(MIN_TOKEN_BUDGET, MAX_TOKEN_BUDGET) as i64);
+        let now_iso = Utc::now().to_rfc3339();
+
+        let conn = self.db.writer();
+        ensure_session_row(&conn, sid, &now_iso)?;
+        conn.execute(
+            "UPDATE chat_sessions
+             SET title = COALESCE(?1, title),
+                 token_budget = COALESCE(?2, token_budget),
+                 model = COALESCE(?3, model),
+                 provider = COALESCE(?4, provider),
+                 updated_at = ?5
+             WHERE id = ?6",
+            params![
+                clean_title,
+                clean_budget,
+                clean_model,
+                clean_provider,
+                now_iso,
+                sid
+            ],
+        )
+        .map_err(|e| CoreError::internal(format!("update_session: {e}")))?;
+        drop(conn);
+
+        self.get_session(sid)?
+            .ok_or_else(|| CoreError::not_found("chat_session", sid))
+    }
+
     /// Delete a session and its persisted messages + context events cleanly.
     pub fn delete_session(&self, session_id: &str) -> Result<(), CoreError> {
         let sid = session_id.trim();
@@ -403,6 +459,91 @@ impl<'a> ChatService<'a> {
             provider: input.provider,
             model: input.model,
             area_id: input.area_id,
+            created_at,
+        })
+    }
+
+    /// Append a message to a session without going through the AI path.
+    ///
+    /// The role is validated against `user | assistant | system` before the
+    /// SQL runs, so an invalid role is a clean `CoreError::validation`
+    /// instead of a database constraint failure. Session counters
+    /// (`message_count`, `last_message_preview`) are derived on read, while
+    /// `estimated_tokens` and `last_activity_at` are kept in sync here.
+    pub fn append_message(
+        &self,
+        session_id: Option<&str>,
+        role: &str,
+        content: &str,
+    ) -> Result<ChatMessage, CoreError> {
+        let content = content.trim().to_string();
+        if content.is_empty() {
+            return Err(CoreError::validation(
+                "content",
+                "chat message cannot be empty",
+            ));
+        }
+        let role = match role.trim() {
+            "user" | "assistant" | "system" => role.trim().to_string(),
+            other => {
+                return Err(CoreError::validation(
+                    "role",
+                    format!("chat_append_invalid_role: {other}"),
+                ));
+            }
+        };
+        let session_id = session_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(DEFAULT_CHAT_SESSION)
+            .to_string();
+        let id = Uuid::new_v4().to_string();
+        let created_at = Utc::now().to_rfc3339();
+        let delta_tokens = estimate_msg_tokens(&content);
+
+        let conn = self.db.writer();
+        ensure_session_row(&conn, &session_id, &created_at)?;
+        conn.execute(
+            "INSERT INTO chat_messages (id, session_id, role, content, provider, model, area_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, NULL, NULL, NULL, ?5)",
+            params![id, session_id, role, content, created_at],
+        )
+        .map_err(|e| CoreError::internal(format!("chat append_message: {e}")))?;
+
+        let existing_title: String = conn
+            .query_row(
+                "SELECT title FROM chat_sessions WHERE id = ?1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let next_title = if role == "user"
+            && (existing_title == "sessions.untitledSession" || existing_title.starts_with("aura-"))
+        {
+            derive_title(&content)
+        } else {
+            existing_title
+        };
+
+        conn.execute(
+            "UPDATE chat_sessions
+             SET title = ?1,
+                 estimated_tokens = estimated_tokens + ?2,
+                 updated_at = ?3,
+                 last_activity_at = ?3
+             WHERE id = ?4",
+            params![next_title, delta_tokens, created_at, session_id],
+        )
+        .map_err(|e| CoreError::internal(format!("chat append_message update session: {e}")))?;
+
+        Ok(ChatMessage {
+            id,
+            session_id,
+            role,
+            content,
+            provider: None,
+            model: None,
+            area_id: None,
             created_at,
         })
     }
@@ -563,5 +704,98 @@ mod tests {
 
         svc.delete_session(&s1.id).unwrap();
         assert!(svc.get_session(&s1.id).unwrap().is_none());
+    }
+
+    #[test]
+    fn update_session_changes_only_requested_fields_and_clamps_budget() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+        let sess = svc
+            .create_session(Some("initial_title"), Some("MiniMax-M1"), Some("minimax"))
+            .unwrap();
+
+        // Only the budget changes: title, model and provider stay untouched.
+        let budget_only = svc
+            .update_session(&sess.id, None, Some(4096), None, None)
+            .unwrap();
+        assert_eq!(budget_only.token_budget, 4096);
+        assert_eq!(budget_only.title, sess.title);
+        assert_eq!(budget_only.model.as_deref(), Some("MiniMax-M1"));
+        assert_eq!(budget_only.provider.as_deref(), Some("minimax"));
+        assert!(budget_only.updated_at >= sess.updated_at);
+
+        // The budget is clamped to the accepted range.
+        let clamped_low = svc
+            .update_session(&sess.id, None, Some(10), None, None)
+            .unwrap();
+        assert_eq!(clamped_low.token_budget, MIN_TOKEN_BUDGET as i64);
+        let clamped_high = svc
+            .update_session(&sess.id, None, Some(10_000_000), None, None)
+            .unwrap();
+        assert_eq!(clamped_high.token_budget, MAX_TOKEN_BUDGET as i64);
+
+        // Title, model and provider change; the budget stays as it was.
+        let reconfigured = svc
+            .update_session(
+                &sess.id,
+                Some("novo_titulo"),
+                None,
+                Some("gpt-4.1-mini"),
+                Some("openai"),
+            )
+            .unwrap();
+        assert_eq!(reconfigured.title, "novo_titulo");
+        assert_eq!(reconfigured.model.as_deref(), Some("gpt-4.1-mini"));
+        assert_eq!(reconfigured.provider.as_deref(), Some("openai"));
+        assert_eq!(reconfigured.token_budget, MAX_TOKEN_BUDGET as i64);
+
+        // A blank session id is rejected before touching the database.
+        assert!(matches!(
+            svc.update_session("   ", None, None, None, None),
+            Err(CoreError::Validation { .. })
+        ));
+    }
+
+    #[test]
+    fn append_message_validates_role_and_updates_session_counters() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+        let sess = svc
+            .create_session(Some("append_target"), None, None)
+            .unwrap();
+
+        let invalid = svc
+            .append_message(Some(&sess.id), "tool", "conteudo")
+            .unwrap_err();
+        assert!(matches!(invalid, CoreError::Validation { .. }));
+        assert_eq!(
+            svc.list_all_messages(Some(&sess.id)).unwrap().len(),
+            0,
+            "invalid role must not persist a message"
+        );
+
+        let msg = svc
+            .append_message(Some(&sess.id), "assistant", "  resposta_ok  ")
+            .unwrap();
+        assert_eq!(msg.role, "assistant");
+        assert_eq!(msg.content, "resposta_ok");
+        assert_eq!(msg.session_id, sess.id);
+
+        let refreshed = svc.get_session(&sess.id).unwrap().unwrap();
+        assert_eq!(refreshed.message_count, 1);
+        assert_eq!(
+            refreshed.last_message_preview.as_deref(),
+            Some("resposta_ok")
+        );
+        assert_eq!(
+            refreshed.estimated_tokens,
+            estimate_msg_tokens("resposta_ok")
+        );
+
+        // A missing session id falls back to the default session.
+        let defaulted = svc.append_message(None, "user", "oi").unwrap();
+        assert_eq!(defaulted.session_id, DEFAULT_CHAT_SESSION);
+        let default_session = svc.get_session(DEFAULT_CHAT_SESSION).unwrap().unwrap();
+        assert_eq!(default_session.message_count, 1);
     }
 }

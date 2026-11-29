@@ -10,14 +10,16 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Instant;
 
 use chrono::Utc;
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::application::agents::{AgentSkillRecord, McpPluginRecord};
 use crate::capabilities::capabilities as builtin_capabilities;
 use crate::domain::capability_registry::{
     ApprovalPolicy, CapabilityPermission, CapabilitySource, CapabilitySourceKind, CapabilityStatus,
-    SelectedCapability, ToolExecutionResult, ToolSelectionCriteria, ToolUsageMetrics,
-    UnifiedCapability,
+    SelectedCapability, ToolExecutionDecision, ToolExecutionResult, ToolSelectionCriteria,
+    ToolUsageMetrics, UnifiedCapability,
 };
 use crate::infrastructure::db::Db;
 use crate::CoreError;
@@ -360,7 +362,6 @@ impl CapabilityRegistry {
         F: FnOnce(Value) -> Result<Value, CoreError>,
     {
         let start = Instant::now();
-        let now_iso = Utc::now().to_rfc3339();
 
         let tool_meta = self.find(tool_id_or_name).cloned();
         let (id, name) = match &tool_meta {
@@ -379,9 +380,7 @@ impl CapabilityRegistry {
             Err(e) => (false, json!({ "error": e.to_string() }), Some(e.to_string())),
         };
 
-        if let Some(tool) = self.find_mut(&id) {
-            tool.metrics.record_call(success, latency_ms, err_str.clone(), &now_iso);
-        }
+        self.record_execution(&id, success, latency_ms, err_str.clone());
 
         ToolExecutionResult {
             tool_id: id,
@@ -408,6 +407,156 @@ impl CapabilityRegistry {
                 })
             })
             .collect()
+    }
+
+    /// Record the outcome of an execution in the capability metrics.
+    ///
+    /// The deadline-aware path runs the handler on a worker thread, so the
+    /// registry cannot be borrowed across the call and the bookkeeping has to
+    /// happen once the worker reports back.
+    pub fn record_execution(
+        &mut self,
+        tool_id_or_name: &str,
+        success: bool,
+        latency_ms: u64,
+        error: Option<String>,
+    ) {
+        let now_iso = Utc::now().to_rfc3339();
+        let id = match self.find(tool_id_or_name) {
+            Some(t) => t.id.clone(),
+            None => tool_id_or_name.to_string(),
+        };
+        if let Some(tool) = self.find_mut(&id) {
+            tool.metrics.record_call(success, latency_ms, error, &now_iso);
+        }
+    }
+}
+
+/// Persisted operator policy for a single tool, read from `agent_tool_policies`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentToolPolicy {
+    /// Tool the policy applies to (primary key of `agent_tool_policies`).
+    pub tool_name: String,
+    /// Agent role the policy was created for.
+    pub agent_role: String,
+    /// Raw permission value: `allow`, `require_approval` or `deny`.
+    pub permission: String,
+    /// Raw risk level: `read`, `write`, `privileged` or `destructive`.
+    pub risk_level: String,
+    /// Whether the policy is active. A disabled policy denies the tool.
+    pub enabled: bool,
+    /// ISO timestamp of the last policy change.
+    pub updated_at: String,
+}
+
+/// Reads the persisted operator tool policies and resolves the effective
+/// decision for a tool.
+///
+/// The policies table was previously only used to decorate the tools catalog;
+/// without this lookup a tool set to `deny` still executed.
+pub struct ToolPolicyService<'a> {
+    db: &'a Db,
+}
+
+impl<'a> ToolPolicyService<'a> {
+    /// Create the policy service over a database handle.
+    pub fn new(db: &'a Db) -> Self {
+        Self { db }
+    }
+
+    /// Load the persisted policy row for `tool_name`, if the operator ever
+    /// configured one.
+    pub fn load_policy(&self, tool_name: &str) -> Result<Option<AgentToolPolicy>, CoreError> {
+        let conn = self.db.reader();
+        let mut stmt = conn
+            .prepare(
+                "SELECT tool_name, agent_role, permission, risk_level, enabled, updated_at
+                 FROM agent_tool_policies
+                 WHERE tool_name = ?1",
+            )
+            .map_err(|e| CoreError::internal(format!("tool policy prepare: {e}")))?;
+
+        let mut rows = stmt
+            .query_map(params![tool_name], |r| {
+                Ok(AgentToolPolicy {
+                    tool_name: r.get(0)?,
+                    agent_role: r.get(1)?,
+                    permission: r.get(2)?,
+                    risk_level: r.get(3)?,
+                    enabled: r.get::<_, i64>(4)? != 0,
+                    updated_at: r.get(5)?,
+                })
+            })
+            .map_err(|e| CoreError::internal(format!("tool policy query: {e}")))?;
+
+        match rows.next() {
+            Some(row) => Ok(Some(
+                row.map_err(|e| CoreError::internal(format!("tool policy row: {e}")))?,
+            )),
+            None => Ok(None),
+        }
+    }
+
+    /// Resolve the effective execution decision for `tool_name`, merging the
+    /// persisted policy with the capability registration metadata.
+    pub fn resolve_decision(
+        &self,
+        tool_name: &str,
+        capability: Option<&UnifiedCapability>,
+    ) -> Result<ToolExecutionDecision, CoreError> {
+        let policy = self.load_policy(tool_name)?;
+        Ok(decide_tool_execution(policy.as_ref(), capability))
+    }
+}
+
+/// Merge the persisted operator policy with the capability metadata into the
+/// single decision the executor honours before running a tool.
+///
+/// The persisted row wins because it is the operator's explicit choice; the
+/// capability metadata only provides the floor for tools the operator never
+/// configured.
+pub fn decide_tool_execution(
+    policy: Option<&AgentToolPolicy>,
+    capability: Option<&UnifiedCapability>,
+) -> ToolExecutionDecision {
+    if let Some(policy) = policy {
+        if !policy.enabled {
+            return ToolExecutionDecision::Deny;
+        }
+        return match policy.permission.as_str() {
+            "deny" => ToolExecutionDecision::Deny,
+            "require_approval" => ToolExecutionDecision::RequireApproval,
+            // `allow` still cannot unlock a capability that was blocked at
+            // registration time.
+            _ => {
+                if capability.is_some_and(|c| c.permission == CapabilityPermission::Blocked) {
+                    ToolExecutionDecision::Deny
+                } else {
+                    ToolExecutionDecision::Allow
+                }
+            }
+        };
+    }
+
+    let Some(capability) = capability else {
+        return ToolExecutionDecision::Allow;
+    };
+
+    match capability.permission {
+        CapabilityPermission::Blocked => ToolExecutionDecision::Deny,
+        // Draft-only tools (`ProposeApprove`, `ProposeOnly`) never mutate
+        // state: the proposal they emit is the approval gate, so blocking the
+        // call here would stop the proposal from ever being created.
+        CapabilityPermission::ProposeOnly => ToolExecutionDecision::Allow,
+        CapabilityPermission::RequireApproval => {
+            if capability.approval_policy == ApprovalPolicy::ProposeApprove {
+                ToolExecutionDecision::Allow
+            } else {
+                ToolExecutionDecision::RequireApproval
+            }
+        }
+        CapabilityPermission::Auto => ToolExecutionDecision::Allow,
     }
 }
 
@@ -457,6 +606,18 @@ impl<'a> CapabilityRegistryService<'a> {
             max_tools,
             ..Default::default()
         })
+    }
+
+    /// Load the persisted operator policy for a tool, if one exists.
+    pub fn tool_policy(&self, tool_name: &str) -> Result<Option<AgentToolPolicy>, CoreError> {
+        ToolPolicyService::new(self.db).load_policy(tool_name)
+    }
+
+    /// Resolve the effective execution decision for a tool, merging the
+    /// persisted operator policy with the capability registration metadata.
+    pub fn tool_decision(&self, tool_name: &str) -> Result<ToolExecutionDecision, CoreError> {
+        let capability = self.registry.find(tool_name);
+        ToolPolicyService::new(self.db).resolve_decision(tool_name, capability)
     }
 }
 

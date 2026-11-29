@@ -3,10 +3,13 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   Calendar,
+  Database,
   ExternalLink,
+  FileText,
   FolderOpen,
   GitBranch,
   History,
+  Link2,
   Loader2,
   Sparkles,
   Tag,
@@ -14,7 +17,9 @@ import {
 
 import {
   hindsightExploreApi,
+  memoryApi,
   type HindsightMemoryDetail,
+  type MemoryDetail,
 } from "../lib/ipc";
 import { Badge, Button } from "./ui";
 
@@ -68,25 +73,39 @@ export function MemoryGlobeInspector({
 }: MemoryGlobeInspectorProps) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<HindsightMemoryDetail | null>(null);
+  const [richDetail, setRichDetail] = useState<MemoryDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
     let active = true;
     setDetail(null);
+    setRichDetail(null);
     if (!globe.bankId || !globe.id || globe.id.startsWith("mem-")) {
       return;
     }
     setLoadingDetail(true);
-    void hindsightExploreApi
-      .memoryGet(globe.bankId, globe.id)
+    // The unified memory layer knows about documents, relations, neighbours
+    // and the change history; the legacy Hindsight endpoint stays as the
+    // fallback so the inspector keeps working when it is not available.
+    void memoryApi
+      .detail("hindsight", globe.bankId, globe.id)
       .then((res) => {
         if (active && res && res.id) {
-          setDetail(res);
+          setRichDetail(res);
         }
       })
-      .catch(() => {
-        // Keep base globe snapshot cleanly if daemon detail endpoint is unavailable
-      })
+      .catch(() =>
+        hindsightExploreApi
+          .memoryGet(globe.bankId, globe.id)
+          .then((res) => {
+            if (active && res && res.id) {
+              setDetail(res);
+            }
+          })
+          .catch(() => {
+            // Keep base globe snapshot cleanly if daemon detail endpoint is unavailable
+          }),
+      )
       .finally(() => {
         if (active) setLoadingDetail(false);
       });
@@ -95,19 +114,36 @@ export function MemoryGlobeInspector({
     };
   }, [globe.bankId, globe.id]);
 
-  const effectiveContent = detail?.text || globe.content;
-  const effectiveFactType = detail?.factType || globe.factType || "world";
-  const effectiveContext = detail?.context || globe.context;
-  const effectiveDate = detail?.date || detail?.mentionedAt || globe.date;
+  const effectiveContent = richDetail?.content || detail?.text || globe.content;
+  const effectiveFactType =
+    richDetail?.category || detail?.factType || globe.factType || "world";
+  const effectiveContext = richDetail?.context || detail?.context || globe.context;
+  const effectiveDate =
+    richDetail?.createdAt || detail?.date || detail?.mentionedAt || globe.date;
   const effectiveEntities =
-    detail && detail.entities.length > 0 ? detail.entities : globe.entities;
-  const effectiveTags = detail && detail.tags.length > 0 ? detail.tags : globe.tags;
+    richDetail && richDetail.entities.length > 0
+      ? richDetail.entities
+      : detail && detail.entities.length > 0
+        ? detail.entities
+        : globe.entities;
+  const effectiveTags =
+    richDetail && richDetail.tags.length > 0
+      ? richDetail.tags
+      : detail && detail.tags.length > 0
+        ? detail.tags
+        : globe.tags;
+
+  const relations = richDetail?.relations ?? [];
+  const neighbors = richDetail?.neighbors ?? [];
+  const documents = richDetail?.documents ?? [];
+  const databaseRefs = richDetail?.databaseRefs ?? [];
+  const richHistory = richDetail?.history ?? [];
 
   return (
     <aside
       data-testid="memory-globe-inspector"
       aria-label={t("hermes.galaxy.inspectorTitle")}
-      className="pointer-events-auto w-full max-w-md rounded-2xl border border-sky-400/35 bg-slate-950/88 backdrop-blur-xl shadow-2xl shadow-sky-950/60 p-4 text-slate-100 space-y-3 max-h-[68vh] overflow-y-auto"
+      className="aura-galaxy-chrome-scope pointer-events-auto w-full max-w-md rounded-2xl border border-sky-400/35 bg-slate-950/90 backdrop-blur-xl shadow-2xl shadow-sky-950/60 p-4 text-slate-100 space-y-3 max-h-[68vh] overflow-y-auto"
     >
       <div className="flex items-start justify-between gap-2 border-b border-sky-400/20 pb-2.5">
         <div className="min-w-0">
@@ -241,6 +277,137 @@ export function MemoryGlobeInspector({
                   {entry.action || "rev"}
                 </span>
                 <span>{entry.text || entry.changedAt || entry.createdAt}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {richHistory.length > 0 && (
+        <div
+          className="space-y-1 border-t border-slate-800 pt-2"
+          data-testid="memory-inspector-history"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("hermes.galaxy.changeHistoryLabel")}</span>
+          </div>
+          <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
+            {richHistory.slice(0, 8).map((entry, idx) => (
+              <div
+                key={`${entry.timestamp}-${idx}`}
+                className="rounded-md bg-slate-900/80 border border-slate-800 px-2 py-1 text-[10px] text-slate-300"
+              >
+                <span className="text-amber-300 font-semibold mr-1.5">
+                  {entry.kind}
+                </span>
+                <span>{entry.summary}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {documents.length > 0 && (
+        <div
+          className="space-y-1.5 border-t border-slate-800 pt-2"
+          data-testid="memory-inspector-documents"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("hermes.galaxy.documentsLabel")}</span>
+          </div>
+          <div className="space-y-1">
+            {documents.map((doc) => (
+              <div
+                key={doc.id}
+                className="rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-[10px] text-slate-300"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium text-slate-100">{doc.title}</span>
+                  <span className="shrink-0 font-mono text-slate-400">{doc.origin}</span>
+                </div>
+                {doc.preview && (
+                  <p className="mt-0.5 break-words text-slate-400">{doc.preview}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {relations.length > 0 && (
+        <div
+          className="space-y-1.5 border-t border-slate-800 pt-2"
+          data-testid="memory-inspector-relations"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
+            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("hermes.galaxy.relationsLabel")}</span>
+          </div>
+          <div className="space-y-1">
+            {relations.map((relation) => (
+              <button
+                key={`${relation.source}:${relation.id}`}
+                type="button"
+                onClick={() => onSelectGlobe(relation.id, relation.bankId)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+              >
+                <span className="truncate font-medium">{relation.title}</span>
+                <span className="shrink-0 text-[10px] text-emerald-300">
+                  {relation.relationKind ?? relation.category ?? relation.source}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {neighbors.length > 0 && (
+        <div
+          className="space-y-1.5 border-t border-slate-800 pt-2"
+          data-testid="memory-inspector-neighbors"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-300">
+            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("hermes.galaxy.neighborsLabel")}</span>
+          </div>
+          <div className="space-y-1">
+            {neighbors.map((neighbor) => (
+              <button
+                key={`${neighbor.source}:${neighbor.id}`}
+                type="button"
+                onClick={() => onSelectGlobe(neighbor.id, neighbor.bankId)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+              >
+                <span className="truncate font-medium">{neighbor.title}</span>
+                <span className="shrink-0 text-[10px] text-indigo-300">
+                  {neighbor.relationKind ?? neighbor.category ?? neighbor.source}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {databaseRefs.length > 0 && (
+        <div
+          className="space-y-1.5 border-t border-slate-800 pt-2"
+          data-testid="memory-inspector-database-refs"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
+            <Database className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t("hermes.galaxy.databaseRefsLabel")}</span>
+          </div>
+          <div className="space-y-1">
+            {databaseRefs.map((ref) => (
+              <div
+                key={`${ref.table}:${ref.id}`}
+                className="flex items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300"
+              >
+                <span className="font-mono truncate">{ref.table}</span>
+                <span className="font-mono truncate text-cyan-300">{ref.id}</span>
+                <span className="shrink-0 font-mono text-slate-400">{ref.bank}</span>
               </div>
             ))}
           </div>

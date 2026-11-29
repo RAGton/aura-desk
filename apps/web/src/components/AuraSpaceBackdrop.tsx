@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 export interface AuraSpaceBackdropProps {
   immersive?: boolean;
   /**
-   * Forces the backdrop into its own dark "galaxy" identity regardless of the
-   * global UI theme. Used by the cockpit so the cosmos never washes out to the
-   * light page background. Defaults to false to preserve the current
-   * theme-reactive behaviour outside the cockpit.
+   * Kept for call-site compatibility. The cosmos now ALWAYS owns its deep-space
+   * identity, so this flag no longer changes anything: the light theme never
+   * washes the galaxy out. It stays in the props so the existing call sites
+   * (`galaxyDark`, `galaxyDark={false}`) keep compiling and keep documenting
+   * the intent.
    */
   galaxyDark?: boolean;
   /**
@@ -591,24 +592,14 @@ function renderFallback2D(ctx: CanvasRenderingContext2D, w: number, h: number, s
 
 export function AuraSpaceBackdrop({
   immersive: immersiveProp,
-  galaxyDark = false,
+  galaxyDark: _galaxyDark = false,
   contained = false,
 }: AuraSpaceBackdropProps = {}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [isLightTheme, setIsLightTheme] = useState(false);
   const [detectedAuraScreen, setDetectedAuraScreen] = useState(false);
   const starData = useMemo(() => buildStarVertexData(), []);
   const cameraTargetRef = useRef<CameraTarget>({ yaw: 0, pitch: 0, zoom: 1 });
   const immersive = immersiveProp !== undefined ? immersiveProp : detectedAuraScreen;
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const syncTheme = () => setIsLightTheme(root.getAttribute("data-theme") === "light");
-    syncTheme();
-    const observer = new MutationObserver(syncTheme);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     if (immersiveProp !== undefined) return;
@@ -778,32 +769,29 @@ export function AuraSpaceBackdrop({
     };
   }, [starData, immersive]);
 
-  // In "galaxy dark" mode the backdrop keeps its deep-space identity and never
-  // fades out, whatever the global UI theme is.
-  const washedOut = isLightTheme && !galaxyDark;
-
+  // The cosmos owns its visual identity: it is deep-black in BOTH the light and
+  // the dark UI theme. The nebula keeps the deep-space gradient and the canvas
+  // stays fully opaque, so the light page background can never bleed through
+  // and turn the galaxy into a white surface.
   return (
     <div
       aria-hidden="true"
-      data-testid="aura-space-backdrop"
+      // The contained backdrop is nested inside the cockpit, so it gets its
+      // own test id: a selector for the global backdrop must resolve to a
+      // single element.
+      data-testid={contained ? "aura-space-backdrop-contained" : "aura-space-backdrop"}
       className={
         contained
           ? "pointer-events-none absolute inset-0 z-0 overflow-hidden select-none"
           : "pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
       }
     >
-      <div className={washedOut ? "absolute inset-0 opacity-30" : "absolute inset-0 opacity-20"}>
-        <div
-          className={`aura-galaxy-nebula absolute inset-0${
-            galaxyDark ? " aura-galaxy-nebula-dark" : ""
-          }`}
-        />
+      <div className="absolute inset-0 opacity-20">
+        <div className="aura-galaxy-nebula aura-galaxy-nebula-dark absolute inset-0" />
       </div>
       <canvas
         ref={canvasRef}
-        className={`absolute inset-0 h-full w-full transition-opacity duration-500 ${
-          washedOut ? "opacity-90" : "opacity-100"
-        }`}
+        className="absolute inset-0 h-full w-full opacity-100 transition-opacity duration-500"
       />
     </div>
   );

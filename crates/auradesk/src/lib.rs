@@ -13,6 +13,7 @@ pub mod hindsight_explore;
 pub mod idle;
 pub mod ipc;
 pub mod logging;
+pub mod memory;
 pub mod raglight;
 pub mod routines;
 pub mod runtime;

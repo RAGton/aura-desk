@@ -833,6 +833,16 @@ export function AuraChatPanel({
         if (mountedRef.current && ctx) {
           setContextInspection(ctx);
         }
+        // Initialise the context of the brand new session on the backend, so
+        // the first interaction already has its layers and token budget.
+        const builder = (
+          contextEngineApi as {
+            build?: (sessionId?: string | null) => Promise<unknown>;
+          }
+        ).build;
+        if (typeof builder === "function") {
+          await builder(created.id).catch(() => null);
+        }
       } catch (err) {
         if (mountedRef.current) {
           setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -2064,6 +2074,22 @@ export function AuraChatPanel({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            {/* A fresh conversation, always one click away: it creates a new
+                session id, initialises its context and clears the transcript
+                so no history leaks between sessions. */}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              data-testid="aura-new-chat-session-btn"
+              disabled={creatingSession}
+              onClick={() => void handleNewSession()}
+              className="h-7 shrink-0 rounded-full border border-sky-400/30 bg-slate-900/60 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              {t("hermes.newSession")}
+            </Button>
+
             {/* Dock position + transparency + size */}
             <Button
               type="button"

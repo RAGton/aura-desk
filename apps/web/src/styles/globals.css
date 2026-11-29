@@ -706,26 +706,15 @@ html[data-theme="light"] .aura-hero-gradient {
   }
 }
 
+/* The nebula is the deep-space backdrop of the cosmos. It has ONE palette, in
+   BOTH themes: the light theme used to swap it for a pastel wash, which left
+   the galaxy sitting on a white page and killed its identity. The galaxy owns
+   its colours — the global theme only decides the colour of the UI chrome
+   that floats on top of it. */
 .aura-galaxy-nebula {
   background-image:
     radial-gradient(ellipse 90% 80% at 50% 45%, rgba(15, 23, 42, 0.22), rgba(2, 4, 10, 0.78) 72%, rgba(1, 2, 6, 0.96) 100%);
   will-change: opacity;
-}
-
-html[data-theme="light"] .aura-galaxy-nebula {
-  background-image:
-    radial-gradient(ellipse 68% 44% at 18% 12%, rgba(56, 189, 248, 0.16), transparent 64%),
-    radial-gradient(ellipse 62% 44% at 84% 18%, rgba(129, 140, 248, 0.14), transparent 62%),
-    radial-gradient(ellipse 58% 42% at 50% 92%, rgba(16, 185, 129, 0.09), transparent 64%),
-    linear-gradient(
-      142deg,
-      transparent 20%,
-      rgba(56, 189, 248, 0.07) 48%,
-      rgba(99, 102, 241, 0.06) 62%,
-      transparent 86%
-    );
-  animation: none;
-  opacity: 0.72;
 }
 
 /* Galaxy dark identity: the nebula keeps its own deep-space palette even when

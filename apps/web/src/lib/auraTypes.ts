@@ -391,6 +391,138 @@ export interface ContextInspection {
   events: ContextEventRecord[];
 }
 
+/** A chat turn as the context engine sees it (backend shape). */
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  role: "user" | "assistant" | "system" | string;
+  content: string;
+  provider?: string | null;
+  model?: string | null;
+  areaId?: string | null;
+  createdAt: string;
+}
+
+/**
+ * The live context package the backend assembles for a session: the layers
+ * that make up the window, the turns it kept, the memories it retrieved and
+ * the honest token accounting of the result.
+ */
+export interface ContextPackage {
+  session: ChatSession;
+  layers: ContextLayerSnapshot[];
+  recentMessages: ChatMessage[];
+  retrievedMemories: string[];
+  compressedNow: boolean;
+  totalTokens: number;
+  tokenBudget: number;
+  usagePct: number;
+}
+
+/* ── Unified memory access layer ────────────────────────────────────────── */
+
+/** Where a memory row comes from. */
+export type MemorySource = "hindsight" | "lightrag" | "local";
+
+/** The dimension a memory search is performed along. */
+export type MemorySearchMode =
+  | "text"
+  | "semantic"
+  | "id"
+  | "entity"
+  | "document"
+  | "category"
+  | "source";
+
+/** Which memory stores a search fans out to. */
+export type MemorySearchScope = "hindsight" | "lightrag" | "local";
+
+export interface MemorySearchRequest {
+  query: string;
+  bank?: string;
+  scopes?: MemorySearchScope[];
+  modes?: MemorySearchMode[];
+  limit?: number;
+}
+
+export interface MemorySearchHit {
+  id: string;
+  source: MemorySource;
+  bankId?: string;
+  bankName?: string;
+  title: string;
+  content: string;
+  category?: string;
+  origin?: string;
+  documentId?: string;
+  entities: string[];
+  tags: string[];
+  createdAt?: string;
+  updatedAt?: string;
+  matchKind: string;
+  score: number;
+}
+
+export interface MemorySearchResult {
+  hits: MemorySearchHit[];
+  total: number;
+  bySource: Record<string, number>;
+  modesApplied: string[];
+  offlineSources: string[];
+  diagnostic?: string;
+}
+
+export interface MemoryNeighbor {
+  id: string;
+  source: MemorySource;
+  bankId?: string;
+  title: string;
+  category?: string;
+  relationKind?: string;
+  weight: number;
+}
+
+export interface MemoryDocument {
+  id: string;
+  title: string;
+  preview: string;
+  origin: string;
+}
+
+export interface MemoryDatabaseRef {
+  table: string;
+  id: string;
+  bank: string;
+}
+
+export interface MemoryHistoryEntry {
+  timestamp: string;
+  kind: string;
+  summary: string;
+}
+
+export interface MemoryDetail {
+  id: string;
+  source: MemorySource;
+  bankId?: string;
+  bankName?: string;
+  title: string;
+  content: string;
+  category?: string;
+  origin?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  context?: string;
+  documentId?: string;
+  entities: string[];
+  tags: string[];
+  relations: MemoryNeighbor[];
+  documents: MemoryDocument[];
+  databaseRefs: MemoryDatabaseRef[];
+  history: MemoryHistoryEntry[];
+  neighbors: MemoryNeighbor[];
+}
+
 export interface AgentDescriptor {
   role: string;
   name: string;
@@ -538,6 +670,20 @@ export interface AgentExecutionSummary {
   finalResult?: unknown;
   error?: string | null;
   eventsCount: number;
+}
+
+/** A persisted audit entry of the agent runtime. */
+export interface AgentEventRecord {
+  id: string;
+  runId: string;
+  sessionId?: string | null;
+  agentRole?: string | null;
+  eventType: string;
+  stepId?: string | null;
+  toolName?: string | null;
+  /** The event payload — the backend stores it as a free-form JSON value. */
+  detail: unknown;
+  createdAt: string;
 }
 
 export interface UnifiedCapability {

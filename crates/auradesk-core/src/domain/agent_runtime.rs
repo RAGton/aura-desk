@@ -74,6 +74,11 @@ pub struct PlanStep {
     pub retry_count: usize,
     /// Whether this step requires explicit user approval before execution.
     pub requires_approval: bool,
+    /// Set once a human explicitly approved this step. The tool policy gate
+    /// consults it so an approved step is not re-gated on the next loop
+    /// iteration, while a bulk approval of other steps cannot unlock it.
+    #[serde(default)]
+    pub policy_approved: bool,
     /// ISO timestamp when execution started.
     pub started_at: Option<String>,
     /// ISO timestamp when execution completed or failed.
@@ -103,6 +108,7 @@ impl PlanStep {
             error: None,
             retry_count: 0,
             requires_approval: false,
+            policy_approved: false,
             started_at: None,
             completed_at: None,
         }
@@ -181,6 +187,22 @@ impl ExecutionPlan {
     /// Retrieve step by id.
     pub fn get_step(&self, id: &str) -> Option<&PlanStep> {
         self.steps.iter().find(|s| s.id == id)
+    }
+
+    /// Resolve a step reference to the canonical step id.
+    ///
+    /// The runtime addresses a step by its unique id (`step-1`), but a caller
+    /// that only knows the plan preview knows its position (`1`). Both forms
+    /// are accepted and the canonical id is always the one returned.
+    pub fn resolve_step_id(&self, reference: &str) -> Option<&str> {
+        if let Some(step) = self.steps.iter().find(|s| s.id == reference) {
+            return Some(step.id.as_str());
+        }
+        let ordinal = reference.trim().parse::<usize>().ok()?;
+        self.steps
+            .iter()
+            .find(|s| s.order == ordinal)
+            .map(|s| s.id.as_str())
     }
 
     /// Retrieve mutable step by id.
@@ -262,6 +284,46 @@ pub enum AgentEventType {
     RunFailed,
 }
 
+impl AgentEventType {
+    /// Stable snake_case name persisted in `agent_events.event_type`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::RunStarted => "run_started",
+            Self::PlanCreated => "plan_created",
+            Self::StepStarted => "step_started",
+            Self::ToolInvoked => "tool_invoked",
+            Self::ToolResult => "tool_result",
+            Self::StepCompleted => "step_completed",
+            Self::StepFailed => "step_failed",
+            Self::AwaitingApproval => "awaiting_approval",
+            Self::Resumed => "resumed",
+            Self::Cancelled => "cancelled",
+            Self::RunCompleted => "run_completed",
+            Self::RunFailed => "run_failed",
+        }
+    }
+
+    /// Rebuild an event type from its persisted name. Unknown names are
+    /// rejected so a corrupted row cannot be silently misread.
+    pub fn from_db(raw: &str) -> Option<Self> {
+        Some(match raw {
+            "run_started" => Self::RunStarted,
+            "plan_created" => Self::PlanCreated,
+            "step_started" => Self::StepStarted,
+            "tool_invoked" => Self::ToolInvoked,
+            "tool_result" => Self::ToolResult,
+            "step_completed" => Self::StepCompleted,
+            "step_failed" => Self::StepFailed,
+            "awaiting_approval" => Self::AwaitingApproval,
+            "resumed" => Self::Resumed,
+            "cancelled" => Self::Cancelled,
+            "run_completed" => Self::RunCompleted,
+            "run_failed" => Self::RunFailed,
+            _ => return None,
+        })
+    }
+}
+
 /// Structured telemetry event emitted by the `AgentLoop`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -282,14 +344,43 @@ impl AgentExecutionEvent {
         payload: Value,
     ) -> Self {
         Self {
-            id: format!("evt-{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)),
+            // A uuid keeps the id unique even when two events are emitted
+            // within the same clock tick; the id is the `agent_events` key.
+            id: format!("evt-{}", uuid::Uuid::new_v4()),
             run_id: run_id.into(),
             event_type,
             step_id,
             payload,
-            timestamp: Utc::now().to_rfc3339(),
+            // Fixed nanosecond precision keeps the timestamp sortable as text,
+            // which is how the event trail is ordered in the database.
+            timestamp: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
         }
     }
+}
+
+/// Persisted projection of an `AgentExecutionEvent`, as returned by the
+/// event audit trail endpoints.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentEventRecord {
+    /// Event identifier (primary key of `agent_events`).
+    pub id: String,
+    /// Run the event belongs to.
+    pub run_id: String,
+    /// Conversation session the run was started from, when known.
+    pub session_id: Option<String>,
+    /// Agent role that produced the event.
+    pub agent_role: Option<String>,
+    /// Stable event type name.
+    pub event_type: String,
+    /// Step the event refers to, when the event is step scoped.
+    pub step_id: Option<String>,
+    /// Tool the event refers to, when the event is tool scoped.
+    pub tool_name: Option<String>,
+    /// Event payload.
+    pub detail: Value,
+    /// ISO timestamp of the event.
+    pub created_at: String,
 }
 
 /// Runtime configuration for the `AgentLoop`.

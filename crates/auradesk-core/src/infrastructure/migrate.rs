@@ -25,6 +25,7 @@ const V013: &str = include_str!("../../migrations/V013__sessions_context_agents.
 const V014: &str = include_str!("../../migrations/V014__agents_skills_mcp_bots.sql");
 const V015: &str = include_str!("../../migrations/V015__hindsight_graph_settings.sql");
 const V016: &str = include_str!("../../migrations/V016__private_plugins.sql");
+const V017: &str = include_str!("../../migrations/V017__agent_events.sql");
 
 /// Run every embedded migration on the given connection idempotently.
 pub fn run_all(conn: &mut Connection) -> Result<(), crate::CoreError> {
@@ -52,6 +53,7 @@ pub fn run_all(conn: &mut Connection) -> Result<(), crate::CoreError> {
     apply_if_missing(conn, "V014__agents_skills_mcp_bots", V014)?;
     apply_if_missing(conn, "V015__hindsight_graph_settings", V015)?;
     apply_if_missing(conn, "V016__private_plugins", V016)?;
+    apply_if_missing(conn, "V017__agent_events", V017)?;
     Ok(())
 }
 

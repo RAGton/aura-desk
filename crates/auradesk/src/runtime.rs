@@ -639,6 +639,15 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             crate::ipc::plugins::plugins_audit_log,
             crate::ipc::plugins::plugins_recent_events,
             crate::ipc::plugins::plugins_uninstall,
+            crate::ipc::memory::memory_search,
+            crate::ipc::memory::memory_detail,
+            crate::ipc::memory::memory_neighbors,
+            crate::ipc::context::context_engine_build,
+            crate::ipc::context::chat_sessions_update,
+            crate::ipc::context::chat_append,
+            crate::ipc::agents::agents_run_cancel,
+            crate::ipc::agents::agents_step_approve,
+            crate::ipc::agents::agents_events_list,
         ])
 }
 

@@ -23,15 +23,25 @@ test.describe("conversation panel layout", () => {
   test("can be docked right, left and centered", async ({ page }) => {
     const layoutButton = page.getByTestId("aura-layout-menu-btn");
 
+    /** Horizontal position of the panel, in pixels. */
+    const panelX = async () => {
+      const box = await page.locator(panel).boundingBox();
+      expect(box).not.toBeNull();
+      return box!.x;
+    };
+
     // Default: docked on the right.
     await layoutButton.click();
     await page.getByTestId("aura-dock-right").click();
-    await expect(page.locator(panel)).toHaveClass(/lg:order-2/);
+    await expect(page.locator(panel)).toHaveClass(/lg:right-0/);
+    const xRight = await panelX();
 
-    // Docked on the left.
+    // Docked on the left: the panel moves to the other side of the station.
     await layoutButton.click();
     await page.getByTestId("aura-dock-left").click();
-    await expect(page.locator(panel)).toHaveClass(/lg:order-1/);
+    await expect(page.locator(panel)).toHaveClass(/lg:left-0/);
+    const xLeft = await panelX();
+    expect(xLeft).toBeLessThan(xRight);
 
     // Centered: the panel floats over the station.
     await layoutButton.click();

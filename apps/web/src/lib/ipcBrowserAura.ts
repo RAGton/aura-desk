@@ -1,15 +1,19 @@
 import type {
   AgentBotRecord,
   AgentDescriptor,
+  AgentEventRecord,
+  AgentExecutionSummary,
   AgentPlanStep,
   AgentRunRecord,
   AgentSkillRecord,
   AgentsOverview,
   AgentToolEntry,
+  ChatMessage,
   ChatSession,
   ContextEventRecord,
   ContextInspection,
   ContextLayerSnapshot,
+  ContextPackage,
   HindsightBankStats,
   HindsightBankSummary,
   HindsightDirective,
@@ -44,6 +48,13 @@ import type {
   KnowledgeRelationEntry,
   KnowledgeSearchResult,
   McpPluginRecord,
+  MemoryDatabaseRef,
+  MemoryDetail,
+  MemoryDocument,
+  MemoryNeighbor,
+  MemorySearchHit,
+  MemorySearchRequest,
+  MemorySearchResult,
   NormalizedPluginEvent,
   PrivatePluginAuditEntry,
   PrivatePluginManifest,
@@ -61,7 +72,15 @@ import type {
 } from "./ipc";
 
 export interface BrowserAuraStateSlice {
-  tasks: Array<{ status: string; title: string }>;
+  tasks: Array<{
+    status: string;
+    title: string;
+    id?: string;
+    description?: string | null;
+    tags?: string[] | null;
+    created_at?: string;
+    updated_at?: string;
+  }>;
   reminders: Array<{ status: string; title: string }>;
   alerts: Array<{ resolution?: string | null; title: string }>;
   proposals?: ProposalItem[];
@@ -71,6 +90,7 @@ export interface BrowserAuraStateSlice {
   contextEvents?: ContextEventRecord[];
   agentToolPolicies?: Record<string, { permission: string; enabled: boolean }>;
   agentRuns?: AgentRunRecord[];
+  agentEvents?: AgentEventRecord[];
   agentBots?: AgentBotRecord[];
   agentSkills?: AgentSkillRecord[];
   mcpPlugins?: McpPluginRecord[];
@@ -814,6 +834,342 @@ async function detectBrowserKnowledgeEndpoint(): Promise<{
       diagnosticMessage: "LightRAG / RAGLight endpoint offline (127.0.0.1:9621 / 8000)",
     };
   }
+}
+
+/**
+ * ── Unified memory access layer (browser mode) ────────────────────────────
+ *
+ * The browser build has no Rust memory service, so every row here comes from
+ * a source that really exists: the Hindsight daemon behind `/__hindsight`,
+ * the LightRAG/RAGLight endpoint behind `/__lightrag`, or the local browser
+ * database. When a source is unreachable it contributes zero rows and is
+ * reported through `offlineSources` — nothing is ever invented.
+ */
+
+const MEMORY_SCOPES = ["hindsight", "lightrag", "local"] as const;
+const MEMORY_MODES = [
+  "text",
+  "semantic",
+  "id",
+  "entity",
+  "document",
+  "category",
+  "source",
+] as const;
+
+type MemoryScope = (typeof MEMORY_SCOPES)[number];
+type MemoryMode = (typeof MEMORY_MODES)[number];
+
+interface MemoryCandidate {
+  id: string;
+  source: MemoryScope;
+  bankId?: string;
+  bankName?: string;
+  title: string;
+  content: string;
+  category?: string;
+  origin?: string;
+  context?: string;
+  documentId?: string;
+  entities: string[];
+  tags: string[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+function normalizeMemoryModes(raw: unknown): MemoryMode[] {
+  const requested = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+  const picked = requested
+    .map((mode) => String(mode).trim().toLowerCase())
+    .filter((mode): mode is MemoryMode => (MEMORY_MODES as readonly string[]).includes(mode));
+  return picked.length > 0 ? Array.from(new Set(picked)) : ["text"];
+}
+
+function normalizeMemoryScopes(raw: unknown): MemoryScope[] {
+  const requested = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+  const picked = requested
+    .map((scope) => String(scope).trim().toLowerCase())
+    .filter((scope): scope is MemoryScope => (MEMORY_SCOPES as readonly string[]).includes(scope));
+  return picked.length > 0 ? Array.from(new Set(picked)) : [...MEMORY_SCOPES];
+}
+
+function tokenizeMemoryText(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((token) => token.length > 2);
+}
+
+/**
+ * Scores a candidate against the requested dimensions. The best dimension
+ * wins, and a row that matches none of them is not a hit at all.
+ */
+function scoreMemoryCandidate(
+  candidate: MemoryCandidate,
+  query: string,
+  modes: MemoryMode[],
+): { matchKind: MemoryMode; score: number } | null {
+  const needle = query.trim().toLowerCase();
+  const matches: Array<{ matchKind: MemoryMode; score: number }> = [];
+
+  for (const mode of modes) {
+    switch (mode) {
+      case "id": {
+        if (!needle) break;
+        const id = candidate.id.toLowerCase();
+        if (id === needle) matches.push({ matchKind: mode, score: 1 });
+        else if (id.startsWith(needle)) matches.push({ matchKind: mode, score: 0.88 });
+        else if (id.includes(needle)) matches.push({ matchKind: mode, score: 0.72 });
+        break;
+      }
+      case "entity": {
+        if (!needle) break;
+        const exact = candidate.entities.find((e) => e.toLowerCase() === needle);
+        const partial = candidate.entities.find((e) => e.toLowerCase().includes(needle));
+        if (exact) matches.push({ matchKind: mode, score: 0.95 });
+        else if (partial) matches.push({ matchKind: mode, score: 0.78 });
+        break;
+      }
+      case "document": {
+        if (!needle || !candidate.documentId) break;
+        const doc = candidate.documentId.toLowerCase();
+        if (doc === needle) matches.push({ matchKind: mode, score: 0.92 });
+        else if (doc.includes(needle)) matches.push({ matchKind: mode, score: 0.75 });
+        break;
+      }
+      case "category": {
+        if (!needle || !candidate.category) break;
+        const category = candidate.category.toLowerCase();
+        if (category === needle) matches.push({ matchKind: mode, score: 0.9 });
+        else if (category.includes(needle)) matches.push({ matchKind: mode, score: 0.72 });
+        break;
+      }
+      case "source": {
+        if (!needle) break;
+        if (candidate.source === needle) matches.push({ matchKind: mode, score: 0.85 });
+        break;
+      }
+      case "text": {
+        if (!needle) break;
+        const haystack = `${candidate.title}\n${candidate.content}`.toLowerCase();
+        if (!haystack.includes(needle)) break;
+        matches.push({
+          matchKind: mode,
+          score: candidate.title.toLowerCase().includes(needle) ? 0.82 : 0.68,
+        });
+        break;
+      }
+      case "semantic": {
+        if (!needle) break;
+        const queryTokens = tokenizeMemoryText(needle);
+        if (queryTokens.length === 0) break;
+        const docTokens = new Set(
+          tokenizeMemoryText(
+            `${candidate.title} ${candidate.content} ${candidate.entities.join(" ")}`,
+          ),
+        );
+        const overlap = queryTokens.filter((token) => docTokens.has(token)).length / queryTokens.length;
+        if (overlap > 0) matches.push({ matchKind: mode, score: 0.5 + 0.45 * overlap });
+        break;
+      }
+    }
+  }
+
+  if (matches.length === 0) return null;
+  return matches.reduce((best, current) => (current.score > best.score ? current : best));
+}
+
+async function collectHindsightCandidates(
+  targetBank: string | null,
+  limit: number,
+  query: string,
+  useQueryFilter: boolean,
+  factType?: string | null,
+): Promise<{ candidates: MemoryCandidate[]; offline: boolean }> {
+  if (!allowLiveProxyFetch()) {
+    return { candidates: [], offline: true };
+  }
+
+  let banks: HindsightBankSummary[];
+  try {
+    banks = targetBank
+      ? [{ id: targetBank, name: targetBank, totalNodes: 0, totalLinks: 0, totalDocuments: 0 }]
+      : await proxyHindsightBanksList();
+  } catch {
+    return { candidates: [], offline: true };
+  }
+
+  const cleanType = factType && factType !== "all" ? factType : undefined;
+  const candidates: MemoryCandidate[] = [];
+  const seen = new Set<string>();
+  let failed = false;
+
+  for (const bank of banks) {
+    try {
+      const raw = (await fetchHindsight(
+        `/v1/default/banks/${encodeURIComponent(bank.id)}/memories/list`,
+        {
+          limit,
+          offset: 0,
+          q: useQueryFilter && query ? query : undefined,
+          type: cleanType,
+        },
+      )) as { items?: Array<Record<string, unknown>> };
+      for (const entry of Array.isArray(raw?.items) ? raw.items : []) {
+        const item = normalizeMemoryItem(entry);
+        if (!item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        const firstLine = item.text.split("\n")[0] ?? item.text;
+        candidates.push({
+          id: item.id,
+          source: "hindsight",
+          bankId: bank.id,
+          bankName: bank.name,
+          title: item.context || firstLine.slice(0, 80),
+          content: item.text,
+          category: item.factType ?? undefined,
+          origin: "hindsight",
+          context: item.context ?? undefined,
+          documentId: item.documentId ?? undefined,
+          entities: item.entities,
+          tags: item.tags,
+          createdAt: item.date ?? item.mentionedAt ?? undefined,
+          updatedAt: item.mentionedAt ?? undefined,
+        });
+      }
+    } catch {
+      failed = true;
+    }
+  }
+
+  return { candidates, offline: failed && candidates.length === 0 };
+}
+
+async function collectLightragCandidates(
+  limit: number,
+): Promise<{ candidates: MemoryCandidate[]; offline: boolean; diagnostic: string | null }> {
+  const probe = await detectBrowserKnowledgeEndpoint();
+  if (!probe.online || probe.serviceKind !== "lightrag") {
+    return {
+      candidates: [],
+      offline: true,
+      diagnostic: probe.diagnosticMessage ?? "lightrag_offline",
+    };
+  }
+
+  try {
+    const raw = (await fetchJsonWithTimeout(`${probe.prefix}/documents`, 3000)) as {
+      statuses?: Record<string, Array<Record<string, unknown>>>;
+    };
+    const candidates: MemoryCandidate[] = [];
+    for (const arr of Object.values(raw?.statuses ?? {})) {
+      for (const doc of Array.isArray(arr) ? arr : []) {
+        const id = String(doc.id ?? "");
+        if (!id) continue;
+        const preview = String(doc.content_summary ?? "");
+        candidates.push({
+          id,
+          source: "lightrag",
+          bankId: "lightrag",
+          bankName: "lightrag",
+          title: String(doc.file_path ?? id),
+          content: String(doc.content ?? preview),
+          category: "document",
+          origin: "lightrag",
+          entities: [],
+          tags: [],
+          createdAt: asStr(doc.created_at) ?? undefined,
+          updatedAt: asStr(doc.updated_at ?? doc.created_at) ?? undefined,
+        });
+      }
+    }
+    return { candidates: candidates.slice(0, limit), offline: false, diagnostic: null };
+  } catch (err) {
+    return {
+      candidates: [],
+      offline: true,
+      diagnostic: `lightrag_offline: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+function collectLocalCandidates(
+  db: BrowserAuraStateSlice,
+  limit: number,
+): MemoryCandidate[] {
+  const candidates: MemoryCandidate[] = [];
+
+  for (const message of db.chatMessages ?? []) {
+    if (!message.id) continue;
+    candidates.push({
+      id: message.id,
+      source: "local",
+      bankId: "local",
+      bankName: "local",
+      title: compactPreview(message.content, 80) || message.role,
+      content: message.content,
+      category: message.role,
+      origin: "browser-local:chat_messages",
+      entities: [],
+      tags: message.sessionId ? [`session:${message.sessionId}`] : [],
+      createdAt: message.createdAt,
+      updatedAt: message.createdAt,
+    });
+  }
+
+  for (const task of db.tasks ?? []) {
+    if (!task.id) continue;
+    candidates.push({
+      id: task.id,
+      source: "local",
+      bankId: "local",
+      bankName: "local",
+      title: task.title,
+      content: task.description ?? task.title,
+      category: "task",
+      origin: "browser-local:tasks",
+      entities: [],
+      tags: task.tags ?? [],
+      createdAt: task.created_at,
+      updatedAt: task.updated_at,
+    });
+  }
+
+  return candidates.slice(0, limit);
+}
+
+function localCandidateOrigin(candidate: MemoryCandidate): string {
+  return candidate.origin ?? "browser-local";
+}
+
+function localCandidateTable(candidate: MemoryCandidate): string {
+  return candidate.origin === "browser-local:tasks" ? "tasks" : "chat_messages";
+}
+
+function recordAgentEvent(
+  db: BrowserAuraStateSlice,
+  event: Omit<AgentEventRecord, "id" | "createdAt" | "sessionId"> & {
+    createdAt?: string;
+    sessionId?: string | null;
+  },
+  genId: () => string,
+  nowIso: string,
+): AgentEventRecord {
+  if (!Array.isArray(db.agentEvents)) db.agentEvents = [];
+  const record: AgentEventRecord = {
+    id: genId(),
+    createdAt: event.createdAt ?? nowIso,
+    runId: event.runId,
+    sessionId: event.sessionId ?? undefined,
+    agentRole: event.agentRole,
+    eventType: event.eventType,
+    stepId: event.stepId,
+    toolName: event.toolName,
+    detail: event.detail,
+  };
+  db.agentEvents.unshift(record);
+  db.agentEvents = db.agentEvents.slice(0, 200);
+  return record;
 }
 
 export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
@@ -1593,44 +1949,26 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       const targetBank = asStr(args.bank);
       const factType = asStr(args.factType ?? args.fact_type);
       const limit = Math.min(200, Math.max(1, asNum(args.limit, 25)));
-      const banks = targetBank
-        ? [{ id: targetBank, name: targetBank, totalNodes: 0, totalLinks: 0, totalDocuments: 0 }]
-        : await proxyHindsightBanksList().catch(() => []);
-      const seen = new Set<string>();
-      const hits: HindsightGlobalSearchHit[] = [];
-      for (const b of banks) {
-        try {
-          const raw = (await fetchHindsight(
-            `/v1/default/banks/${encodeURIComponent(b.id)}/memories/list`,
-            {
-              limit,
-              offset: 0,
-              q: query || undefined,
-              type: factType && factType !== "all" ? factType : undefined,
-            }
-          )) as { items?: Array<Record<string, unknown>> };
-          for (const entry of Array.isArray(raw?.items) ? raw.items : []) {
-            const norm = normalizeMemoryItem(entry);
-            if (!norm.id || seen.has(norm.id)) continue;
-            seen.add(norm.id);
-            hits.push({
-              id: norm.id,
-              bankId: b.id,
-              bankName: b.name,
-              text: norm.text,
-              context: norm.context,
-              factType: norm.factType,
-              date: norm.date,
-              documentId: norm.documentId,
-              entities: norm.entities,
-              tags: norm.tags,
-              matchKind: "text",
-            });
-          }
-        } catch {
-          // continue across remaining banks
-        }
-      }
+      const { candidates } = await collectHindsightCandidates(
+        targetBank,
+        limit,
+        query,
+        true,
+        factType,
+      );
+      const hits: HindsightGlobalSearchHit[] = candidates.map((candidate) => ({
+        id: candidate.id,
+        bankId: candidate.bankId ?? "",
+        bankName: candidate.bankName ?? candidate.bankId ?? "",
+        text: candidate.content,
+        context: candidate.context ?? null,
+        factType: candidate.category ?? null,
+        date: candidate.createdAt ?? null,
+        documentId: candidate.documentId ?? null,
+        entities: candidate.entities,
+        tags: candidate.tags,
+        matchKind: "text",
+      }));
       return { handled: true, result: hits };
     }
 
@@ -1725,6 +2063,346 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
           } satisfies HindsightGalaxySnapshot,
         };
       }
+    }
+
+    case "memory_search": {
+      const request = (
+        args.request && typeof args.request === "object" ? args.request : args
+      ) as Partial<MemorySearchRequest>;
+      const query = String(request.query ?? "").trim();
+      const bank = asStr(request.bank);
+      const limit = Math.min(200, Math.max(1, asNum(request.limit, 30)));
+      const modes = normalizeMemoryModes(request.modes);
+      const scopes = normalizeMemoryScopes(request.scopes);
+      const onlyTextMode = modes.length === 1 && modes[0] === "text";
+
+      const matched: MemorySearchHit[] = [];
+      const offlineSources: string[] = [];
+      const bySource: Record<string, number> = {};
+      const diagnostics: string[] = [];
+
+      const pushCandidates = (candidates: MemoryCandidate[]) => {
+        for (const candidate of candidates) {
+          const scored = scoreMemoryCandidate(candidate, query, modes);
+          if (!scored) continue;
+          matched.push({
+            id: candidate.id,
+            source: candidate.source,
+            bankId: candidate.bankId,
+            bankName: candidate.bankName,
+            title: candidate.title,
+            content: candidate.content,
+            category: candidate.category,
+            origin: candidate.origin,
+            documentId: candidate.documentId,
+            entities: candidate.entities,
+            tags: candidate.tags,
+            createdAt: candidate.createdAt,
+            updatedAt: candidate.updatedAt,
+            matchKind: scored.matchKind,
+            score: Math.round(scored.score * 100) / 100,
+          });
+        }
+      };
+
+      for (const scope of scopes) {
+        if (scope === "hindsight") {
+          const { candidates, offline } = await collectHindsightCandidates(
+            bank,
+            limit,
+            query,
+            onlyTextMode,
+          );
+          if (offline) offlineSources.push("hindsight");
+          pushCandidates(candidates);
+        } else if (scope === "lightrag") {
+          const { candidates, offline, diagnostic } = await collectLightragCandidates(limit);
+          if (offline) {
+            offlineSources.push("lightrag");
+            if (diagnostic) diagnostics.push(diagnostic);
+          }
+          pushCandidates(candidates);
+        } else {
+          pushCandidates(collectLocalCandidates(db, limit));
+        }
+      }
+
+      for (const hit of matched) {
+        bySource[hit.source] = (bySource[hit.source] ?? 0) + 1;
+      }
+
+      matched.sort((a, b) => b.score - a.score);
+
+      const result: MemorySearchResult = {
+        hits: matched.slice(0, limit),
+        total: matched.length,
+        bySource,
+        modesApplied: modes,
+        offlineSources,
+      };
+      if (diagnostics.length > 0) result.diagnostic = diagnostics.join(" | ");
+      return { handled: true, result };
+    }
+
+    case "memory_detail": {
+      const source = String(args.source ?? "hindsight");
+      const bank = String(args.bank ?? "");
+      const memoryId = String(args.memoryId ?? args.memory_id ?? "");
+      if (!memoryId) throw new Error("memoryId is required");
+
+      if (source === "hindsight") {
+        const raw = (await fetchHindsight(
+          `/v1/default/banks/${encodeURIComponent(bank)}/memories/${encodeURIComponent(memoryId)}`,
+        )) as Record<string, unknown>;
+        const item = normalizeMemoryItem(raw);
+        const historyRaw = Array.isArray(raw?.history)
+          ? (raw.history as Array<Record<string, unknown>>)
+          : [];
+
+        const graph = await proxyHindsightGraph(bank, 200, null).catch(
+          (): HindsightGraphPayload => ({ nodes: [], edges: [], totalUnits: 0 }),
+        );
+        const titleOf = (id: string) =>
+          graph.nodes.find((node) => node.id === id)?.label ??
+          graph.nodes.find((node) => node.id === id)?.text ??
+          id;
+        const relations: MemoryNeighbor[] = graph.edges
+          .filter((edge) => edge.source === memoryId)
+          .map((edge) => ({
+            id: edge.target,
+            source: "hindsight" as const,
+            bankId: bank,
+            title: titleOf(edge.target),
+            category: edge.linkType ?? undefined,
+            relationKind: edge.linkType ?? undefined,
+            weight: edge.weight ?? 0.5,
+          }));
+        const neighbors: MemoryNeighbor[] = graph.edges
+          .filter((edge) => edge.target === memoryId)
+          .map((edge) => ({
+            id: edge.source,
+            source: "hindsight" as const,
+            bankId: bank,
+            title: titleOf(edge.source),
+            category: edge.linkType ?? undefined,
+            relationKind: edge.linkType ?? undefined,
+            weight: edge.weight ?? 0.5,
+          }));
+
+        const documents: MemoryDocument[] = [];
+        if (item.documentId) {
+          try {
+            const docRaw = (await fetchHindsight(
+              `/v1/default/banks/${encodeURIComponent(bank)}/documents/${encodeURIComponent(item.documentId)}`,
+            )) as Record<string, unknown>;
+            const docText =
+              typeof docRaw?.original_text === "string" ? docRaw.original_text : "";
+            documents.push({
+              id: item.documentId,
+              title:
+                asStr((docRaw?.retain_params as Record<string, unknown> | undefined)?.context) ??
+                asStr(docRaw?.context) ??
+                item.documentId,
+              preview: docText.slice(0, 200),
+              origin: "hindsight",
+            });
+          } catch {
+            // The document may have been purged — the memory still stands.
+          }
+        }
+
+        const databaseRefs: MemoryDatabaseRef[] = [
+          { table: "hindsight.memories", id: item.id || memoryId, bank },
+        ];
+
+        const history = historyRaw.map(
+          (entry): { timestamp: string; kind: string; summary: string } => ({
+            timestamp:
+              asStr(entry.changed_at) ?? asStr(entry.created_at) ?? asStr(entry.occurred_at) ?? "",
+            kind: asStr(entry.action) ?? "revision",
+            summary: asStr(entry.text) ?? "",
+          }),
+        );
+
+        const detail: MemoryDetail = {
+          id: item.id || memoryId,
+          source: "hindsight",
+          bankId: bank,
+          bankName: bank,
+          title: item.context ?? item.text.split("\n")[0]?.slice(0, 80) ?? memoryId,
+          content: item.text,
+          category: item.factType ?? undefined,
+          origin: "hindsight",
+          createdAt: item.date ?? item.mentionedAt ?? undefined,
+          updatedAt: item.mentionedAt ?? undefined,
+          context: item.context ?? undefined,
+          documentId: item.documentId ?? undefined,
+          entities: item.entities,
+          tags: item.tags,
+          relations,
+          documents,
+          databaseRefs,
+          history,
+          neighbors,
+        };
+        return { handled: true, result: detail };
+      }
+
+      if (source === "lightrag") {
+        const { candidates, offline, diagnostic } = await collectLightragCandidates(200);
+        if (offline) throw new Error(diagnostic ?? "lightrag_offline");
+        const candidate = candidates.find((row) => row.id === memoryId);
+        if (!candidate) throw new Error(`memory_not_found: ${memoryId}`);
+        const documents: MemoryDocument[] = [
+          {
+            id: candidate.id,
+            title: candidate.title,
+            preview: candidate.content.slice(0, 200),
+            origin: "lightrag",
+          },
+        ];
+        const detail: MemoryDetail = {
+          id: candidate.id,
+          source: "lightrag",
+          bankId: "lightrag",
+          bankName: "lightrag",
+          title: candidate.title,
+          content: candidate.content,
+          category: candidate.category,
+          origin: "lightrag",
+          createdAt: candidate.createdAt,
+          updatedAt: candidate.updatedAt,
+          entities: candidate.entities,
+          tags: candidate.tags,
+          relations: [],
+          documents,
+          databaseRefs: [{ table: "lightrag.documents", id: candidate.id, bank: "lightrag" }],
+          history: candidate.updatedAt
+            ? [{ timestamp: candidate.updatedAt, kind: "updated", summary: candidate.title }]
+            : [],
+          neighbors: [],
+        };
+        return { handled: true, result: detail };
+      }
+
+      // Local store: chat turns and tasks that really exist in the browser db.
+      const candidate = collectLocalCandidates(db, 500).find((row) => row.id === memoryId);
+      if (!candidate) throw new Error(`memory_not_found: ${memoryId}`);
+      const localNeighbors: MemoryNeighbor[] = [];
+      if (candidate.origin === "browser-local:chat_messages") {
+        const sessionTag = candidate.tags.find((tag) => tag.startsWith("session:"));
+        const sessionId = sessionTag?.slice("session:".length);
+        for (const message of db.chatMessages ?? []) {
+          if (message.id === candidate.id) continue;
+          if (sessionId && message.sessionId !== sessionId) continue;
+          localNeighbors.push({
+            id: message.id,
+            source: "local",
+            bankId: "local",
+            title: compactPreview(message.content, 80) || message.role,
+            category: message.role,
+            relationKind: "same_session",
+            weight: 1,
+          });
+        }
+      }
+      const detail: MemoryDetail = {
+        id: candidate.id,
+        source: "local",
+        bankId: "local",
+        bankName: "local",
+        title: candidate.title,
+        content: candidate.content,
+        category: candidate.category,
+        origin: localCandidateOrigin(candidate),
+        createdAt: candidate.createdAt,
+        updatedAt: candidate.updatedAt,
+        entities: candidate.entities,
+        tags: candidate.tags,
+        relations: [],
+        documents: [],
+        databaseRefs: [
+          { table: localCandidateTable(candidate), id: candidate.id, bank: "local" },
+        ],
+        history: candidate.createdAt
+          ? [{ timestamp: candidate.createdAt, kind: "created", summary: candidate.title }]
+          : [],
+        neighbors: localNeighbors,
+      };
+      return { handled: true, result: detail };
+    }
+
+    case "memory_neighbors": {
+      const source = String(args.source ?? "hindsight");
+      const bank = String(args.bank ?? "");
+      const memoryId = String(args.memoryId ?? args.memory_id ?? "");
+      if (!memoryId) throw new Error("memoryId is required");
+
+      if (source === "hindsight") {
+        const graph = await proxyHindsightGraph(bank, 200, null).catch(
+          (): HindsightGraphPayload => ({ nodes: [], edges: [], totalUnits: 0 }),
+        );
+        const titleOf = (id: string) =>
+          graph.nodes.find((node) => node.id === id)?.label ??
+          graph.nodes.find((node) => node.id === id)?.text ??
+          id;
+        const neighbors: MemoryNeighbor[] = graph.edges
+          .filter((edge) => edge.target === memoryId)
+          .map((edge) => ({
+            id: edge.source,
+            source: "hindsight" as const,
+            bankId: bank,
+            title: titleOf(edge.source),
+            category: edge.linkType ?? undefined,
+            relationKind: edge.linkType ?? undefined,
+            weight: edge.weight ?? 0.5,
+          }));
+        return { handled: true, result: neighbors };
+      }
+
+      if (source === "lightrag") {
+        const probe = await detectBrowserKnowledgeEndpoint();
+        if (!probe.online || probe.serviceKind !== "lightrag") {
+          throw new Error(probe.diagnosticMessage ?? "lightrag_offline");
+        }
+        const raw = (await fetchJsonWithTimeout(`${probe.prefix}/graphs?label=*`, 3500)) as {
+          nodes?: Array<Record<string, unknown>>;
+          edges?: Array<Record<string, unknown>>;
+        };
+        const neighbors: MemoryNeighbor[] = (Array.isArray(raw?.edges) ? raw.edges : [])
+          .filter((edge) => String(edge.target ?? "") === memoryId)
+          .map((edge) => {
+            const props = (edge.properties as Record<string, unknown> | undefined) ?? edge;
+            return {
+              id: String(edge.source ?? ""),
+              source: "lightrag" as const,
+              bankId: "lightrag",
+              title: String(props.description ?? edge.source ?? ""),
+              category: asStr(props.entity_type) ?? undefined,
+              relationKind: asStr(props.description) ?? undefined,
+              weight: asNum(props.weight, 1),
+            };
+          });
+        return { handled: true, result: neighbors };
+      }
+
+      const candidate = collectLocalCandidates(db, 500).find((row) => row.id === memoryId);
+      if (!candidate) throw new Error(`memory_not_found: ${memoryId}`);
+      const sessionTag = candidate.tags.find((tag) => tag.startsWith("session:"));
+      const sessionId = sessionTag?.slice("session:".length);
+      const neighbors: MemoryNeighbor[] = (db.chatMessages ?? [])
+        .filter((message) => message.id !== candidate.id)
+        .filter((message) => !sessionId || message.sessionId === sessionId)
+        .map((message) => ({
+          id: message.id,
+          source: "local" as const,
+          bankId: "local",
+          title: compactPreview(message.content, 80) || message.role,
+          category: message.role,
+          relationKind: "same_session",
+          weight: 1,
+        }));
+      return { handled: true, result: neighbors };
     }
 
     case "raglight_status": {
@@ -2059,6 +2737,70 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       return { handled: true, result: found };
     }
 
+    case "chat_sessions_update": {
+      const sessions = ensureSessions(db, nowIso);
+      const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
+      const found = sessions.find((s) => s.id === sid);
+      if (!found) throw new Error(`session_not_found: ${sid}`);
+
+      const title = asStr(args.title);
+      if (title) found.title = title;
+      const tokenBudget = asNum(args.tokenBudget ?? args.token_budget, 0);
+      if (tokenBudget > 0) found.tokenBudget = tokenBudget;
+      const model = asStr(args.model);
+      if (model) found.model = model;
+      const provider = asStr(args.provider);
+      if (provider) found.provider = provider;
+
+      found.updatedAt = nowIso;
+      found.lastActivityAt = nowIso;
+      saveBrowserDb(db);
+      return { handled: true, result: found };
+    }
+
+    case "chat_append": {
+      const sessions = ensureSessions(db, nowIso);
+      const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
+      const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const rawRole = String(args.role ?? "user").trim().toLowerCase();
+      const role: PersistedChatMessage["role"] =
+        rawRole === "assistant" || rawRole === "system" ? rawRole : "user";
+      const content = String(args.content ?? "");
+      if (!content.trim()) throw new Error("content is required");
+
+      if (!Array.isArray(db.chatMessages)) db.chatMessages = [];
+      const message: ChatMessage = {
+        id: genId(),
+        sessionId: session.id,
+        role,
+        content,
+        provider: session.provider ?? null,
+        model: session.model ?? null,
+        areaId: null,
+        createdAt: nowIso,
+      };
+      db.chatMessages.push({
+        id: message.id,
+        sessionId: message.sessionId,
+        role,
+        content: message.content,
+        provider: message.provider ?? null,
+        model: message.model ?? null,
+        areaId: message.areaId ?? null,
+        createdAt: message.createdAt,
+      });
+
+      const sessMsgs = db.chatMessages.filter((m) => m.sessionId === session.id);
+      const { totalTokens } = buildContextLayers(db, session, sessMsgs);
+      session.messageCount = sessMsgs.length;
+      session.lastMessagePreview = compactPreview(content, 120);
+      session.estimatedTokens = totalTokens;
+      session.updatedAt = nowIso;
+      session.lastActivityAt = nowIso;
+      saveBrowserDb(db);
+      return { handled: true, result: message };
+    }
+
     case "chat_sessions_delete": {
       const sid = String(args.sessionId ?? args.session_id ?? "");
       if (sid === DEFAULT_SESSION_ID) {
@@ -2255,6 +2997,52 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
           events: db.contextEvents.filter((e) => e.sessionId === session.id),
         } satisfies ContextInspection,
       };
+    }
+
+    case "context_engine_build": {
+      const sessions = ensureSessions(db, nowIso);
+      const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
+      const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+      const userPrompt = asStr(args.userPrompt ?? args.user_prompt);
+      const sessMsgs = (db.chatMessages ?? []).filter((m) => m.sessionId === session.id);
+      const { layers, totalTokens } = buildContextLayers(db, session, sessMsgs);
+      const tokenBudget = Math.max(1024, session.tokenBudget);
+      const usagePct = Math.min(100, Math.round((totalTokens / tokenBudget) * 100));
+
+      // Retrieved memories: the ones the session already carries, plus — when a
+      // prompt is given and the daemon is reachable — the ones it matches.
+      const retrieved = new Set<string>(session.associatedMemories);
+      if (userPrompt && allowLiveProxyFetch()) {
+        try {
+          const { candidates } = await collectHindsightCandidates(null, 5, userPrompt, true);
+          for (const candidate of candidates.slice(0, 3)) retrieved.add(candidate.id);
+        } catch {
+          // Retrieval is best effort — the package stays honest about what it has.
+        }
+      }
+
+      const recentMessages: ChatMessage[] = sessMsgs.slice(-RECENT_TAIL_KEEP).map((m) => ({
+        id: m.id,
+        sessionId: m.sessionId,
+        role: m.role,
+        content: m.content,
+        provider: m.provider ?? null,
+        model: m.model ?? null,
+        areaId: m.areaId ?? null,
+        createdAt: m.createdAt,
+      }));
+
+      const contextPackage: ContextPackage = {
+        session,
+        layers,
+        recentMessages,
+        retrievedMemories: Array.from(retrieved),
+        compressedNow: false,
+        totalTokens,
+        tokenBudget,
+        usagePct,
+      };
+      return { handled: true, result: contextPackage };
     }
 
     case "agents_overview": {
@@ -2644,6 +3432,18 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       if (!Array.isArray(db.agentRuns)) db.agentRuns = [];
       db.agentRuns.unshift(record);
       db.agentRuns = db.agentRuns.slice(0, 40);
+      recordAgentEvent(
+        db,
+        {
+          runId: record.id,
+          sessionId,
+          agentRole: "orchestrator",
+          eventType: "run_planned",
+          detail: `planned_steps:${plan.length}`,
+        },
+        genId,
+        nowIso,
+      );
       saveBrowserDb(db);
       return { handled: true, result: record };
     }
@@ -2664,6 +3464,20 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       found.resultSummary = blocked
         ? `planned_steps:${nextPlan.length}:approval_required`
         : `goal: ${found.goal} | steps: ${nextPlan.length}/${nextPlan.length} | status: completed`;
+      recordAgentEvent(
+        db,
+        {
+          runId: found.id,
+          sessionId: found.sessionId ?? undefined,
+          agentRole: found.agentRole,
+          eventType: isResume ? "run_resumed" : "run_executed",
+          detail: blocked
+            ? `blocked_by_approval:${nextPlan.length}`
+            : `completed_steps:${nextPlan.length}`,
+        },
+        genId,
+        nowIso,
+      );
       saveBrowserDb(db);
       return {
         handled: true,
@@ -2676,8 +3490,104 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
           finalResult: { executedIn: "browser_sandbox", steps: nextPlan.length },
           error: null,
           eventsCount: nextPlan.length + 1,
-        },
+        } satisfies AgentExecutionSummary,
       };
+    }
+
+    case "agents_run_cancel": {
+      const runId = String(args.runId ?? args.run_id ?? "");
+      const runs = db.agentRuns ?? [];
+      const found = runs.find((r) => r.id === runId);
+      if (!found) throw new Error(`agent_run not found: ${runId}`);
+      found.status = "cancelled";
+      found.resultSummary = `cancelled_by_user: ${found.goal}`;
+      recordAgentEvent(
+        db,
+        {
+          runId: found.id,
+          sessionId: found.sessionId ?? undefined,
+          agentRole: found.agentRole,
+          eventType: "run_cancelled",
+          detail: "cancelled_by_user",
+        },
+        genId,
+        nowIso,
+      );
+      saveBrowserDb(db);
+      return {
+        handled: true,
+        result: {
+          runId: found.id,
+          status: found.status,
+          goal: found.goal,
+          completedSteps: 0,
+          totalSteps: (found.plan ?? []).length,
+          finalResult: null,
+          error: null,
+          eventsCount: (db.agentEvents ?? []).filter((e) => e.runId === found.id).length,
+        } satisfies AgentExecutionSummary,
+      };
+    }
+
+    case "agents_step_approve": {
+      const runId = String(args.runId ?? args.run_id ?? "");
+      const stepId = String(args.stepId ?? args.step_id ?? "");
+      const approve = Boolean(args.approve);
+      const runs = db.agentRuns ?? [];
+      const found = runs.find((r) => r.id === runId);
+      if (!found) throw new Error(`agent_run not found: ${runId}`);
+      const plan = found.plan ?? [];
+      const step = plan.find(
+        (item) => String(item.step) === stepId || item.toolName === stepId,
+      );
+      if (!step) throw new Error(`agent_step not found: ${stepId}`);
+
+      if (approve) {
+        step.requiresApproval = false;
+        const stillGated = plan.some((item) => item.requiresApproval);
+        found.status = stillGated ? "awaiting_approval" : "approved";
+        found.resultSummary = `approved_step:${step.step}:${step.toolName}`;
+      } else {
+        step.requiresApproval = true;
+        found.status = "step_rejected";
+        found.resultSummary = `rejected_step:${step.step}:${step.toolName}`;
+      }
+
+      recordAgentEvent(
+        db,
+        {
+          runId: found.id,
+          sessionId: found.sessionId ?? undefined,
+          agentRole: step.agentRole,
+          eventType: approve ? "step_approved" : "step_rejected",
+          stepId: String(step.step),
+          toolName: step.toolName,
+          detail: approve ? "approved_by_user" : "rejected_by_user",
+        },
+        genId,
+        nowIso,
+      );
+      saveBrowserDb(db);
+      return {
+        handled: true,
+        result: {
+          runId: found.id,
+          status: found.status,
+          goal: found.goal,
+          completedSteps: plan.filter((item) => !item.requiresApproval).length,
+          totalSteps: plan.length,
+          finalResult: { approvedStep: step.step, approved: approve },
+          error: null,
+          eventsCount: (db.agentEvents ?? []).filter((e) => e.runId === found.id).length,
+        } satisfies AgentExecutionSummary,
+      };
+    }
+
+    case "agents_events_list": {
+      const runId = asStr(args.runId ?? args.run_id);
+      const limit = Math.min(500, Math.max(1, asNum(args.limit, 50)));
+      const events = (db.agentEvents ?? []).filter((event) => !runId || event.runId === runId);
+      return { handled: true, result: events.slice(0, limit) };
     }
 
     case "agents_capabilities_list": {

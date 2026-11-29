@@ -5,6 +5,12 @@
 //! When active token consumption approaches the budget threshold, older turns are
 //! summarized into persistent `semantic_summary` preserving key decisions and
 //! original message IDs without deleting raw message history from SQLite.
+//!
+//! Token accounting rule: every layer counts [`estimate_tokens`] over the real
+//! content that would be sent to the model. `build_context` and
+//! `inspect_session` share the same [`ActiveContext`] assembly, so the
+//! inspection panel always reports the same totals as a real context build.
+//! No layer is estimated with a fixed constant or a per-item multiplier.
 
 #![allow(missing_docs)]
 
@@ -15,10 +21,11 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::application::chat::{ChatService, DEFAULT_CHAT_SESSION};
-use crate::application::memories::LocalMemoryService;
-use crate::application::proposals::ProposalsService;
-use crate::domain::ai::{ChatMessage, ChatSession};
+use crate::application::chat::{ChatService, DEFAULT_CHAT_SESSION, MIN_TOKEN_BUDGET};
+use crate::application::memories::{LocalMemory, LocalMemoryService};
+use crate::application::settings::SettingsService;
+use crate::domain::ai::{build_aura_system_prompt, ChatMessage, ChatSession};
+use crate::domain::settings_key::SettingsKey;
 use crate::infrastructure::db::Db;
 use crate::CoreError;
 
@@ -81,6 +88,9 @@ pub struct ContextEngineService<'a> {
     db: &'a Db,
 }
 
+/// Deterministic token estimator: four characters per token, at least one
+/// token for any non-blank text. This is the single source of truth for every
+/// layer count in the engine.
 pub fn estimate_tokens(text: &str) -> usize {
     let chars = text.trim().chars().count();
     if chars == 0 {
@@ -162,9 +172,238 @@ fn build_semantic_summary(
     )
 }
 
+/// Fully resolved context turn: the exact content that would be sent to the
+/// model, split into the 7 engine layers.
+///
+/// `build_context` and `inspect_session` both derive their layer snapshots
+/// from this struct, so both report the same token totals for the same
+/// session state.
+struct ActiveContext {
+    system_prompt: String,
+    user_facts: Vec<LocalMemory>,
+    summary: String,
+    recent_messages: Vec<ChatMessage>,
+    retrieved: Vec<(String, String, String)>,
+    workspace_context: String,
+    user_prompt: String,
+    tool_outputs: Vec<String>,
+}
+
+impl ActiveContext {
+    fn messages_tokens(messages: &[ChatMessage]) -> usize {
+        messages.iter().map(|m| estimate_tokens(&m.content)).sum()
+    }
+
+    fn system_tokens(&self) -> usize {
+        estimate_tokens(&self.system_prompt)
+    }
+
+    fn user_tokens(&self) -> usize {
+        self.user_facts
+            .iter()
+            .map(|m| estimate_tokens(&m.content))
+            .sum()
+    }
+
+    fn session_tokens(&self) -> usize {
+        estimate_tokens(&self.summary)
+    }
+
+    fn recent_tokens(&self) -> usize {
+        Self::messages_tokens(&self.recent_messages)
+    }
+
+    fn retrieved_tokens(&self) -> usize {
+        self.retrieved
+            .iter()
+            .map(|(_, _, content)| estimate_tokens(content))
+            .sum()
+    }
+
+    fn working_tokens(&self) -> usize {
+        estimate_tokens(&self.workspace_context) + estimate_tokens(&self.user_prompt)
+    }
+
+    fn tool_tokens(&self) -> usize {
+        self.tool_outputs.iter().map(|t| estimate_tokens(t)).sum()
+    }
+
+    /// Total tokens of the assembled context.
+    fn total_tokens(&self) -> usize {
+        self.total_tokens_with(&self.recent_messages)
+    }
+
+    /// Total tokens when `recent` replaces the sliding window. Used to report
+    /// the full raw history size measured before a compression.
+    fn total_tokens_with(&self, recent: &[ChatMessage]) -> usize {
+        self.system_tokens()
+            + self.user_tokens()
+            + self.session_tokens()
+            + Self::messages_tokens(recent)
+            + self.retrieved_tokens()
+            + self.working_tokens()
+            + self.tool_tokens()
+    }
+
+    fn layers(&self) -> Vec<ContextLayerSnapshot> {
+        vec![
+            ContextLayerSnapshot {
+                kind: "system".to_string(),
+                label: "system".to_string(),
+                token_count: self.system_tokens(),
+                item_count: 1,
+                preview: if self.system_prompt.trim().is_empty() {
+                    "system_prompt_empty".to_string()
+                } else {
+                    compact_preview(&self.system_prompt, 110)
+                },
+            },
+            ContextLayerSnapshot {
+                kind: "user".to_string(),
+                label: "user".to_string(),
+                token_count: self.user_tokens(),
+                item_count: self.user_facts.len(),
+                preview: if self.user_facts.is_empty() {
+                    "user_facts_empty".to_string()
+                } else {
+                    format!("{} persistent_user_memories", self.user_facts.len())
+                },
+            },
+            ContextLayerSnapshot {
+                kind: "session".to_string(),
+                label: "session".to_string(),
+                token_count: self.session_tokens(),
+                item_count: usize::from(!self.summary.trim().is_empty()),
+                preview: if self.summary.trim().is_empty() {
+                    "semantic_summary_empty".to_string()
+                } else {
+                    compact_preview(&self.summary, 110)
+                },
+            },
+            ContextLayerSnapshot {
+                kind: "recent".to_string(),
+                label: "recent".to_string(),
+                token_count: self.recent_tokens(),
+                item_count: self.recent_messages.len(),
+                preview: format!("{} active_recent_turns", self.recent_messages.len()),
+            },
+            ContextLayerSnapshot {
+                kind: "retrieved".to_string(),
+                label: "retrieved".to_string(),
+                token_count: self.retrieved_tokens(),
+                item_count: self.retrieved.len(),
+                preview: format!("{} retrieved_memory_items", self.retrieved.len()),
+            },
+            ContextLayerSnapshot {
+                kind: "working".to_string(),
+                label: "working".to_string(),
+                token_count: self.working_tokens(),
+                item_count: 1,
+                preview: if self.workspace_context.trim().is_empty() {
+                    "workspace_context_empty".to_string()
+                } else {
+                    compact_preview(&self.workspace_context, 110)
+                },
+            },
+            ContextLayerSnapshot {
+                kind: "tool".to_string(),
+                label: "tool".to_string(),
+                token_count: self.tool_tokens(),
+                item_count: self.tool_outputs.len(),
+                preview: format!("{} recent_tool_observations", self.tool_outputs.len()),
+            },
+        ]
+    }
+}
+
+/// Sliding window of raw turns kept active in the context.
+fn tail_messages(all_messages: &[ChatMessage]) -> Vec<ChatMessage> {
+    if all_messages.len() > RECENT_TAIL_KEEP {
+        all_messages[all_messages.len() - RECENT_TAIL_KEEP..].to_vec()
+    } else {
+        all_messages.to_vec()
+    }
+}
+
+/// Deduplicate retrieved memories by normalized content.
+fn dedup_retrieved(retrieved: &[(String, String, String)]) -> Vec<(String, String, String)> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    for (id, bank, content) in retrieved {
+        let norm = content.trim().to_ascii_lowercase();
+        if norm.is_empty() || !seen.insert(norm) {
+            continue;
+        }
+        out.push((id.clone(), bank.clone(), content.clone()));
+    }
+    out
+}
+
+/// Map the current usage to the persisted `context_state`.
+///
+/// The state follows the live usage ratio only, so a session that was
+/// compressed once can go back to `healthy` once its usage drops.
+fn context_state_for(total_tokens: usize, token_budget: usize) -> &'static str {
+    let ratio = (total_tokens as f64) / (token_budget.max(1) as f64);
+    if ratio >= COMPRESS_USAGE_RATIO {
+        "compressed"
+    } else if ratio >= APPROACHING_USAGE_RATIO {
+        "approaching_limit"
+    } else {
+        "healthy"
+    }
+}
+
+fn read_setting_str(settings: &SettingsService, key: SettingsKey) -> Option<String> {
+    settings
+        .get(key)
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 impl<'a> ContextEngineService<'a> {
     pub fn new(db: &'a Db) -> Self {
         Self { db }
+    }
+
+    /// Canonical Aura system prompt used by the Context Engine.
+    ///
+    /// `build_context` callers may pass any system prompt; the inspection
+    /// path resolves this canonical one so both paths stay comparable.
+    pub fn resolve_system_prompt(&self) -> String {
+        let settings = SettingsService::new(self.db);
+        let custom = read_setting_str(&settings, SettingsKey::AiSystemPrompt);
+        let locale = read_setting_str(&settings, SettingsKey::AppLocale)
+            .unwrap_or_else(|| "pt-BR".to_string());
+        build_aura_system_prompt(&locale, "", custom.as_deref())
+    }
+
+    /// Persistent user facts kept in the `user` layer.
+    fn local_user_facts(&self) -> Vec<LocalMemory> {
+        LocalMemoryService::new(self.db)
+            .recall(None, "", 6)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m.topic_key.as_deref() != Some("bank_registry"))
+            .collect()
+    }
+
+    /// Idle turn context: what the next turn would carry with no new prompt,
+    /// no workspace snapshot, no retrieval and no tool output.
+    fn idle_context(&self, summary: &str, all_messages: &[ChatMessage]) -> ActiveContext {
+        ActiveContext {
+            system_prompt: self.resolve_system_prompt(),
+            user_facts: self.local_user_facts(),
+            summary: summary.to_string(),
+            recent_messages: tail_messages(all_messages),
+            retrieved: Vec::new(),
+            workspace_context: String::new(),
+            user_prompt: String::new(),
+            tool_outputs: Vec::new(),
+        }
     }
 
     /// Assemble the 7-layer active context for a turn, performing autonomous compression
@@ -207,59 +446,30 @@ impl<'a> ContextEngineService<'a> {
         };
 
         let all_messages = chat.list_all_messages(Some(sid))?;
-        let token_budget = (session.token_budget.max(1024)) as usize;
+        let token_budget = (session.token_budget.max(MIN_TOKEN_BUDGET as i64)) as usize;
 
-        // Deduplicate retrieved memories by normalized content & id.
-        let mut seen_mem_keys: HashSet<String> = HashSet::new();
-        let mut dedup_memories: Vec<(String, String, String)> = Vec::new();
-        for (id, bank, content) in retrieved_memories {
-            let norm = content.trim().to_ascii_lowercase();
-            if norm.is_empty() || !seen_mem_keys.insert(norm) {
-                continue;
-            }
-            dedup_memories.push((id.clone(), bank.clone(), content.clone()));
-        }
+        let dedup_memories = dedup_retrieved(retrieved_memories);
 
-        let local_user_facts = LocalMemoryService::new(self.db)
-            .recall(None, "", 6)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|m| m.topic_key.as_deref() != Some("bank_registry"))
-            .collect::<Vec<_>>();
+        let mut active = ActiveContext {
+            system_prompt: system_prompt.to_string(),
+            user_facts: self.local_user_facts(),
+            summary: session.semantic_summary.clone(),
+            recent_messages: tail_messages(&all_messages),
+            retrieved: dedup_memories.clone(),
+            workspace_context: workspace_context.to_string(),
+            user_prompt: user_prompt.to_string(),
+            tool_outputs: tool_outputs.to_vec(),
+        };
 
-        let recent_tokens_raw: usize = all_messages
-            .iter()
-            .map(|m| estimate_tokens(&m.content))
-            .sum();
-        let system_tokens = estimate_tokens(system_prompt);
-        let user_tokens: usize = local_user_facts
-            .iter()
-            .map(|m| estimate_tokens(&m.content))
-            .sum();
-        let session_tokens_before = estimate_tokens(&session.semantic_summary);
-        let retrieved_tokens: usize = dedup_memories
-            .iter()
-            .map(|(_, _, c)| estimate_tokens(c))
-            .sum();
-        let working_tokens = estimate_tokens(workspace_context) + estimate_tokens(user_prompt);
-        let tool_tokens: usize = tool_outputs.iter().map(|t| estimate_tokens(t)).sum();
-
-        let total_before = system_tokens
-            + user_tokens
-            + session_tokens_before
-            + recent_tokens_raw
-            + retrieved_tokens
-            + working_tokens
-            + tool_tokens;
-
+        // The budget guard measures the whole raw history, not only the
+        // active sliding window.
+        let total_before = active.total_tokens_with(&all_messages);
         let ratio_before = (total_before as f64) / (token_budget as f64);
         let mut compressed_now = false;
-        let mut recent_messages = all_messages.clone();
 
         if all_messages.len() > RECENT_TAIL_KEEP && ratio_before >= COMPRESS_USAGE_RATIO {
             let split_at = all_messages.len().saturating_sub(RECENT_TAIL_KEEP);
             let older = &all_messages[..split_at];
-            recent_messages = all_messages[split_at..].to_vec();
 
             let (new_summary, preserved_ids, extracted_facts) =
                 build_semantic_summary(&session.semantic_summary, older);
@@ -267,41 +477,15 @@ impl<'a> ContextEngineService<'a> {
                 let _ = LocalMemoryService::new(self.db).retain("aura-main", &fact, None);
             }
 
-            let compressed_recent_tokens: usize = recent_messages
-                .iter()
-                .map(|m| estimate_tokens(&m.content))
-                .sum();
-            let new_summary_tokens = estimate_tokens(&new_summary);
-            let tokens_after = system_tokens
-                + user_tokens
-                + new_summary_tokens
-                + compressed_recent_tokens
-                + retrieved_tokens
-                + working_tokens
-                + tool_tokens;
-
+            active.summary = new_summary.clone();
+            active.recent_messages = all_messages[split_at..].to_vec();
             session.semantic_summary = new_summary;
             session.compression_state = "compressed".to_string();
-            session.context_state = "compressed".to_string();
             session.compression_count += 1;
             compressed_now = true;
 
-            let layers_after = assemble_layers(
-                system_tokens,
-                system_prompt,
-                user_tokens,
-                local_user_facts.len(),
-                new_summary_tokens,
-                &session.semantic_summary,
-                compressed_recent_tokens,
-                recent_messages.len(),
-                retrieved_tokens,
-                dedup_memories.len(),
-                working_tokens,
-                workspace_context,
-                tool_tokens,
-                tool_outputs.len(),
-            );
+            let tokens_after = active.total_tokens();
+            let layers_after = active.layers();
 
             self.insert_context_event(
                 sid,
@@ -318,50 +502,13 @@ impl<'a> ContextEngineService<'a> {
                 &[],
                 &layers_after,
             )?;
-        } else if all_messages.len() > RECENT_TAIL_KEEP {
-            // Keep sliding window of recent messages active if history is long even below hard cap.
-            recent_messages = all_messages[all_messages.len() - RECENT_TAIL_KEEP..].to_vec();
         }
 
-        let recent_tokens_active: usize = recent_messages
-            .iter()
-            .map(|m| estimate_tokens(&m.content))
-            .sum();
-        let session_tokens_active = estimate_tokens(&session.semantic_summary);
-        let total_tokens = system_tokens
-            + user_tokens
-            + session_tokens_active
-            + recent_tokens_active
-            + retrieved_tokens
-            + working_tokens
-            + tool_tokens;
+        let total_tokens = active.total_tokens();
+        let layers = active.layers();
+        let usage_ratio_after = (total_tokens as f64) / (token_budget as f64);
 
-        let layers = assemble_layers(
-            system_tokens,
-            system_prompt,
-            user_tokens,
-            local_user_facts.len(),
-            session_tokens_active,
-            &session.semantic_summary,
-            recent_tokens_active,
-            recent_messages.len(),
-            retrieved_tokens,
-            dedup_memories.len(),
-            working_tokens,
-            workspace_context,
-            tool_tokens,
-            tool_outputs.len(),
-        );
-
-        let ratio_after = (total_tokens as f64) / (token_budget as f64);
-        let next_context_state = if session.compression_count > 0 || compressed_now {
-            "compressed"
-        } else if ratio_after >= APPROACHING_USAGE_RATIO {
-            "approaching_limit"
-        } else {
-            "healthy"
-        };
-        session.context_state = next_context_state.to_string();
+        session.context_state = context_state_for(total_tokens, token_budget).to_string();
         session.estimated_tokens = total_tokens as i64;
 
         let mut assoc: Vec<String> = session.associated_memories.clone();
@@ -419,7 +566,7 @@ impl<'a> ContextEngineService<'a> {
             )?;
         }
 
-        let usage_pct = ((ratio_after * 100.0).round() as i64).clamp(0, 100) as u8;
+        let usage_pct = ((usage_ratio_after * 100.0).round() as i64).clamp(0, 100) as u8;
         let retrieved_strings = dedup_memories
             .into_iter()
             .map(|(_, bank, content)| format!("[{bank}] {content}"))
@@ -428,7 +575,7 @@ impl<'a> ContextEngineService<'a> {
         Ok(ContextPackage {
             session,
             layers,
-            recent_messages,
+            recent_messages: active.recent_messages,
             retrieved_memories: retrieved_strings,
             compressed_now,
             total_tokens,
@@ -452,6 +599,7 @@ impl<'a> ContextEngineService<'a> {
             .get_session(sid)?
             .ok_or_else(|| CoreError::not_found("chat_session", sid))?;
         let all_messages = chat.list_all_messages(Some(sid))?;
+        let token_budget = (session.token_budget.max(MIN_TOKEN_BUDGET as i64)) as usize;
 
         if !all_messages.is_empty() {
             let split_at = if all_messages.len() > 2 {
@@ -460,22 +608,19 @@ impl<'a> ContextEngineService<'a> {
                 all_messages.len()
             };
             let older = &all_messages[..split_at];
-            let recent = &all_messages[split_at..];
-            let tokens_before: usize = all_messages
-                .iter()
-                .map(|m| estimate_tokens(&m.content))
-                .sum();
             let (new_summary, preserved_ids, _) =
                 build_semantic_summary(&session.semantic_summary, older);
-            let tokens_after = estimate_tokens(&new_summary)
-                + recent
-                    .iter()
-                    .map(|m| estimate_tokens(&m.content))
-                    .sum::<usize>();
+
+            // Honest totals: the raw history measured before the operation and
+            // the active context (summary + sliding window) after it.
+            let before_ctx = self.idle_context(&session.semantic_summary, &all_messages);
+            let tokens_before = before_ctx.total_tokens_with(&all_messages);
+            let after_ctx = self.idle_context(&new_summary, &all_messages);
+            let tokens_after = after_ctx.total_tokens();
 
             session.semantic_summary = new_summary;
             session.compression_state = "compressed".to_string();
-            session.context_state = "compressed".to_string();
+            session.context_state = context_state_for(tokens_after, token_budget).to_string();
             session.compression_count += 1;
             session.estimated_tokens = tokens_after as i64;
 
@@ -503,7 +648,7 @@ impl<'a> ContextEngineService<'a> {
             .map_err(|e| CoreError::internal(format!("compress_session_now update: {e}")))?;
             drop(conn);
 
-            let layers = self.build_inspection_layers(&session, &all_messages);
+            let layers = after_ctx.layers();
             self.insert_context_event(
                 sid,
                 "compression",
@@ -537,9 +682,13 @@ impl<'a> ContextEngineService<'a> {
                 .ok_or_else(|| CoreError::not_found("chat_session", sid))?,
         };
         let all_messages = chat.list_all_messages(Some(&session.id))?;
-        let layers = self.build_inspection_layers(&session, &all_messages);
-        let total_tokens: usize = layers.iter().map(|l| l.token_count).sum();
-        let token_budget = (session.token_budget.max(1024)) as usize;
+
+        // Same assembly as `build_context`, with an idle turn: no new prompt,
+        // no workspace snapshot, no retrieval and no tool output.
+        let active = self.idle_context(&session.semantic_summary, &all_messages);
+        let layers = active.layers();
+        let total_tokens = active.total_tokens();
+        let token_budget = (session.token_budget.max(MIN_TOKEN_BUDGET as i64)) as usize;
         let usage_pct = (((total_tokens as f64) / (token_budget as f64) * 100.0).round() as i64)
             .clamp(0, 100) as u8;
         let events = self.list_events(&session.id, 30)?;
@@ -553,55 +702,6 @@ impl<'a> ContextEngineService<'a> {
             total_history_messages: all_messages.len(),
             events,
         })
-    }
-
-    fn build_inspection_layers(
-        &self,
-        session: &ChatSession,
-        all_messages: &[ChatMessage],
-    ) -> Vec<ContextLayerSnapshot> {
-        let recent_slice = if all_messages.len() > RECENT_TAIL_KEEP {
-            &all_messages[all_messages.len() - RECENT_TAIL_KEEP..]
-        } else {
-            all_messages
-        };
-        let user_facts = LocalMemoryService::new(self.db)
-            .recall(None, "", 6)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|m| m.topic_key.as_deref() != Some("bank_registry"))
-            .collect::<Vec<_>>();
-        let recent_cmds = ProposalsService::new(self.db)
-            .list_commands(5)
-            .unwrap_or_default();
-
-        let sys_tok = 95;
-        let usr_tok: usize = user_facts.iter().map(|f| estimate_tokens(&f.content)).sum();
-        let ses_tok = estimate_tokens(&session.semantic_summary);
-        let rec_tok: usize = recent_slice
-            .iter()
-            .map(|m| estimate_tokens(&m.content))
-            .sum();
-        let ret_tok = session.associated_memories.len() * 24;
-        let wrk_tok = 35;
-        let tool_tok = recent_cmds.len() * 18;
-
-        assemble_layers(
-            sys_tok,
-            "aura_persona_policy",
-            usr_tok,
-            user_facts.len(),
-            ses_tok,
-            &session.semantic_summary,
-            rec_tok,
-            recent_slice.len(),
-            ret_tok,
-            session.associated_memories.len(),
-            wrk_tok,
-            "workspace_tasks_pomodoro",
-            tool_tok,
-            recent_cmds.len(),
-        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -691,88 +791,28 @@ impl<'a> ContextEngineService<'a> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn assemble_layers(
-    system_tokens: usize,
-    system_preview: &str,
-    user_tokens: usize,
-    user_items: usize,
-    session_tokens: usize,
-    session_preview: &str,
-    recent_tokens: usize,
-    recent_items: usize,
-    retrieved_tokens: usize,
-    retrieved_items: usize,
-    working_tokens: usize,
-    working_preview: &str,
-    tool_tokens: usize,
-    tool_items: usize,
-) -> Vec<ContextLayerSnapshot> {
-    vec![
-        ContextLayerSnapshot {
-            kind: "system".to_string(),
-            label: "system".to_string(),
-            token_count: system_tokens,
-            item_count: 1,
-            preview: compact_preview(system_preview, 110),
-        },
-        ContextLayerSnapshot {
-            kind: "user".to_string(),
-            label: "user".to_string(),
-            token_count: user_tokens,
-            item_count: user_items,
-            preview: if user_items > 0 {
-                format!("{user_items} persistent_user_memories")
-            } else {
-                "user_facts_empty".to_string()
-            },
-        },
-        ContextLayerSnapshot {
-            kind: "session".to_string(),
-            label: "session".to_string(),
-            token_count: session_tokens,
-            item_count: usize::from(!session_preview.trim().is_empty()),
-            preview: if session_preview.trim().is_empty() {
-                "semantic_summary_empty".to_string()
-            } else {
-                compact_preview(session_preview, 110)
-            },
-        },
-        ContextLayerSnapshot {
-            kind: "recent".to_string(),
-            label: "recent".to_string(),
-            token_count: recent_tokens,
-            item_count: recent_items,
-            preview: format!("{recent_items} active_recent_turns"),
-        },
-        ContextLayerSnapshot {
-            kind: "retrieved".to_string(),
-            label: "retrieved".to_string(),
-            token_count: retrieved_tokens,
-            item_count: retrieved_items,
-            preview: format!("{retrieved_items} retrieved_memory_items"),
-        },
-        ContextLayerSnapshot {
-            kind: "working".to_string(),
-            label: "working".to_string(),
-            token_count: working_tokens,
-            item_count: 1,
-            preview: compact_preview(working_preview, 110),
-        },
-        ContextLayerSnapshot {
-            kind: "tool".to_string(),
-            label: "tool".to_string(),
-            token_count: tool_tokens,
-            item_count: tool_items,
-            preview: format!("{tool_items} recent_tool_observations"),
-        },
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::chat::MAX_TOKEN_BUDGET;
     use crate::domain::ai::NewChatMessage;
+
+    fn append_turn(chat: &ChatService, session_id: &str, idx: usize, content: &str) {
+        chat.append(NewChatMessage {
+            session_id: session_id.to_string(),
+            role: if idx.is_multiple_of(2) {
+                "user"
+            } else {
+                "assistant"
+            }
+            .into(),
+            content: content.to_string(),
+            provider: None,
+            model: None,
+            area_id: None,
+        })
+        .unwrap();
+    }
 
     #[test]
     fn compresses_autonomously_when_budget_nears_limit_while_preserving_original_history() {
@@ -794,10 +834,15 @@ mod tests {
 
         let long_chunk =
             "decisao critica: usar arquitetura hexagonal com sqlite_wal no projeto ".repeat(12);
-        for idx in 0..10 {
+        for idx in 0..10usize {
             chat.append(NewChatMessage {
                 session_id: sess.id.clone(),
-                role: if idx % 2 == 0 { "user" } else { "assistant" }.into(),
+                role: if idx.is_multiple_of(2) {
+                    "user"
+                } else {
+                    "assistant"
+                }
+                .into(),
                 content: format!("turno_{idx}: {long_chunk}"),
                 provider: Some("minimax".into()),
                 model: Some("MiniMax-M1".into()),
@@ -836,5 +881,149 @@ mod tests {
             .events
             .iter()
             .any(|e| e.kind == "memory_retrieval"));
+    }
+
+    #[test]
+    fn inspect_session_reports_the_same_tokens_as_build_context() {
+        let db = Db::open_in_memory().unwrap();
+        let chat = ChatService::new(&db);
+        let sess = chat
+            .create_session(Some("inspection_parity"), None, None)
+            .unwrap();
+        for idx in 0..8 {
+            append_turn(
+                &chat,
+                &sess.id,
+                idx,
+                &format!("turno_{idx}: {}", "detalhe de contexto ".repeat(20)),
+            );
+        }
+
+        let engine = ContextEngineService::new(&db);
+        let system_prompt = engine.resolve_system_prompt();
+        let pkg = engine
+            .build_context(Some(&sess.id), "", &system_prompt, "", &[], &[])
+            .unwrap();
+        let inspected = engine.inspect_session(Some(&sess.id)).unwrap();
+
+        // Honest accounting: the inspection reports exactly what a real
+        // context build costs for the same session.
+        assert_eq!(inspected.total_tokens, pkg.total_tokens);
+        assert_eq!(inspected.usage_pct, pkg.usage_pct);
+        assert_eq!(inspected.token_budget, pkg.token_budget);
+        assert_eq!(inspected.total_history_messages, 8);
+        assert_eq!(inspected.layers.len(), 7);
+        for (inspected_layer, built_layer) in inspected.layers.iter().zip(pkg.layers.iter()) {
+            assert_eq!(inspected_layer.kind, built_layer.kind);
+            assert_eq!(inspected_layer.token_count, built_layer.token_count);
+            assert_eq!(inspected_layer.item_count, built_layer.item_count);
+        }
+        // Every layer counts real content, never a fixed constant.
+        let system_layer = inspected
+            .layers
+            .iter()
+            .find(|l| l.kind == "system")
+            .expect("system layer");
+        assert_eq!(
+            system_layer.token_count,
+            estimate_tokens(&engine.resolve_system_prompt())
+        );
+
+        // Parity must hold after a compression too: the session layer then
+        // carries the persisted semantic summary.
+        chat.update_session(&sess.id, None, Some(1024), None, None)
+            .unwrap();
+        let compressed_pkg = engine
+            .build_context(Some(&sess.id), "", &system_prompt, "", &[], &[])
+            .unwrap();
+        assert!(compressed_pkg.compressed_now);
+        let compressed_inspection = engine.inspect_session(Some(&sess.id)).unwrap();
+        assert_eq!(
+            compressed_inspection.total_tokens,
+            compressed_pkg.total_tokens
+        );
+        assert_eq!(compressed_inspection.total_history_messages, 8);
+    }
+
+    #[test]
+    fn context_state_returns_to_healthy_when_usage_falls_back() {
+        let db = Db::open_in_memory().unwrap();
+        let chat = ChatService::new(&db);
+        let sess = chat
+            .create_session(Some("state_probe"), None, None)
+            .unwrap();
+        append_turn(&chat, &sess.id, 0, &"carga de contexto ".repeat(400));
+
+        let engine = ContextEngineService::new(&db);
+        let system_prompt = engine.resolve_system_prompt();
+
+        // Usage above the hard cap.
+        chat.update_session(&sess.id, None, Some(1024), None, None)
+            .unwrap();
+        let hot = engine
+            .build_context(Some(&sess.id), "", &system_prompt, "", &[], &[])
+            .unwrap();
+        assert_eq!(hot.session.context_state, "compressed");
+
+        // Usage inside the warning band.
+        let warning_budget = ((hot.total_tokens as f64) / 0.60).round() as u64;
+        chat.update_session(&sess.id, None, Some(warning_budget), None, None)
+            .unwrap();
+        let warm = engine
+            .build_context(Some(&sess.id), "", &system_prompt, "", &[], &[])
+            .unwrap();
+        assert_eq!(warm.session.context_state, "approaching_limit");
+
+        // Usage far below the warning band: the session is healthy again.
+        chat.update_session(&sess.id, None, Some(MAX_TOKEN_BUDGET), None, None)
+            .unwrap();
+        let cool = engine
+            .build_context(Some(&sess.id), "", &system_prompt, "", &[], &[])
+            .unwrap();
+        assert_eq!(cool.session.context_state, "healthy");
+        assert_eq!(cool.session.compression_state, "none");
+    }
+
+    #[test]
+    fn manual_compression_writes_event_and_preserves_raw_history() {
+        let db = Db::open_in_memory().unwrap();
+        let chat = ChatService::new(&db);
+        let sess = chat
+            .create_session(Some("manual_compress"), None, None)
+            .unwrap();
+        for idx in 0..9 {
+            append_turn(
+                &chat,
+                &sess.id,
+                idx,
+                &format!("turno_{idx}: {}", "conteudo relevante ".repeat(30)),
+            );
+        }
+
+        let engine = ContextEngineService::new(&db);
+        let before = chat.list_all_messages(Some(&sess.id)).unwrap().len();
+        let inspection = engine
+            .compress_session_now(Some(&sess.id), Some("manual_probe"))
+            .unwrap();
+
+        // Raw history is never deleted.
+        assert_eq!(inspection.total_history_messages, before);
+        assert_eq!(
+            chat.list_all_messages(Some(&sess.id)).unwrap().len(),
+            before
+        );
+
+        // The manual path writes a compression audit row.
+        let event = inspection
+            .events
+            .iter()
+            .find(|e| e.kind == "compression")
+            .expect("compression event");
+        assert_eq!(event.reason, "manual_probe");
+        assert_eq!(event.messages_compressed, 7);
+        assert_eq!(event.preserved_message_ids.len(), 7);
+        assert!(!inspection.session.semantic_summary.is_empty());
+        assert_eq!(inspection.session.compression_count, 1);
+        assert_eq!(inspection.session.compression_state, "compressed");
     }
 }

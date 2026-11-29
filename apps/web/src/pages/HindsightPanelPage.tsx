@@ -40,6 +40,7 @@ import {
 import {
   hindsightApi,
   hindsightExploreApi,
+  memoryApi,
   settingsApi,
   type HindsightBankStats,
   type HindsightBankSummary,
@@ -58,12 +59,82 @@ import {
   type HindsightOperation,
   type HindsightStatus,
   type HindsightTag,
+  type MemorySearchHit,
+  type MemorySearchMode,
+  type MemorySearchScope,
 } from "../lib/ipc";
 
 export interface HindsightPanelPageProps {
   initialBank?: string | null;
   onOpenInGalaxy?: (bankId: string, memoryId: string) => void;
   onOpenSettings?: () => void;
+}
+
+/**
+ * One row of the "Global Hits" tab. Both the classic Hindsight search and
+ * the unified memory search render through this shape.
+ */
+interface GlobalHitRow {
+  id: string;
+  bankId: string;
+  bankName: string;
+  title: string;
+  text: string;
+  factType?: string | null;
+  matchKind: string;
+  context?: string | null;
+  date?: string | null;
+  entities: string[];
+  tags: string[];
+  source?: string;
+  score?: number;
+}
+
+const GLOBAL_SEARCH_MODES: MemorySearchMode[] = [
+  "text",
+  "semantic",
+  "id",
+  "entity",
+  "document",
+  "category",
+  "source",
+];
+
+const GLOBAL_SEARCH_SCOPES: MemorySearchScope[] = ["hindsight", "lightrag", "local"];
+
+function globalHitFromHindsight(hit: HindsightGlobalSearchHit): GlobalHitRow {
+  return {
+    id: hit.id,
+    bankId: hit.bankId,
+    bankName: hit.bankName || hit.bankId,
+    title: hit.context ?? hit.text.slice(0, 80),
+    text: hit.text,
+    factType: hit.factType,
+    matchKind: hit.matchKind,
+    context: hit.context,
+    date: hit.date,
+    entities: hit.entities ?? [],
+    tags: hit.tags ?? [],
+    source: "hindsight",
+  };
+}
+
+function globalHitFromMemory(hit: MemorySearchHit): GlobalHitRow {
+  return {
+    id: hit.id,
+    bankId: hit.bankId ?? "",
+    bankName: hit.bankName ?? hit.bankId ?? hit.source,
+    title: hit.title,
+    text: hit.content,
+    factType: hit.category,
+    matchKind: hit.matchKind,
+    context: null,
+    date: hit.createdAt ?? hit.updatedAt,
+    entities: hit.entities ?? [],
+    tags: hit.tags ?? [],
+    source: hit.source,
+    score: hit.score,
+  };
 }
 
 type HindsightTab =
@@ -252,10 +323,22 @@ export function HindsightPanelPage({
   const [globalQuery, setGlobalQuery] = useState("");
   const [globalBankFilter, setGlobalBankFilter] = useState("");
   const [globalFactTypeFilter, setGlobalFactTypeFilter] = useState("");
-  const [globalHits, setGlobalHits] = useState<HindsightGlobalSearchHit[]>([]);
+  const [globalHits, setGlobalHits] = useState<GlobalHitRow[]>([]);
   const [globalSearching, setGlobalSearching] = useState(false);
   const [globalSearched, setGlobalSearched] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  /** The dimension the search runs along — text keeps the classic behaviour. */
+  const [globalSearchMode, setGlobalSearchMode] = useState<MemorySearchMode>("text");
+  /** The memory stores the search fans out to. */
+  const [globalSearchScopes, setGlobalSearchScopes] = useState<MemorySearchScope[]>([
+    "hindsight",
+  ]);
+  /** What the unified search actually did — reported honestly to the user. */
+  const [globalSearchSummary, setGlobalSearchSummary] = useState<{
+    modesApplied: string[];
+    offlineSources: string[];
+    bySource: Record<string, number>;
+  } | null>(null);
 
   // Per-bank tab state: Memories + Retain Form
   const [memories, setMemories] = useState<HindsightMemoryItem[]>([]);
@@ -919,21 +1002,59 @@ export function HindsightPanelPage({
     setGlobalSearching(true);
     setGlobalSearched(true);
     setGlobalError(null);
+    setGlobalSearchSummary(null);
     setActiveTab("globalHits");
     try {
-      const hits = await hindsightExploreApi.globalSearch(
-        globalQuery.trim(),
-        globalBankFilter || null,
-        globalFactTypeFilter || null,
-        30,
-      );
-      setGlobalHits(Array.isArray(hits) ? hits : []);
+      const query = globalQuery.trim();
+      // The classic text search across Hindsight banks keeps its own path;
+      // every other dimension goes through the unified memory layer.
+      const usesClassicPath =
+        globalSearchMode === "text" &&
+        globalSearchScopes.length === 1 &&
+        globalSearchScopes[0] === "hindsight";
+
+      if (usesClassicPath) {
+        const hits = await hindsightExploreApi.globalSearch(
+          query,
+          globalBankFilter || null,
+          globalFactTypeFilter || null,
+          30,
+        );
+        setGlobalHits((Array.isArray(hits) ? hits : []).map(globalHitFromHindsight));
+        return;
+      }
+
+      const result = await memoryApi.search({
+        query,
+        bank: globalBankFilter || undefined,
+        scopes: globalSearchScopes,
+        modes: [globalSearchMode],
+        limit: 30,
+      });
+      setGlobalHits((result?.hits ?? []).map(globalHitFromMemory));
+      setGlobalSearchSummary({
+        modesApplied: result?.modesApplied ?? [globalSearchMode],
+        offlineSources: result?.offlineSources ?? [],
+        bySource: result?.bySource ?? {},
+      });
     } catch (err) {
       setGlobalHits([]);
       setGlobalError(err instanceof Error ? err.message : String(err));
     } finally {
       setGlobalSearching(false);
     }
+  };
+
+  const toggleGlobalSearchScope = (scope: MemorySearchScope) => {
+    setGlobalSearchScopes((prev) => {
+      if (prev.includes(scope)) {
+        const next = prev.filter((item) => item !== scope);
+        // At least one scope must stay selected — an empty scope set would
+        // silently search nothing.
+        return next.length > 0 ? next : prev;
+      }
+      return GLOBAL_SEARCH_SCOPES.filter((item) => prev.includes(item) || item === scope);
+    });
   };
 
   const handleInspectMemory = async (bankId: string, memoryId: string) => {
@@ -1196,10 +1317,49 @@ export function HindsightPanelPage({
             <option value="observation">observation</option>
           </Select>
 
+          <Select
+            containerClassName="w-full lg:w-44"
+            value={globalSearchMode}
+            onChange={(e) => setGlobalSearchMode(e.target.value as MemorySearchMode)}
+            aria-label={t("hindsightPanel.searchModeLabel")}
+            data-testid="hindsight-search-mode"
+          >
+            {GLOBAL_SEARCH_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(`hindsightPanel.searchModes.${mode}`)}
+              </option>
+            ))}
+          </Select>
+
           <Button type="submit" variant="primary" loading={globalSearching}>
             <Search className="h-4 w-4" aria-hidden="true" />
             {t("hindsightPanel.searchButton")}
           </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium text-aura-text-muted">
+            {t("hindsightPanel.searchScopesLabel")}
+          </span>
+          {GLOBAL_SEARCH_SCOPES.map((scope) => {
+            const active = globalSearchScopes.includes(scope);
+            return (
+              <button
+                key={scope}
+                type="button"
+                aria-pressed={active}
+                data-testid={`hindsight-search-scope-${scope}`}
+                onClick={() => toggleGlobalSearchScope(scope)}
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                  active
+                    ? "border-aura-accent/60 bg-aura-accent/15 text-aura-primary"
+                    : "border-aura-border/40 bg-aura-surface/60 text-aura-text-muted hover:border-aura-accent/40"
+                }`}
+              >
+                {t(`hindsightPanel.searchScopes.${scope}`)}
+              </button>
+            );
+          })}
         </div>
       </form>
 
@@ -3194,6 +3354,26 @@ export function HindsightPanelPage({
                   </div>
                 )}
 
+                {globalSearchSummary && (
+                  <div
+                    className="flex flex-wrap items-center gap-2 text-[11px] text-aura-text-muted"
+                    data-testid="hindsight-global-search-summary"
+                  >
+                    <span>
+                      {t("hindsightPanel.searchAppliedModes", {
+                        modes: globalSearchSummary.modesApplied.join(", "),
+                      })}
+                    </span>
+                    {globalSearchSummary.offlineSources.length > 0 && (
+                      <Badge variant="warning">
+                        {t("hindsightPanel.searchOfflineSources", {
+                          sources: globalSearchSummary.offlineSources.join(", "),
+                        })}
+                      </Badge>
+                    )}
+                  </div>
+                )}
+
                 {globalSearching ? (
                   <div className="space-y-3">
                     <Skeleton className="h-24" />
@@ -3221,6 +3401,9 @@ export function HindsightPanelPage({
                             </Badge>
                           )}
                           <Badge variant="neutral">{hit.matchKind}</Badge>
+                          {hit.source && (
+                            <Badge variant="info">{hit.source}</Badge>
+                          )}
                           {hit.context && (
                             <Badge variant="neutral" className="font-mono">
                               {hit.context}
@@ -3233,6 +3416,12 @@ export function HindsightPanelPage({
                           </span>
                         )}
                       </div>
+
+                      {hit.title && hit.title !== hit.text && (
+                        <h4 className="text-xs font-semibold text-aura-primary break-words">
+                          {hit.title}
+                        </h4>
+                      )}
 
                       <p className="text-sm text-aura-primary whitespace-pre-wrap break-words">
                         {hit.text}

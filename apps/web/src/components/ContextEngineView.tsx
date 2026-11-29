@@ -20,6 +20,7 @@ import {
   type ChatSession,
   type ContextInspection,
   type ContextLayerSnapshot,
+  type ContextPackage,
 } from "../lib/ipc";
 
 export interface ContextEngineViewProps {
@@ -133,6 +134,8 @@ export function ContextEngineView({
   const mountedRef = useRef(true);
 
   const [inspection, setInspection] = useState<ContextInspection | null>(null);
+  const [contextPackage, setContextPackage] = useState<ContextPackage | null>(null);
+  const [packageError, setPackageError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [compressing, setCompressing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -144,11 +147,39 @@ export function ContextEngineView({
     };
   }, []);
 
+  /**
+   * The context package is the live artefact the backend assembles for the
+   * session. Older backends do not expose it yet, so the call is optional
+   * and the inspection keeps rendering on its own.
+   */
+  const buildPackage = useCallback(
+    async (targetSessionId: string): Promise<ContextPackage | null> => {
+      const builder = (
+        contextEngineApi as {
+          build?: (sessionId?: string | null) => Promise<ContextPackage>;
+        }
+      ).build;
+      if (typeof builder !== "function") return null;
+      try {
+        const pkg = await builder(targetSessionId);
+        return pkg ?? null;
+      } catch (err) {
+        if (mountedRef.current) {
+          setPackageError(err instanceof Error ? err.message : String(err));
+        }
+        return null;
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setErrorMsg(null);
+    setPackageError(null);
     setInspection(null);
+    setContextPackage(null);
 
     void contextEngineApi
       .inspect(sessionId)
@@ -166,10 +197,15 @@ export function ContextEngineView({
         }
       });
 
+    void buildPackage(sessionId).then((pkg) => {
+      if (!active || !pkg) return;
+      setContextPackage(pkg);
+    });
+
     return () => {
       active = false;
     };
-  }, [sessionId]);
+  }, [buildPackage, sessionId]);
 
   const handleRefresh = useCallback(async () => {
     setLoading(true);
@@ -186,7 +222,11 @@ export function ContextEngineView({
         setLoading(false);
       }
     }
-  }, [sessionId]);
+
+    const pkg = await buildPackage(sessionId);
+    if (!mountedRef.current || !pkg) return;
+    setContextPackage(pkg);
+  }, [buildPackage, sessionId]);
 
   const handleCompress = async () => {
     setCompressing(true);
@@ -204,6 +244,10 @@ export function ContextEngineView({
         setCompressing(false);
       }
     }
+
+    const pkg = await buildPackage(sessionId);
+    if (!mountedRef.current || !pkg) return;
+    setContextPackage(pkg);
   };
 
   const stateUi = getContextStatePresentation(
@@ -333,6 +377,102 @@ export function ContextEngineView({
           </div>
         ) : null}
       </section>
+
+      {/* Live Context Package (assembled by the backend context engine) */}
+      {contextPackage && (
+        <section
+          className="rounded-aura-lg border border-aura-border/40 bg-aura-surface/70 p-4 space-y-3"
+          data-testid="context-package"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-secondary">
+              {t("sessions.context.packageTitle")}
+            </h4>
+            <Badge
+              variant={contextPackage.compressedNow ? "info" : "neutral"}
+              data-testid="context-package-compressed"
+            >
+              {contextPackage.compressedNow
+                ? t("sessions.context.packageCompressed")
+                : t("sessions.context.packageNotCompressed")}
+            </Badge>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-aura-secondary tabular-nums">
+              {t("sessions.tokensUsage", {
+                used: contextPackage.totalTokens,
+                budget: contextPackage.tokenBudget,
+              })}
+            </span>
+            <span
+              className="font-semibold text-aura-primary tabular-nums"
+              data-testid="context-package-usage-pct"
+            >
+              {contextPackage.usagePct}%
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {contextPackage.layers.map((layer) => (
+              <div
+                key={layer.kind}
+                data-testid={`context-package-layer-${layer.kind}`}
+                className="flex items-center justify-between gap-2 rounded-aura-md border border-aura-border/40 bg-aura-canvas/45 px-2.5 py-1.5 text-[11px]"
+              >
+                <span className="truncate text-aura-secondary">
+                  {LAYER_TITLE_KEYS[layer.kind]
+                    ? t(LAYER_TITLE_KEYS[layer.kind])
+                    : layer.label || layer.kind}
+                </span>
+                <span className="shrink-0 tabular-nums text-aura-primary">
+                  {t("sessions.context.layerTokens", {
+                    tokens: layer.tokenCount,
+                    items: layer.itemCount,
+                  })}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1">
+            <div className="text-[11px] font-semibold text-aura-secondary">
+              {t("sessions.context.retrievedMemoriesLabel")}
+            </div>
+            {contextPackage.retrievedMemories.length === 0 ? (
+              <p className="text-[11px] text-aura-text-muted">
+                {t("sessions.context.noRetrievedMemories")}
+              </p>
+            ) : (
+              <div
+                className="flex flex-wrap gap-1"
+                data-testid="context-package-memories"
+              >
+                {contextPackage.retrievedMemories.map((memoryId) => (
+                  <span
+                    key={memoryId}
+                    className="rounded-full border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-[10px] text-aura-secondary"
+                  >
+                    {memoryId}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {packageError && (
+            <p className="text-[11px] text-aura-text-muted" data-testid="context-package-error">
+              {packageError}
+            </p>
+          )}
+        </section>
+      )}
+
+      {packageError && !contextPackage && (
+        <p className="text-[11px] text-aura-text-muted" data-testid="context-package-error">
+          {packageError}
+        </p>
+      )}
 
       {/* 7 Context Window Layers */}
       {inspection && (
