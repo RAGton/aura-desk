@@ -235,7 +235,10 @@ fn service_healthy() -> Option<usize> {
         .timeout(Duration::from_secs(3))
         .build()
         .ok()?;
-    let response = client.get(format!("{}/health", voice_base_url())).send().ok()?;
+    let response = client
+        .get(format!("{}/health", voice_base_url()))
+        .send()
+        .ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -297,13 +300,13 @@ pub fn voice_status() -> VoiceServiceStatus {
 /// background thread and report progress through events.
 pub fn ensure_image(runtime: &PathBuf, on_progress: &dyn Fn(&str, &str)) -> Result<(), String> {
     if image_present(runtime, VOICE_IMAGE) {
-        on_progress("image", "Imagem de voz já está presente.");
+        on_progress("image", "hermes.voiceProgress.imagePresent");
         return Ok(());
     }
 
-    on_progress("pull", "Baixando o modelo de voz (pode levar alguns minutos)...");
+    on_progress("pull", "hermes.voiceProgress.pull");
     run_runtime(runtime, &["pull", VOICE_IMAGE], 3600)?;
-    on_progress("image", "Modelo de voz baixado.");
+    on_progress("image", "hermes.voiceProgress.imageDownloaded");
     Ok(())
 }
 
@@ -312,15 +315,15 @@ pub fn ensure_image(runtime: &PathBuf, on_progress: &dyn Fn(&str, &str)) -> Resu
 pub fn ensure_container(runtime: &PathBuf, on_progress: &dyn Fn(&str, &str)) -> Result<(), String> {
     if container_running(runtime, VOICE_CONTAINER) {
         if service_healthy().is_some() {
-            on_progress("ready", "Serviço de voz pronto.");
+            on_progress("ready", "hermes.voiceProgress.ready");
             return Ok(());
         }
-        on_progress("start", "Contêiner em execução, aguardando o serviço...");
+        on_progress("start", "hermes.voiceProgress.waiting");
     } else {
         // Remove a stopped container with the same name so `run` does not
         // fail with "name already in use".
         let _ = run_runtime(runtime, &["rm", "-f", VOICE_CONTAINER], 60);
-        on_progress("start", "Iniciando o serviço de voz...");
+        on_progress("start", "hermes.voiceProgress.start");
         let port_map = format!("127.0.0.1:{VOICE_HOST_PORT}:{VOICE_CONTAINER_PORT}");
         run_runtime(
             runtime,
@@ -342,7 +345,7 @@ pub fn ensure_container(runtime: &PathBuf, on_progress: &dyn Fn(&str, &str)) -> 
     // declaring failure.
     for _ in 0..60 {
         if service_healthy().is_some() {
-            on_progress("ready", "Serviço de voz pronto.");
+            on_progress("ready", "hermes.voiceProgress.ready");
             return Ok(());
         }
         std::thread::sleep(Duration::from_secs(2));
@@ -354,16 +357,13 @@ pub fn ensure_container(runtime: &PathBuf, on_progress: &dyn Fn(&str, &str)) -> 
 /// Ensures the Whisper speech-to-text image is present locally.
 pub fn ensure_stt_image(runtime: &PathBuf, on_progress: &dyn Fn(&str, &str)) -> Result<(), String> {
     if image_present(runtime, STT_IMAGE) {
-        on_progress("stt-image", "Imagem de transcrição já está presente.");
+        on_progress("stt-image", "hermes.voiceProgress.sttImagePresent");
         return Ok(());
     }
 
-    on_progress(
-        "stt-pull",
-        "Baixando o modelo de transcrição (Whisper, pode levar alguns minutos)...",
-    );
+    on_progress("stt-pull", "hermes.voiceProgress.sttPull");
     run_runtime(runtime, &["pull", STT_IMAGE], 3600)?;
-    on_progress("stt-image", "Modelo de transcrição baixado.");
+    on_progress("stt-image", "hermes.voiceProgress.sttImageDownloaded");
     Ok(())
 }
 
@@ -377,13 +377,13 @@ pub fn ensure_stt_container(
 ) -> Result<(), String> {
     if container_running(runtime, STT_CONTAINER) {
         if stt_healthy() {
-            on_progress("stt-ready", "Serviço de transcrição pronto.");
+            on_progress("stt-ready", "hermes.voiceProgress.sttReady");
             return Ok(());
         }
-        on_progress("stt-start", "Contêiner de transcrição em execução, aguardando o modelo...");
+        on_progress("stt-start", "hermes.voiceProgress.sttWaiting");
     } else {
         let _ = run_runtime(runtime, &["rm", "-f", STT_CONTAINER], 60);
-        on_progress("stt-start", "Iniciando o serviço de transcrição...");
+        on_progress("stt-start", "hermes.voiceProgress.sttStart");
         let port_map = format!("127.0.0.1:{STT_HOST_PORT}:{STT_CONTAINER_PORT}");
         run_runtime(
             runtime,
@@ -409,7 +409,7 @@ pub fn ensure_stt_container(
 
     for _ in 0..150 {
         if stt_healthy() {
-            on_progress("stt-ready", "Serviço de transcrição pronto.");
+            on_progress("stt-ready", "hermes.voiceProgress.sttReady");
             return Ok(());
         }
         std::thread::sleep(Duration::from_secs(2));
@@ -465,7 +465,7 @@ pub fn autostart_voice_services(app: &tauri::AppHandle) {
         let _ = ensure_stt_image(&runtime, &emit);
         let _ = ensure_stt_container(&runtime, &emit);
 
-        emit("ready", "Serviço de voz pronto.");
+        emit("ready", "hermes.voiceProgress.ready");
     });
 }
 
