@@ -2,7 +2,7 @@
 
 use auradesk_core::application::providers::{
     backoff_delay_ms, retry_after_delay_ms, CredentialInput, ProviderErrorKind, ProviderInput,
-    ProviderRegistry, ProviderRequest, MAX_ATTEMPTS_PER_CANDIDATE,
+    ProviderRegistry, ProviderRequest,
 };
 use auradesk_core::infrastructure::db::Db;
 use auradesk_core::infrastructure::secret_store::SecretStore;
@@ -73,7 +73,6 @@ fn the_backoff_grows_and_stays_under_the_ceiling() {
     assert!(backoff_delay_ms(99) <= 8_000);
     assert_eq!(retry_after_delay_ms(Some("2")), Some(2_000));
     assert_eq!(retry_after_delay_ms(None), None);
-    assert!(MAX_ATTEMPTS_PER_CANDIDATE >= 1);
 }
 
 #[test]
@@ -141,7 +140,9 @@ fn the_candidates_follow_the_priority_and_skip_the_cooling_credentials() {
         .unwrap();
     let after = reg.resolve_candidates(&ProviderRequest::default()).unwrap();
     assert_eq!(after.len(), 2);
-    assert!(after.iter().all(|c| c.credential_label.as_deref() != Some("key 1")));
+    assert!(after
+        .iter()
+        .all(|c| c.credential_label.as_deref() != Some("key 1")));
 
     // The credential that answered is marked as working.
     let good = &after[0];
@@ -183,7 +184,10 @@ fn a_provider_that_cannot_run_tools_is_never_offered() {
             ..Default::default()
         })
         .unwrap();
-    assert!(candidates.is_empty(), "a provider without tools must be skipped");
+    assert!(
+        candidates.is_empty(),
+        "a provider without tools must be skipped"
+    );
 }
 
 #[test]
