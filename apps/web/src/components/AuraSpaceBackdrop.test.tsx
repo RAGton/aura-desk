@@ -83,7 +83,7 @@ describe("AuraSpaceBackdrop", () => {
 
     const { unmount } = render(<AuraSpaceBackdrop contained immersive galaxyDark />);
 
-    const backdrop = screen.getByTestId("aura-space-backdrop");
+    const backdrop = screen.getByTestId("aura-space-backdrop-contained");
     expect(backdrop).toHaveClass("pointer-events-none", "absolute", "inset-0");
     expect(backdrop.querySelector(".aura-galaxy-nebula-dark")).not.toBeNull();
     expect(gl.createProgram).toHaveBeenCalledTimes(2);
@@ -103,7 +103,7 @@ describe("AuraSpaceBackdrop", () => {
     expect(gl.deleteBuffer).toHaveBeenCalledTimes(2);
   });
 
-  it("uses 2D star fallback when WebGL is unavailable and respects washed-out light mode when galaxyDark is false", () => {
+  it("uses the 2D star fallback when WebGL is unavailable and never washes the cosmos out in the light theme", () => {
     document.documentElement.dataset.theme = "light";
     const gradient = { addColorStop: vi.fn() };
     const ctx2d = {
@@ -131,7 +131,12 @@ describe("AuraSpaceBackdrop", () => {
     expect(backdrop).toHaveClass("fixed");
     const canvas = backdrop.querySelector("canvas");
     expect(canvas).not.toBeNull();
-    expect(canvas).toHaveClass("opacity-90");
+    // The cosmos is deep-black in both themes: the canvas stays fully opaque
+    // and the nebula keeps the deep-space palette, so the light page
+    // background can never bleed through.
+    expect(canvas).toHaveClass("opacity-100");
+    expect(canvas).not.toHaveClass("opacity-90");
+    expect(backdrop.querySelector(".aura-galaxy-nebula-dark")).not.toBeNull();
     expect(ctx2d.fillRect).toHaveBeenCalled();
   });
 });

@@ -15,6 +15,7 @@ vi.mock("../lib/ipc", async (importOriginal) => {
       planPreview: vi.fn(),
       executeRun: vi.fn(),
       resumeRun: vi.fn(),
+      approveStep: vi.fn(),
       listCapabilities: vi.fn(),
       selectCapabilities: vi.fn(),
       listBots: vi.fn(),
@@ -626,6 +627,8 @@ describe("AgentsHubPage", () => {
 
     mockAgentsApi.deleteBot.mockResolvedValueOnce();
     await user.click(screen.getByTestId("bot-delete-devops-nixos"));
+    // The removal asks for a second click.
+    await user.click(screen.getByTestId("bot-delete-devops-nixos"));
     await waitFor(() => {
       expect(screen.queryByTestId("bot-card-devops-nixos")).not.toBeInTheDocument();
     });
@@ -720,7 +723,7 @@ describe("AgentsHubPage", () => {
       totalSteps: 1,
       eventsCount: 2,
     });
-    mockAgentsApi.resumeRun.mockResolvedValueOnce({
+    mockAgentsApi.approveStep.mockResolvedValueOnce({
       runId: "run-gate-2",
       status: "completed",
       goal: "Open docs in browser",
@@ -737,11 +740,13 @@ describe("AgentsHubPage", () => {
       expect(mockAgentsApi.executeRun).toHaveBeenCalledWith("run-exec-1");
     });
 
+    // The button approves the next gated step, not every step at once.
     const resumeBtn = screen.getByTestId("agent-exec-run-run-gate-2");
     await user.click(resumeBtn);
     await waitFor(() => {
-      expect(mockAgentsApi.resumeRun).toHaveBeenCalledWith("run-gate-2");
+      expect(mockAgentsApi.approveStep).toHaveBeenCalledWith("run-gate-2", "1", true);
     });
+    expect(mockAgentsApi.resumeRun).not.toHaveBeenCalled();
 
     const gateCard = screen.getByTestId("agent-run-run-gate-2");
     expect(within(gateCard).getByText("completed")).toBeInTheDocument();

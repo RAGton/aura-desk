@@ -6,12 +6,17 @@ use chrono::Utc;
 use rusqlite::params;
 use uuid::Uuid;
 
+use crate::application::context_engine::estimate_tokens;
 use crate::domain::ai::{ChatMessage, ChatSession, NewChatMessage};
 use crate::infrastructure::db::Db;
 use crate::CoreError;
 
 pub const DEFAULT_CHAT_SESSION: &str = "default";
 const DEFAULT_TOKEN_BUDGET: i64 = 8192;
+/// Lower bound accepted for `chat_sessions.token_budget`.
+pub const MIN_TOKEN_BUDGET: u64 = 1024;
+/// Upper bound accepted for `chat_sessions.token_budget`.
+pub const MAX_TOKEN_BUDGET: u64 = 200_000;
 
 pub struct ChatService<'a> {
     db: &'a Db,
@@ -36,7 +41,7 @@ fn derive_title(raw: &str) -> String {
 }
 
 fn estimate_msg_tokens(content: &str) -> i64 {
-    content.chars().count().div_ceil(4).max(1) as i64
+    estimate_tokens(content).max(1) as i64
 }
 
 fn ensure_session_row(
@@ -61,6 +66,182 @@ fn ensure_session_row(
     Ok(())
 }
 
+/// True when a session title is still the generic placeholder, meaning the
+/// automatic title generator is allowed to replace it.
+///
+/// A title the user typed by hand is not generic, so it is never replaced.
+pub fn is_generic_session_title(title: &str) -> bool {
+let clean = title.trim();
+if clean.is_empty() {
+    return true;
+}
+if matches!(
+    clean,
+    "Aura Main Session"
+        | "sessions.defaultTitle"
+        | "sessions.newTitle"
+        | "sessions.untitledSession"
+        | "default"
+) {
+    return true;
+}
+if clean.starts_with("aura-") && clean.len() == 15 {
+    // The `aura-YYYY-MM-DD` placeholder written when the session was
+    // created without a title.
+    return true;
+}
+false
+}
+
+/// Build a conversation title from the real context of the conversation.
+///
+/// The title is derived from the first exchange: the user's own words, with
+/// the conversational filler removed, and the assistant's answer as the
+/// fallback. It is never the whole message, and it never ends mid-word.
+pub fn derive_conversation_title(user_message: &str, assistant_message: Option<&str>) -> String {
+let from_user = title_candidate(user_message);
+if !from_user.is_empty() {
+    return from_user;
+}
+if let Some(assistant) = assistant_message {
+    let from_assistant = title_candidate(assistant);
+    if !from_assistant.is_empty() {
+        return from_assistant;
+    }
+}
+String::new()
+}
+
+/// Turn a message into a short title candidate.
+fn title_candidate(message: &str) -> String {
+let collapsed = message.split_whitespace().collect::<Vec<_>>().join(" ");
+let trimmed = collapsed.trim();
+if trimmed.is_empty() {
+    return String::new();
+}
+
+// Keep only the first sentence: a title is the subject of the request,
+// not the whole paragraph.
+let mut sentence = String::new();
+for ch in trimmed.chars() {
+    if ch == '.' || ch == '!' || ch == '?' || ch == ';' {
+        break;
+    }
+    sentence.push(ch);
+}
+let sentence = if sentence.trim().is_empty() {
+    trimmed.to_string()
+} else {
+    sentence
+};
+
+// Drop the conversational opener: "preciso configurar ..." becomes
+// "configurar ...".
+let lower = sentence.trim().to_ascii_lowercase();
+    const OPENERS: [&str; 20] = [
+        "por favor, ",
+        "por favor ",
+        "please, ",
+        "please ",
+        "olá, ",
+        "ola, ",
+        "oi, ",
+        "preciso que ",
+        "preciso de ",
+        "preciso ",
+        "quero que ",
+        "quero ",
+        "gostaria de ",
+        "me ajude a ",
+        "como faço para ",
+        "como posso ",
+        "como ",
+        "qual o jeito de ",
+        "me explique como ",
+        "me mostra como ",
+    ];
+    let mut body = sentence.trim();
+    for opener in OPENERS {
+        if lower.starts_with(opener) {
+            body = body[opener.len()..].trim_start();
+            break;
+        }
+    }
+    let body = body.trim().trim_end_matches(['.', '!', '?', ';', ',', ':']);
+    if body.is_empty() {
+        return String::new();
+    }
+
+    // A request that starts with a verb describes an action; the title names
+    // the subject: "configurar um servidor Proxmox" becomes "Servidor
+    // Proxmox".
+    let body = strip_leading_verb(body);
+    // The article is only dropped when enough words are left to describe
+    // the subject.
+    let body = strip_leading_article(&body);
+
+    // Cap the title on a word boundary.
+    const MAX: usize = 48;
+    if body.chars().count() <= MAX {
+        return capitalize(&body);
+    }
+    let head: String = body.chars().take(MAX).collect();
+    let cut = head.rfind(' ').unwrap_or(MAX);
+    let head = head[..cut].trim_end();
+    if head.is_empty() {
+        return String::new();
+    }
+    format!("{}…", capitalize(&head))
+}
+
+/// Remove the verb that opens a request, when the request starts with one.
+fn strip_leading_verb(text: &str) -> String {
+    const VERBS: [&str; 24] = [
+        "configurar", "criar", "fazer", "gerar", "analisar", "revisar", "organizar",
+        "preparar", "instalar", "migrar", "buscar", "montar", "definir", "escrever",
+        "enviar", "marcar", "agendar", "planejar", "implementar", "backupar",
+        "publicar", "atualizar", "explicar", "traduzir",
+    ];
+    let lower = text.to_ascii_lowercase();
+    for verb in VERBS {
+        if lower.starts_with(verb) {
+            let rest = text[verb.len()..].trim_start();
+            // Only drop the verb when enough words are left to describe the
+            // subject on their own.
+            if rest.split_whitespace().count() >= 3 {
+                return rest.to_string();
+            }
+            return text.to_string();
+        }
+    }
+    text.to_string()
+}
+
+/// Drop the article that opens a noun phrase, when enough words are left.
+fn strip_leading_article(text: &str) -> String {
+    const ARTICLES: [&str; 6] = ["um ", "uma ", "o ", "a ", "os ", "as "];
+    let lower = text.to_ascii_lowercase();
+    for article in ARTICLES {
+        if lower.starts_with(article) {
+            let rest = text[article.len()..].trim_start();
+            if rest.split_whitespace().count() >= 2 {
+                return rest.to_string();
+            }
+            return text.to_string();
+        }
+    }
+    text.to_string()
+}
+
+/// Uppercase the first letter of a title candidate.
+fn capitalize(text: &str) -> String {
+let mut chars = text.chars();
+match chars.next() {
+    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+    None => String::new(),
+}
+}
+
 impl<'a> ChatService<'a> {
     pub fn new(db: &'a Db) -> Self {
         Self { db }
@@ -79,7 +260,9 @@ impl<'a> ChatService<'a> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(derive_title)
-            .unwrap_or_else(|| format!("aura-{}", &now_iso[..10]));
+            // The generic title is the same key the browser build uses, so
+            // both runtimes show the same translated placeholder.
+            .unwrap_or_else(|| "sessions.untitledSession".to_string());
         let clean_model = model.map(str::trim).filter(|s| !s.is_empty());
         let clean_provider = provider.map(str::trim).filter(|s| !s.is_empty());
 
@@ -224,7 +407,7 @@ impl<'a> ChatService<'a> {
         Ok(sessions)
     }
 
-    /// Rename an existing session.
+/// Rename an existing session.
     pub fn rename_session(&self, session_id: &str, title: &str) -> Result<ChatSession, CoreError> {
         let sid = session_id.trim();
         let clean_title = title.trim();
@@ -245,6 +428,68 @@ impl<'a> ChatService<'a> {
         drop(conn);
         self.get_session(sid)?
             .ok_or_else(|| CoreError::not_found("chat_session", sid))
+    }
+
+    /// Generate the title of a conversation from its own context.
+    ///
+    /// The title is only replaced when the current one is still the generic
+    /// placeholder, so a title the user wrote by hand is preserved. The
+    /// operation is idempotent: a session that already has a real title is
+    /// returned untouched.
+    pub fn auto_title_session(&self, session_id: &str) -> Result<ChatSession, CoreError> {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return Err(CoreError::validation(
+                "session_id",
+                "session_id cannot be empty",
+            ));
+        }
+        let session = self
+            .get_session(sid)?
+            .ok_or_else(|| CoreError::not_found("chat_session", sid))?;
+        if !is_generic_session_title(&session.title) {
+            return Ok(session);
+        }
+        let (first_user, first_assistant) = self.first_exchange(sid)?;
+        let title = derive_conversation_title(&first_user, first_assistant.as_deref());
+        if title.trim().is_empty() {
+            return Ok(session);
+        }
+        self.rename_session(sid, &title)
+    }
+
+    /// Read the first user message and the first assistant answer of a
+    /// session, in chronological order.
+    fn first_exchange(&self, session_id: &str) -> Result<(String, Option<String>), CoreError> {
+        let conn = self.db.reader();
+        let mut stmt = conn
+            .prepare(
+                "SELECT role, content FROM chat_messages
+                 WHERE session_id = ?1 AND role IN ('user', 'assistant')
+                 ORDER BY created_at ASC, rowid ASC",
+            )
+            .map_err(|e| CoreError::internal(format!("first_exchange prepare: {e}")))?;
+        let rows = stmt
+            .query_map(params![session_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(|e| CoreError::internal(format!("first_exchange query: {e}")))?;
+
+        let mut first_user = String::new();
+        let mut first_assistant: Option<String> = None;
+        for row in rows {
+            let (role, content) =
+                row.map_err(|e| CoreError::internal(format!("first_exchange row: {e}")))?;
+            if role == "user" && first_user.is_empty() {
+                first_user = content;
+            } else if role == "assistant" && first_assistant.is_none() {
+                first_assistant = Some(content);
+            }
+            if !first_user.is_empty() && first_assistant.is_some() {
+                break;
+            }
+        }
+        Ok((first_user, first_assistant))
     }
 
     /// Archive or reactivate a session (`active` or `archived`).
@@ -269,6 +514,57 @@ impl<'a> ChatService<'a> {
         )
         .map_err(|e| CoreError::internal(format!("set_session_status: {e}")))?;
         drop(conn);
+        self.get_session(sid)?
+            .ok_or_else(|| CoreError::not_found("chat_session", sid))
+    }
+
+    /// Update the mutable configuration of a session.
+    ///
+    /// Only the provided fields are written; `token_budget` is clamped to
+    /// `[MIN_TOKEN_BUDGET, MAX_TOKEN_BUDGET]`. Returns the refreshed session.
+    pub fn update_session(
+        &self,
+        session_id: &str,
+        title: Option<&str>,
+        token_budget: Option<u64>,
+        model: Option<&str>,
+        provider: Option<&str>,
+    ) -> Result<ChatSession, CoreError> {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return Err(CoreError::validation(
+                "session_id",
+                "session_id cannot be empty",
+            ));
+        }
+        let clean_title = title.map(str::trim).filter(|t| !t.is_empty());
+        let clean_model = model.map(str::trim).filter(|m| !m.is_empty());
+        let clean_provider = provider.map(str::trim).filter(|p| !p.is_empty());
+        let clean_budget = token_budget.map(|b| b.clamp(MIN_TOKEN_BUDGET, MAX_TOKEN_BUDGET) as i64);
+        let now_iso = Utc::now().to_rfc3339();
+
+        let conn = self.db.writer();
+        ensure_session_row(&conn, sid, &now_iso)?;
+        conn.execute(
+            "UPDATE chat_sessions
+             SET title = COALESCE(?1, title),
+                 token_budget = COALESCE(?2, token_budget),
+                 model = COALESCE(?3, model),
+                 provider = COALESCE(?4, provider),
+                 updated_at = ?5
+             WHERE id = ?6",
+            params![
+                clean_title,
+                clean_budget,
+                clean_model,
+                clean_provider,
+                now_iso,
+                sid
+            ],
+        )
+        .map_err(|e| CoreError::internal(format!("update_session: {e}")))?;
+        drop(conn);
+
         self.get_session(sid)?
             .ok_or_else(|| CoreError::not_found("chat_session", sid))
     }
@@ -370,7 +666,9 @@ impl<'a> ChatService<'a> {
         let next_title = if role == "user"
             && (existing_title == "sessions.untitledSession" || existing_title.starts_with("aura-"))
         {
-            derive_title(&content)
+            // The conversation names itself: the title is derived from the
+            // message the user wrote, not from the raw text of the message.
+            derive_conversation_title(&content, None)
         } else {
             existing_title
         };
@@ -403,6 +701,93 @@ impl<'a> ChatService<'a> {
             provider: input.provider,
             model: input.model,
             area_id: input.area_id,
+            created_at,
+        })
+    }
+
+    /// Append a message to a session without going through the AI path.
+    ///
+    /// The role is validated against `user | assistant | system` before the
+    /// SQL runs, so an invalid role is a clean `CoreError::validation`
+    /// instead of a database constraint failure. Session counters
+    /// (`message_count`, `last_message_preview`) are derived on read, while
+    /// `estimated_tokens` and `last_activity_at` are kept in sync here.
+    pub fn append_message(
+        &self,
+        session_id: Option<&str>,
+        role: &str,
+        content: &str,
+    ) -> Result<ChatMessage, CoreError> {
+        let content = content.trim().to_string();
+        if content.is_empty() {
+            return Err(CoreError::validation(
+                "content",
+                "chat message cannot be empty",
+            ));
+        }
+        let role = match role.trim() {
+            "user" | "assistant" | "system" => role.trim().to_string(),
+            other => {
+                return Err(CoreError::validation(
+                    "role",
+                    format!("chat_append_invalid_role: {other}"),
+                ));
+            }
+        };
+        let session_id = session_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(DEFAULT_CHAT_SESSION)
+            .to_string();
+        let id = Uuid::new_v4().to_string();
+        let created_at = Utc::now().to_rfc3339();
+        let delta_tokens = estimate_msg_tokens(&content);
+
+        let conn = self.db.writer();
+        ensure_session_row(&conn, &session_id, &created_at)?;
+        conn.execute(
+            "INSERT INTO chat_messages (id, session_id, role, content, provider, model, area_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, NULL, NULL, NULL, ?5)",
+            params![id, session_id, role, content, created_at],
+        )
+        .map_err(|e| CoreError::internal(format!("chat append_message: {e}")))?;
+
+        let existing_title: String = conn
+            .query_row(
+                "SELECT title FROM chat_sessions WHERE id = ?1",
+                params![session_id],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let next_title = if role == "user"
+            && (existing_title == "sessions.untitledSession" || existing_title.starts_with("aura-"))
+        {
+            // The conversation names itself: the title is derived from the
+            // message the user wrote, not from the raw text of the message.
+            derive_conversation_title(&content, None)
+        } else {
+            existing_title
+        };
+
+        conn.execute(
+            "UPDATE chat_sessions
+             SET title = ?1,
+                 estimated_tokens = estimated_tokens + ?2,
+                 updated_at = ?3,
+                 last_activity_at = ?3
+             WHERE id = ?4",
+            params![next_title, delta_tokens, created_at, session_id],
+        )
+        .map_err(|e| CoreError::internal(format!("chat append_message update session: {e}")))?;
+
+        Ok(ChatMessage {
+            id,
+            session_id,
+            role,
+            content,
+            provider: None,
+            model: None,
+            area_id: None,
             created_at,
         })
     }
@@ -563,5 +948,158 @@ mod tests {
 
         svc.delete_session(&s1.id).unwrap();
         assert!(svc.get_session(&s1.id).unwrap().is_none());
+    }
+
+    #[test]
+    fn update_session_changes_only_requested_fields_and_clamps_budget() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+        let sess = svc
+            .create_session(Some("initial_title"), Some("MiniMax-M1"), Some("minimax"))
+            .unwrap();
+
+        // Only the budget changes: title, model and provider stay untouched.
+        let budget_only = svc
+            .update_session(&sess.id, None, Some(4096), None, None)
+            .unwrap();
+        assert_eq!(budget_only.token_budget, 4096);
+        assert_eq!(budget_only.title, sess.title);
+        assert_eq!(budget_only.model.as_deref(), Some("MiniMax-M1"));
+        assert_eq!(budget_only.provider.as_deref(), Some("minimax"));
+        assert!(budget_only.updated_at >= sess.updated_at);
+
+        // The budget is clamped to the accepted range.
+        let clamped_low = svc
+            .update_session(&sess.id, None, Some(10), None, None)
+            .unwrap();
+        assert_eq!(clamped_low.token_budget, MIN_TOKEN_BUDGET as i64);
+        let clamped_high = svc
+            .update_session(&sess.id, None, Some(10_000_000), None, None)
+            .unwrap();
+        assert_eq!(clamped_high.token_budget, MAX_TOKEN_BUDGET as i64);
+
+        // Title, model and provider change; the budget stays as it was.
+        let reconfigured = svc
+            .update_session(
+                &sess.id,
+                Some("novo_titulo"),
+                None,
+                Some("gpt-4.1-mini"),
+                Some("openai"),
+            )
+            .unwrap();
+        assert_eq!(reconfigured.title, "novo_titulo");
+        assert_eq!(reconfigured.model.as_deref(), Some("gpt-4.1-mini"));
+        assert_eq!(reconfigured.provider.as_deref(), Some("openai"));
+        assert_eq!(reconfigured.token_budget, MAX_TOKEN_BUDGET as i64);
+
+        // A blank session id is rejected before touching the database.
+        assert!(matches!(
+            svc.update_session("   ", None, None, None, None),
+            Err(CoreError::Validation { .. })
+        ));
+    }
+
+    #[test]
+    fn append_message_validates_role_and_updates_session_counters() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+        let sess = svc
+            .create_session(Some("append_target"), None, None)
+            .unwrap();
+
+        let invalid = svc
+            .append_message(Some(&sess.id), "tool", "conteudo")
+            .unwrap_err();
+        assert!(matches!(invalid, CoreError::Validation { .. }));
+        assert_eq!(
+            svc.list_all_messages(Some(&sess.id)).unwrap().len(),
+            0,
+            "invalid role must not persist a message"
+        );
+
+        let msg = svc
+            .append_message(Some(&sess.id), "assistant", "  resposta_ok  ")
+            .unwrap();
+        assert_eq!(msg.role, "assistant");
+        assert_eq!(msg.content, "resposta_ok");
+        assert_eq!(msg.session_id, sess.id);
+
+        let refreshed = svc.get_session(&sess.id).unwrap().unwrap();
+        assert_eq!(refreshed.message_count, 1);
+        assert_eq!(
+            refreshed.last_message_preview.as_deref(),
+            Some("resposta_ok")
+        );
+        assert_eq!(
+            refreshed.estimated_tokens,
+            estimate_msg_tokens("resposta_ok")
+        );
+
+        // A missing session id falls back to the default session.
+        let defaulted = svc.append_message(None, "user", "oi").unwrap();
+        assert_eq!(defaulted.session_id, DEFAULT_CHAT_SESSION);
+        let default_session = svc.get_session(DEFAULT_CHAT_SESSION).unwrap().unwrap();
+        assert_eq!(default_session.message_count, 1);
+    }
+
+    #[test]
+    fn derives_a_title_from_the_conversation_and_not_from_the_whole_message() {
+        let title = derive_conversation_title(
+            "Preciso configurar um servidor Proxmox com armazenamento ZFS.",
+            Some("Vamos começar pelo pool de discos."),
+        );
+        assert_eq!(title, "Servidor Proxmox com armazenamento ZFS");
+        assert!(!title.contains("..."), "the title must not be a truncated message");
+        assert!(!title.ends_with('.'), "the title must not end with a full stop");
+    }
+
+    #[test]
+    fn a_very_long_request_is_capped_on_a_word_boundary() {
+        let long = "planejar uma migração completa do banco de dados postgres para \
+                    a nova arquitetura distribuída do aura sem perder nenhum registro";
+        let title = derive_conversation_title(long, None);
+        assert!(title.chars().count() <= 49, "title was too long: {title}");
+        assert!(title.ends_with('…'));
+        assert!(!title.contains("  "), "the title must not break mid-word");
+    }
+
+    #[test]
+    fn auto_title_names_the_conversation_and_keeps_a_title_written_by_the_user() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+
+        let session = svc.create_session(None, None, None).unwrap();
+        svc.append(NewChatMessage {
+            session_id: session.id.clone(),
+            role: "user".into(),
+            content: "Como faço para backupar o servidor?".into(),
+            provider: None,
+            model: None,
+            area_id: None,
+        })
+        .unwrap();
+
+        let titled = svc.auto_title_session(&session.id).unwrap();
+        assert_eq!(titled.title, "Backupar o servidor");
+
+        // A second call does not rename the conversation again.
+        let again = svc.auto_title_session(&session.id).unwrap();
+        assert_eq!(again.title, "Backupar o servidor");
+
+        // A title written by the user is preserved.
+        let renamed = svc.rename_session(&session.id, "Meu plano de backup").unwrap();
+        assert_eq!(renamed.title, "Meu plano de backup");
+        let kept = svc.auto_title_session(&session.id).unwrap();
+        assert_eq!(kept.title, "Meu plano de backup");
+    }
+
+    #[test]
+    fn a_new_session_starts_with_the_generic_placeholder_of_the_ui() {
+        let db = Db::open_in_memory().unwrap();
+        let svc = ChatService::new(&db);
+        let session = svc.create_session(None, None, None).unwrap();
+        assert_eq!(session.title, "sessions.untitledSession");
+        assert!(is_generic_session_title(&session.title));
     }
 }

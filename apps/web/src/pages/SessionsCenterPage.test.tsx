@@ -469,6 +469,8 @@ describe("SessionsCenterPage", () => {
     // Select non-active session s-new, then delete it so selectedSessionId falls back to activeSessionId
     fireEvent.click(screen.getByTestId("session-select-s-new"));
     fireEvent.click(screen.getByTestId("session-delete-s-new"));
+    // The removal asks for a second click.
+    fireEvent.click(screen.getByTestId("session-delete-s-new"));
     await waitFor(() => {
       expect(mockSessionsApi.delete).toHaveBeenCalledWith("s-new");
       expect(screen.queryByTestId("session-card-s-new")).not.toBeInTheDocument();
@@ -477,6 +479,7 @@ describe("SessionsCenterPage", () => {
     // Delete active session while renaming it (exercises renaming cleanup & onActiveSessionDeleted)
     fireEvent.click(screen.getByTestId("session-select-s-work"));
     fireEvent.click(screen.getByTestId("session-rename-s-work"));
+    fireEvent.click(screen.getByTestId("session-delete-s-work"));
     fireEvent.click(screen.getByTestId("session-delete-s-work"));
 
     await waitFor(() => {
@@ -533,6 +536,7 @@ describe("SessionsCenterPage", () => {
 
     // Delete error
     mockSessionsApi.delete.mockRejectedValueOnce(new Error("Delete forbidden"));
+    fireEvent.click(screen.getByTestId("session-delete-s-2"));
     fireEvent.click(screen.getByTestId("session-delete-s-2"));
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Delete forbidden");

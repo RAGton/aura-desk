@@ -43,6 +43,7 @@ import {
   proposalsApi,
   remindersApi,
   routinesApi,
+  sessionsApi,
   settingsApi,
   tasksApi,
   updaterApi,
@@ -205,6 +206,17 @@ export function AppShell() {
   const [settingsMap, setSettingsMap] = useState<Record<string, unknown>>({});
 
   const popupAlert = useMemo(() => alerts[0] ?? null, [alerts]);
+  // A normal-severity alert must never take over the whole window: the browser
+  // build shows the alert as a full-screen overlay, so a routine "focus
+  // completed" notification would replace the entire app. Only an urgent
+  // alert, or any alert while the screen lock is on, is allowed to block.
+  // The remaining alerts stay visible in the nav badge, the dashboard widget
+  // and the reminders page.
+  const blockingPopupAlert = useMemo(() => {
+    if (!popupAlert) return null;
+    const blocking = popupAlert.severity === "urgent" || settingsMap["reminders.block_screen"] === true;
+    return blocking ? popupAlert : null;
+  }, [popupAlert, settingsMap]);
 
   const [statusBanner, setStatusBanner] = useState<{
     text: string;
@@ -225,6 +237,11 @@ export function AppShell() {
       return next;
     });
   }, []);
+
+  // The top navigation can be folded away. The header always keeps a
+  // button to bring it back — a navigation that cannot be reached is a
+  // navigation that does not exist.
+  const [topNavHidden, setTopNavHidden] = useState(false);
 
   // Core info floating menu
   const [coreMenuOpen, setCoreMenuOpen] = useState(false);
@@ -250,6 +267,36 @@ export function AppShell() {
   const toastTimeoutRef = useRef<number | null>(null);
   const pomodoroSyncRef = useRef<(pomo: PomodoroSession | null) => void>(() => {});
   const mountedRef = useRef<boolean>(true);
+  const sessionBootstrappedRef = useRef<boolean>(false);
+
+  // The app always opens on a fresh conversation. The previous one stays in
+  // the history and no message is lost. The conversation is created once per
+  // launch — not on every render, and not when the user switches tabs.
+  useEffect(() => {
+    if (sessionBootstrappedRef.current) return;
+    sessionBootstrappedRef.current = true;
+    let active = true;
+    void (async () => {
+      try {
+        const list = await sessionsApi.list(null, "active");
+        const newest = Array.isArray(list) ? list[0] : null;
+        // Reusing an empty conversation is the same as creating a new one,
+        // and it keeps the history free of abandoned empty entries.
+        if (newest && newest.messageCount === 0) {
+          if (active) setActiveSessionId(newest.id);
+          return;
+        }
+        const created = await sessionsApi.create(null);
+        if (active && created?.id) setActiveSessionId(created.id);
+      } catch {
+        // The backend is unreachable: keep the default session so the chat
+        // still opens.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -903,8 +950,11 @@ export function AppShell() {
   ];
 
   const renderNavSection = () => {
-    if (!isSidebar && sidebarMode !== "hidden") {
-      // Top nav – unchanged
+    if (!isSidebar) {
+      // Top nav — the mode of the sidebar does not apply here: the top
+      // navigation is folded away by its own switch, not by the mode of a
+      // sidebar that does not exist.
+      if (topNavHidden) return null;
       return (
         <nav
           aria-label={t("app.title")}
@@ -942,7 +992,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setCustomizingLayout((v) => !v)}
-              className={`max-md:hidden inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                 customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
               }`}
             >
@@ -1017,7 +1067,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setCustomizingLayout((v) => !v)}
-            className={`max-md:hidden inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
               customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
             }`}
           >
@@ -1281,18 +1331,52 @@ export function AppShell() {
       </a>
 
       {/* Top Header with Winged Notebook Logo + Quick Controls + Language Switcher */}
-      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Logo clicável – cicla sidebar: full → ícones → oculto */}
+      {/* The header scrolls sideways instead of cutting the controls when
+          the window is narrow — the language switcher is the last one. */}
+      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-3 min-w-0 shrink">
+          {/* Logo clicável – na barra lateral cicla o modo; na navegação
+              superior dobra e desdobra a própria navegação. */}
           <button
             type="button"
-            onClick={cycleSidebar}
-            title={sidebarMode === "full" ? "Recolher barra lateral" : sidebarMode === "icons" ? "Ocultar barra lateral" : "Mostrar barra lateral"}
-            aria-label="Alternar barra lateral"
+            onClick={() => {
+              if (isSidebar) {
+                cycleSidebar();
+                return;
+              }
+              setTopNavHidden((hidden) => !hidden);
+            }}
+            title={
+              isSidebar
+                ? sidebarMode === "full"
+                  ? "Recolher barra lateral"
+                  : sidebarMode === "icons"
+                    ? "Ocultar barra lateral"
+                    : "Mostrar barra lateral"
+                : topNavHidden
+                  ? "Mostrar navegação"
+                  : "Ocultar navegação"
+            }
+            aria-label={
+              isSidebar ? "Alternar barra lateral" : topNavHidden ? "Mostrar navegação" : "Ocultar navegação"
+            }
             className="inline-flex items-center justify-center rounded-xl shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             <AuraDeskLogo size={34} animated={false} />
           </button>
+          {/* The way back to a folded navigation. */}
+          {!isSidebar && topNavHidden && (
+            <button
+              type="button"
+              onClick={() => setTopNavHidden(false)}
+              aria-label="Mostrar navegação"
+              title="Mostrar navegação"
+              data-testid="app-shell-show-nav"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            >
+              <PanelTop className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1
@@ -1328,7 +1412,7 @@ export function AppShell() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
@@ -1369,7 +1453,8 @@ export function AppShell() {
             onClick={handleToggleNavLayout}
             aria-label={isSidebar ? t("app.navTop") : t("app.navSidebar")}
             title={isSidebar ? t("app.navTop") : t("app.navSidebar")}
-            className="hidden md:inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            data-testid="app-shell-toggle-nav-layout"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             {isSidebar ? (
               <PanelTop className="h-4 w-4" aria-hidden="true" />
@@ -1460,7 +1545,7 @@ export function AppShell() {
                 {updateState.status === "downloading" && (
                   <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800/80">
                     <div
-                      className="h-full bg-indigo-400 transition-all duration-300"
+                      className="h-full bg-indigo-400 transition-[width] duration-300"
                       style={{ width: `${Math.max(4, updateState.progressPct)}%` }}
                     />
                   </div>
@@ -1505,9 +1590,9 @@ export function AppShell() {
         </>
       )}
 
-      {!isTauriRuntime() && (
+      {!isTauriRuntime() && blockingPopupAlert && (
         <ReminderModal
-          alert={popupAlert}
+          alert={blockingPopupAlert}
           locked={blockScreenEnabled}
           playSound={soundEnabled}
           onResolve={handlePopupResolve}

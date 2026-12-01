@@ -4,22 +4,30 @@
 //! settings, daily plans, alerts, metrics, reports, integrations,
 //! desktop, updater, and logs) to the frontend.
 
+pub mod agents;
 pub mod alerts;
 pub mod aura;
+pub mod context;
 pub mod dashboard;
 pub mod desktop;
 pub mod integrations;
+pub mod memory;
 pub mod plugins;
+pub mod providers;
 pub mod tasks;
 pub mod time;
 pub mod voice;
 
+pub use agents::*;
 pub use alerts::*;
 pub use aura::*;
+pub use context::*;
 pub use dashboard::*;
 pub use desktop::*;
 pub use integrations::*;
+pub use memory::*;
 pub use plugins::*;
+pub use providers::*;
 pub use tasks::*;
 pub use time::*;
 pub use voice::*;

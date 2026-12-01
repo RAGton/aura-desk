@@ -4,8 +4,9 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use auradesk_core::application::agent_runtime::{AgentLoop, MockToolExecutor};
+use auradesk_core::application::agent_runtime::{AgentLoop, AgentRunService, MockToolExecutor};
 use auradesk_core::domain::agent_runtime::{
     AgentEventType, AgentExecutionStatus, AgentLoopConfig, ExecutionPlan, PlanStep, PlanStepStatus,
 };
@@ -296,4 +297,106 @@ fn plan_goal_restores_executes_real_tools_and_preserves_ui_steps() {
     let found = overview.runs.iter().find(|r| r.id == planned.id).unwrap();
     assert_eq!(found.status, "completed");
     assert_eq!(found.plan.len(), planned.plan.len());
+}
+
+#[test]
+fn a_slow_tool_is_cut_off_by_the_step_deadline() {
+    let mut plan = ExecutionPlan::new("plan-timeout", "Ferramenta que nunca termina");
+    plan.add_step(PlanStep::new(
+        "step-1",
+        1,
+        "chamar a ferramenta lenta",
+        "orchestrator",
+        Some("slow_tool".to_string()),
+        json!({}),
+    ));
+
+    let mut agent = AgentLoop::new(
+        "run-timeout",
+        None,
+        "orchestrator",
+        plan,
+        AgentLoopConfig {
+            timeout_per_step_ms: 80,
+            ..AgentLoopConfig::default()
+        },
+    );
+
+    let mut executor = MockToolExecutor::new(|tool, _args| {
+        std::thread::sleep(Duration::from_millis(5_000));
+        Ok(json!({ "tool": tool }))
+    });
+
+    let started = Instant::now();
+    let summary = agent.run(&mut executor).unwrap();
+    let elapsed = started.elapsed();
+
+    assert_ne!(
+        summary.status,
+        AgentExecutionStatus::Completed,
+        "a tool that outlives the deadline must not report success"
+    );
+    let step = agent.plan.get_step("step-1").unwrap();
+    assert_eq!(step.status, PlanStepStatus::Failed);
+    assert!(
+        step.error
+            .as_deref()
+            .unwrap_or_default()
+            .contains("agent_step_timeout"),
+        "the failure must name the timeout, got: {:?}",
+        step.error
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "the run must not wait for the slow tool, took {elapsed:?}"
+    );
+}
+
+#[test]
+fn the_event_trail_is_persisted_and_read_back() {
+    let db = Db::open_in_memory().unwrap();
+
+    let mut plan = ExecutionPlan::new("plan-events", "Auditar os eventos");
+    plan.add_step(PlanStep::new(
+        "step-1",
+        1,
+        "consultar tarefas",
+        "orchestrator",
+        Some("list_tasks".to_string()),
+        json!({}),
+    ));
+
+    let mut agent = AgentLoop::new(
+        "run-events",
+        Some("session-1".to_string()),
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
+
+    let mut executor = MockToolExecutor::new(|tool, _args| Ok(json!({ "tool": tool, "tasks": [] })));
+    agent.run(&mut executor).unwrap();
+    agent.persist_to_db(&db).unwrap();
+
+    let events = AgentRunService::new(Arc::new(db))
+        .list_events(Some("run-events"), 100)
+        .unwrap();
+
+    assert!(
+        !events.is_empty(),
+        "the event trail must survive the run"
+    );
+    let kinds: Vec<&str> = events.iter().map(|e| e.event_type.as_str()).collect();
+    assert!(
+        kinds.contains(&"run_started"),
+        "the persisted trail must start the run, got: {kinds:?}"
+    );
+    assert!(
+        kinds.contains(&"step_completed"),
+        "the persisted trail must record the finished step, got: {kinds:?}"
+    );
+    assert!(
+        events.iter().all(|e| e.run_id == "run-events"),
+        "every persisted event must belong to the run"
+    );
 }

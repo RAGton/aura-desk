@@ -104,6 +104,7 @@ fn validate(key: SettingsKey, value: &Value) -> Result<(), CoreError> {
         | SettingsKey::AiBaseUrl
         | SettingsKey::AiModel
         | SettingsKey::AiApiKey
+        | SettingsKey::AiActiveProviderId
         | SettingsKey::AiSystemPrompt
         | SettingsKey::RaglightMode
         | SettingsKey::RaglightBaseUrl

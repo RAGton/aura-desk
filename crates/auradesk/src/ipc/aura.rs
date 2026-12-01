@@ -702,6 +702,17 @@ pub fn chat_sessions_rename(
 }
 
 #[tauri::command]
+pub fn chat_sessions_auto_title(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<ChatSession, String> {
+    let db = db_from(&state);
+    ChatService::new(&db)
+        .auto_title_session(&session_id)
+        .map_err(|e| format!("chat_sessions_auto_title: {e}"))
+}
+
+#[tauri::command]
 pub fn chat_sessions_set_status(
     state: State<'_, AppState>,
     session_id: String,

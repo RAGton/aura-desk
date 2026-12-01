@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Info,
   Layers,
+  Loader2,
   MessageSquare,
   Mic,
   PanelLeft,
@@ -291,6 +292,10 @@ export function AuraChatPanel({
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string | null>(null);
   const [raglightStatus, setRaglightStatus] = useState<RaglightStatus | null>(null);
   const historyLoadedRef = useRef(false);
+  // While the history of the conversation is being read, the panel is not
+  // empty — it does not know yet. The empty state only appears when the
+  // load has finished with an empty conversation.
+  const [historyLoading, setHistoryLoading] = useState(true);
   const [useCli, setUseCli] = useState(false);
   const [prompt, setPrompt] = useState("");
   // The prompts already sent in this session, so ↑/↓ can walk through them.
@@ -422,6 +427,8 @@ export function AuraChatPanel({
   const activeRequestIdRef = useRef<string | null>(null);
   /** The last prompt, so a failed turn can be retried with one click. */
   const lastPromptRef = useRef<string | null>(null);
+  /** Id of the user message of the attempt still in flight. */
+  const optimisticUserIdRef = useRef<string | null>(null);
   /** True while the user scrolled away from the bottom of the transcript. */
   const [atBottom, setAtBottom] = useState(true);
   /** Message the user is editing (user messages only). */
@@ -678,11 +685,14 @@ export function AuraChatPanel({
     if (loadedSessionRef.current !== activeSessionId) {
       loadedSessionRef.current = activeSessionId;
       historyLoadedRef.current = false;
+      setHistoryLoading(true);
       setMessages([]);
     }
   }, [activeSessionId]);
 
   const loadData = useCallback(async () => {
+    // The failure of the history — it is kept to be shown to the user.
+    let historyError: unknown = null;
     try {
       const targetSession = activeSessionId || "default";
       const [
@@ -703,7 +713,10 @@ export function AuraChatPanel({
           Promise.resolve([] as HindsightRecallItem[]),
         raglightApi?.status?.()?.catch(() => null) ?? Promise.resolve(null),
         !historyLoadedRef.current && aiApi?.chatHistory
-          ? aiApi.chatHistory(50, targetSession).catch(() => [] as PersistedChatMessage[])
+          ? aiApi.chatHistory(50, targetSession).catch((err: unknown) => {
+              historyError = err;
+              return [] as PersistedChatMessage[];
+            })
           : Promise.resolve(null),
         hindsightExploreApi?.galaxySnapshot?.(null, 14)?.catch(() => null) ??
           Promise.resolve(null),
@@ -730,6 +743,12 @@ export function AuraChatPanel({
       }
       if (persistedHistory !== null) {
         historyLoadedRef.current = true;
+        setHistoryLoading(false);
+        if (historyError) {
+          setErrorMsg(
+            historyError instanceof Error ? historyError.message : String(historyError)
+          );
+        }
         if (Array.isArray(persistedHistory)) {
           const mapped = persistedHistory
             .filter((m) => m.role === "user" || m.role === "assistant")
@@ -746,6 +765,7 @@ export function AuraChatPanel({
       }
     } catch (err) {
       if (!mountedRef.current) return;
+      setHistoryLoading(false);
       setErrorMsg(String(err));
     }
   }, [activeSessionId]);
@@ -833,6 +853,16 @@ export function AuraChatPanel({
         if (mountedRef.current && ctx) {
           setContextInspection(ctx);
         }
+        // Initialise the context of the brand new session on the backend, so
+        // the first interaction already has its layers and token budget.
+        const builder = (
+          contextEngineApi as {
+            build?: (sessionId?: string | null) => Promise<unknown>;
+          }
+        ).build;
+        if (typeof builder === "function") {
+          await builder(created.id).catch(() => null);
+        }
       } catch (err) {
         if (mountedRef.current) {
           setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -897,24 +927,20 @@ export function AuraChatPanel({
     []
   );
 
+  // The event listeners must survive a session change: they are registered
+  // once, when the panel mounts. Re-registering them on every session change
+  // dropped the remaining chunks of a reply that was still streaming and
+  // tore down the voice session in the middle of an answer.
+  const loadDataRef = useRef(loadData);
+  useEffect(() => {
+    loadDataRef.current = loadData;
+  }, [loadData]);
+
   useEffect(() => {
     mountedRef.current = true;
-    void loadData();
 
     if (!isTauriRuntime()) {
-      return () => {
-        mountedRef.current = false;
-        liveModeRef.current = false;
-        recordingRef.current = false;
-        dictationActiveRef.current = false;
-        liveChunkSinkRef.current = null;
-        dictationTranscriberRef.current?.close();
-        dictationTranscriberRef.current = null;
-        void liveVoiceRef.current?.stop();
-        stopSpeechRecognition();
-        stopSpeechSynthesis();
-        stopAudioTracks();
-      };
+      return;
     }
 
     let active = true;
@@ -973,7 +999,7 @@ export function AuraChatPanel({
             );
           }),
           listen("auradesk://proposals-updated", () => {
-            if (mountedRef.current) void loadData();
+            if (mountedRef.current) void loadDataRef.current();
           }),
         ]);
         if (active) {
@@ -987,6 +1013,19 @@ export function AuraChatPanel({
 
     return () => {
       active = false;
+      unlisteners.forEach((fn) => fn());
+    };
+    // Registered once on mount: the listeners outlive a session change.
+  }, []);
+
+  // Loads the panel data: on mount and every time the session changes.
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  // Releases the voice resources when the panel is unmounted.
+  useEffect(() => {
+    return () => {
       mountedRef.current = false;
       liveModeRef.current = false;
       recordingRef.current = false;
@@ -998,9 +1037,8 @@ export function AuraChatPanel({
       stopSpeechRecognition();
       stopSpeechSynthesis();
       stopAudioTracks();
-      unlisteners.forEach((fn) => fn());
     };
-  }, [loadData, stopAudioTracks, stopSpeechRecognition, stopSpeechSynthesis]);
+  }, [stopAudioTracks, stopSpeechRecognition, stopSpeechSynthesis]);
 
   useEffect(() => {
     if ((transcribing || liveMode) && promptInputRef.current) {
@@ -1103,7 +1141,15 @@ export function AuraChatPanel({
         text: raw,
         createdAt: nowIso,
       };
-      setMessages((prev) => [...prev, userMsg]);
+      // A retry replaces the failed attempt instead of stacking a second copy
+      // of the same question in the transcript. The reference is cleared as
+      // soon as a turn succeeds, so a successful message is never removed.
+      const failedAttemptId = optimisticUserIdRef.current;
+      optimisticUserIdRef.current = userMsg.id;
+      setMessages((prev) => [
+        ...(failedAttemptId ? prev.filter((m) => m.id !== failedAttemptId) : prev),
+        userMsg,
+      ]);
       if (!textOverride) setPrompt("");
 
       try {
@@ -1115,16 +1161,18 @@ export function AuraChatPanel({
         if (!mountedRef.current) return;
         if (
           isFirstTurn &&
-          activeSessionId !== "default" &&
           isGenericSessionTitle(activeSession?.title) &&
-          sessionsApi?.rename
+          sessionsApi?.autoTitle
         ) {
-          const compactRaw = raw.replace(/\s+/g, " ").trim();
-          const autoTitle =
-            compactRaw.length > 44 ? `${compactRaw.slice(0, 44).trimEnd()}…` : compactRaw;
-          if (autoTitle) {
-            await sessionsApi.rename(activeSessionId, autoTitle).catch(() => null);
-          }
+          // The title is generated by the backend from the conversation
+          // itself. It runs in the background: the answer of the turn must
+          // never wait for it, and a failure only leaves the generic title.
+          void sessionsApi
+            .autoTitle(activeSessionId)
+            .then(() => {
+              if (mountedRef.current) void loadDataRef.current();
+            })
+            .catch(() => null);
         }
         activeRequestIdRef.current = reply.streaming ? reply.requestId : null;
         setMessages((prev) => [
@@ -1144,9 +1192,16 @@ export function AuraChatPanel({
           !reply.streaming &&
           reply.replyText
         ) {
-          speakReply(reply.replyText);
+          // In the desktop app the answer also arrives through the stream
+          // event, and that handler is the one that speaks it: speaking it
+          // here as well would say everything twice. The browser build has
+          // no stream event, so it speaks the reply here.
+          if (!isTauriRuntime()) {
+            speakReply(reply.replyText);
+          }
         }
         await loadData();
+        optimisticUserIdRef.current = null;
       } catch (err) {
         if (!mountedRef.current) return;
         setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -2025,7 +2080,7 @@ export function AuraChatPanel({
             compactHeader ? "px-3 py-2" : "px-4 py-3"
           } ${transparency.header}`}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Button
               type="button"
               size="sm"
@@ -2063,7 +2118,26 @@ export function AuraChatPanel({
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
+          {/* The controls of the header wrap instead of being cut — the
+              panel is much narrower than the window in the four column
+              layout. */}
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+            {/* A fresh conversation, always one click away: it creates a new
+                session id, initialises its context and clears the transcript
+                so no history leaks between sessions. */}
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              data-testid="aura-new-chat-session-btn"
+              disabled={creatingSession}
+              onClick={() => void handleNewSession()}
+              className="h-7 shrink-0 rounded-full border border-sky-400/30 bg-slate-900/60 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              {t("hermes.newSession")}
+            </Button>
+
             {/* Dock position + transparency + size */}
             <Button
               type="button"
@@ -2071,7 +2145,7 @@ export function AuraChatPanel({
               variant="ghost"
               data-testid="aura-layout-menu-btn"
               onClick={() => setLayoutMenuOpen((v) => !v)}
-              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full"
+              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
               aria-label={t("hermes.chatLayoutMenu")}
               title={t("hermes.chatLayoutMenu")}
               aria-expanded={layoutMenuOpen}
@@ -2084,7 +2158,7 @@ export function AuraChatPanel({
               size="sm"
               variant="ghost"
               onClick={() => setVoiceSettingsOpen(true)}
-              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full"
+              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
               aria-label={t("hermes.openVoiceSettings")}
               title={t("hermes.openVoiceSettings")}
             >
@@ -2096,12 +2170,23 @@ export function AuraChatPanel({
               size="sm"
               variant="ghost"
               onClick={() => {
-                setMessages([]);
-                void aiApi?.chatClear?.(activeSessionId).catch(() => {});
+                // The transcript is only cleared when the backend confirms it:
+                // otherwise the screen would show an empty conversation while
+                // the messages are still in the database.
+                const previous = messages;
+                void aiApi
+                  ?.chatClear?.(activeSessionId)
+                  .then(() => {
+                    setMessages([]);
+                  })
+                  .catch((err: unknown) => {
+                    setMessages(previous);
+                    setErrorMsg(err instanceof Error ? err.message : String(err));
+                  });
               }}
               className={
                 compactHeader
-                  ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white"
+                  ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   : "h-7 shrink-0 rounded-full px-2 text-[11px] text-slate-300 hover:text-white"
               }
               aria-label={t("hermes.clearChat")}
@@ -2121,7 +2206,7 @@ export function AuraChatPanel({
                 onClick={() => setShowTranscript(false)}
                 className={
                   compactHeader
-                    ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white"
+                    ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                     : "h-7 shrink-0 rounded-full px-2 text-[11px] text-slate-300 hover:text-white"
                 }
                 aria-label={t("hermes.voice.hideTranscript")}
@@ -2139,7 +2224,7 @@ export function AuraChatPanel({
                 variant="ghost"
                 data-testid="aura-show-transcript-btn"
                 onClick={() => setShowTranscript(true)}
-                className="h-7 w-7 p-0 shrink-0 rounded-full text-sky-300 hover:text-white"
+                className="h-7 w-7 p-0 shrink-0 rounded-full text-sky-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                 aria-label={t("hermes.voice.showTranscript")}
                 title={t("hermes.voice.showTranscript")}
               >
@@ -2278,6 +2363,17 @@ export function AuraChatPanel({
             className={`flex-1 overflow-y-auto space-y-4 p-4 min-h-0 ${transparency.transcript}`}
           >
             {messages.length === 0 ? (
+              historyLoading ? (
+                // The conversation is still being read: it is not empty yet.
+                <div
+                  data-testid="aura-transcript-loading"
+                  role="status"
+                  className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center text-xs text-slate-400"
+                >
+                  <Loader2 className="h-5 w-5 animate-spin text-sky-400/70" aria-hidden="true" />
+                  <span>{t("hermes.loadingTranscript")}</span>
+                </div>
+              ) : (
               <div className="h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
                 <div className="space-y-1.5">
                   <Sparkles className="mx-auto h-7 w-7 text-sky-400/60" aria-hidden="true" />
@@ -2311,6 +2407,7 @@ export function AuraChatPanel({
                   ))}
                 </div>
               </div>
+              )
             ) : (
               messages.map((msg) => {
                 const isUser = msg.role === "user";
@@ -2579,7 +2676,7 @@ export function AuraChatPanel({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => void sendPrompt("summary")}
+                onClick={() => void sendPrompt(t("hermes.suggestionPrompts.summary"))}
                 className="aura-galaxy-chip h-6 rounded-full backdrop-blur-md px-2.5 text-[11px]"
               >
                 {t("hermes.quickActions.summary")}
@@ -2694,7 +2791,7 @@ export function AuraChatPanel({
                   className={
                     liveMode || liveConnecting
                       ? "rounded-lg h-7 px-2.5 shrink-0"
-                      : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0"
+                      : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   }
                 >
                   {liveConnecting ? (
@@ -2768,7 +2865,7 @@ export function AuraChatPanel({
                       className={
                         micActive
                           ? "rounded-lg h-7 px-2.5 shrink-0"
-                          : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0"
+                          : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                       }
                     >
                       {isWavFallbackRecording ? (

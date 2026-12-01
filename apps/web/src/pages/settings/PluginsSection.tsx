@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   CheckCircle,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/ipc";
 
 export function PluginsSection() {
+  const { t } = useTranslation();
   const [plugins, setPlugins] = useState<PrivatePluginRecord[]>([]);
   const [discoverable, setDiscoverable] = useState<PrivatePluginManifest[]>([]);
   const [audits, setAudits] = useState<PrivatePluginAuditEntry[]>([]);
@@ -34,6 +36,9 @@ export function PluginsSection() {
   const [secretInput, setSecretInput] = useState<{ [pluginId: string]: string }>({});
   const [hasSecretMap, setHasSecretMap] = useState<{ [pluginId: string]: boolean }>({});
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  // A plugin can carry a secret and its own permissions: the removal asks
+  // for a second click.
+  const [pendingUninstallId, setPendingUninstallId] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -70,11 +75,13 @@ export function PluginsSection() {
 
   const handleInstall = async (manifest: PrivatePluginManifest) => {
     try {
-      await ipc.plugins.install(`~/.local/share/com.ragton.auradesk/plugins/${manifest.id}`);
-      setToastMsg(`Plugin ${manifest.name} instalado!`);
+      // The id of the manifest — the backend knows the directory the
+      // plugins live in, so the interface does not have to guess a path.
+      await ipc.plugins.install(manifest.id);
+      setToastMsg(t("settings.plugins.toast.installed", { name: manifest.name }));
       loadData();
     } catch (e) {
-      setToastMsg(`Erro ao instalar plugin: ${e}`);
+      setToastMsg(t("settings.plugins.toast.installError", { message: String(e) }));
     }
   };
 
@@ -84,11 +91,11 @@ export function PluginsSection() {
     setInstallingGit(true);
     try {
       const record = await ipc.plugins.installGit(url);
-      setToastMsg(`Plugin ${record.name} clonado e instalado do GitHub!`);
+      setToastMsg(t("settings.plugins.toast.gitInstalled", { name: record.name }));
       setGitUrlInput("");
       loadData();
     } catch (e) {
-      setToastMsg(`Erro ao clonar/instalar do GitHub: ${e}`);
+      setToastMsg(t("settings.plugins.toast.gitError", { message: String(e) }));
     } finally {
       setInstallingGit(false);
     }
@@ -98,13 +105,13 @@ export function PluginsSection() {
     try {
       await ipc.plugins.setEnabled(plugin.id, !plugin.enabled);
       setToastMsg(
-        !plugin.enabled
-          ? `Plugin ${plugin.name} ativado.`
-          : `Plugin ${plugin.name} desativado. Credenciais revogadas.`
+        plugin.enabled
+          ? t("settings.plugins.toast.disabled", { name: plugin.name })
+          : t("settings.plugins.toast.enabled", { name: plugin.name })
       );
       loadData();
     } catch (e) {
-      setToastMsg(`Erro ao alterar status: ${e}`);
+      setToastMsg(t("settings.plugins.toast.toggleError", { message: String(e) }));
     }
   };
 
@@ -115,10 +122,10 @@ export function PluginsSection() {
   ) => {
     try {
       await ipc.plugins.setPermission(pluginId, permission, !currentGranted);
-      setToastMsg(`Permissão '${permission}' atualizada.`);
+      setToastMsg(t("settings.plugins.toast.permissionUpdated", { permission }));
       loadData();
     } catch (e) {
-      setToastMsg(`Erro na permissão: ${e}`);
+      setToastMsg(t("settings.plugins.toast.permissionError", { message: String(e) }));
     }
   };
 
@@ -128,10 +135,10 @@ export function PluginsSection() {
     try {
       await ipc.plugins.setSecret(pluginId, "credentials", val);
       setSecretInput((prev) => ({ ...prev, [pluginId]: "" }));
-      setToastMsg(`Segredo salvo com segurança no cofre do SO.`);
+      setToastMsg(t("settings.plugins.toast.secretSaved"));
       loadData();
     } catch (e) {
-      setToastMsg(`Erro ao salvar segredo: ${e}`);
+      setToastMsg(t("settings.plugins.toast.secretError", { message: String(e) }));
     }
   };
 
@@ -143,10 +150,10 @@ export function PluginsSection() {
         params: { test: true },
         confirmed_by_user: true,
       });
-      setToastMsg(`Ação '${actionName}' executada e auditada com sucesso!`);
+      setToastMsg(t("settings.plugins.toast.actionExecuted", { action: actionName }));
       loadData();
     } catch (e) {
-      setToastMsg(`Ação bloqueada/falhou: ${e}`);
+      setToastMsg(t("settings.plugins.toast.actionFailed", { message: String(e) }));
       loadData();
     }
   };
@@ -154,10 +161,11 @@ export function PluginsSection() {
   const handleUninstall = async (pluginId: string) => {
     try {
       await ipc.plugins.uninstall(pluginId);
-      setToastMsg(`Plugin ${pluginId} desinstalado.`);
+      setToastMsg(t("settings.plugins.toast.uninstalled", { id: pluginId }));
+      setPendingUninstallId(null);
       loadData();
     } catch (e) {
-      setToastMsg(`Erro ao desinstalar: ${e}`);
+      setToastMsg(t("settings.plugins.toast.uninstallError", { message: String(e) }));
     }
   };
 
@@ -166,29 +174,30 @@ export function PluginsSection() {
       <div className="flex items-center justify-between pb-3 border-b border-border/40">
         <div>
           <h3 className="text-base font-medium text-foreground flex items-center gap-2">
-            <Layers className="w-5 h-5 text-indigo-400" />
-            Central de Plugins Privados (Fase 1)
+            <Layers className="w-5 h-5 text-indigo-400" aria-hidden="true" />
+            {t("settings.plugins.title")}
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Plugins isolados para integrações corporativas. Segredos protegidos no cofre do sistema, permissões granulares e ações sob controle humano.
+            {t("settings.plugins.subtitle")}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-          <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} />
-          Atualizar
+          <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          {t("settings.plugins.refresh")}
         </Button>
       </div>
 
       {/* Install from GitHub / Git Repository */}
       <div className="rounded-lg border border-border/40 bg-card/50 p-4 space-y-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-          <GitBranch className="w-3.5 h-3.5 text-indigo-400" />
-          Instalar / Clonar Repositório do GitHub
+          <GitBranch className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+          {t("settings.plugins.gitTitle")}
         </h4>
         <div className="flex items-center gap-2">
           <input
             type="text"
-            placeholder="https://github.com/usuario/auradesk-plugins-n2.git ou https://..."
+            aria-label={t("settings.plugins.gitUrlLabel")}
+            placeholder={t("settings.plugins.gitUrlPlaceholder")}
             value={gitUrlInput}
             onChange={(e) => setGitUrlInput(e.target.value)}
             className="px-3 py-1.5 text-xs rounded bg-background border border-border/50 text-foreground flex-1 focus:outline-none focus:border-indigo-500"
@@ -199,12 +208,14 @@ export function PluginsSection() {
             onClick={handleInstallGit}
             disabled={installingGit || !gitUrlInput.trim()}
           >
-            <Download className={`w-3.5 h-3.5 mr-1 ${installingGit ? "animate-spin" : ""}`} />
-            {installingGit ? "Clonando..." : "Instalar do GitHub"}
+            <Download className={`w-3.5 h-3.5 mr-1 ${installingGit ? "animate-spin" : ""}`} aria-hidden="true" />
+            {installingGit
+              ? t("settings.plugins.cloning")
+              : t("settings.plugins.installFromGithub")}
           </Button>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          O repositório é clonado diretamente em <code>~/.local/share/com.ragton.auradesk/plugins/</code> e registrado respeitando isolamento e contrato 1.0.
+          {t("settings.plugins.gitHint")}
         </p>
       </div>
 
@@ -212,7 +223,7 @@ export function PluginsSection() {
       {discoverable.length > 0 && (
         <div className="rounded-lg border border-border/40 bg-card/50 p-4 space-y-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Plugins Locais Descobertos (~/.local/share/.../plugins)
+            {t("settings.plugins.localTitle")}
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {discoverable.map((d) => {
@@ -229,7 +240,7 @@ export function PluginsSection() {
                         v{d.version}
                       </Badge>
                       <Badge variant="neutral" className="text-[10px]">
-                        Contrato {d.contract_version}
+                        {t("settings.plugins.contractLabel")} {d.contract_version}
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
@@ -242,12 +253,12 @@ export function PluginsSection() {
                       variant="primary"
                       onClick={() => handleInstall(d)}
                     >
-                      <Plus className="w-3.5 h-3.5 mr-1" />
-                      Instalar
+                      <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                      {t("settings.plugins.install")}
                     </Button>
                   ) : (
                     <Badge variant="success" className="text-emerald-400 border-emerald-500/30">
-                      Instalado
+                      {t("settings.plugins.installedBadge")}
                     </Badge>
                   )}
                 </div>
@@ -260,11 +271,11 @@ export function PluginsSection() {
       {/* Installed Plugins */}
       <div className="space-y-4">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Plugins Instalados
+          {t("settings.plugins.installedTitle")}
         </h4>
         {plugins.length === 0 ? (
           <div className="text-center p-6 rounded-lg border border-dashed border-border/50 text-muted-foreground">
-            Nenhum plugin privado instalado no perfil local.
+            {t("settings.plugins.empty")}
           </div>
         ) : (
           plugins.map((plugin) => (
@@ -279,10 +290,13 @@ export function PluginsSection() {
                       {plugin.name}
                     </span>
                     <Badge variant={plugin.enabled ? "success" : "neutral"}>
-                      {plugin.enabled ? "Ativo" : "Desativado"}
+                      {plugin.enabled
+                        ? t("settings.plugins.active")
+                        : t("settings.plugins.disabled")}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      v{plugin.version} (Contrato {plugin.contract_version})
+                      v{plugin.version} ({t("settings.plugins.contractLabel")}{" "}
+                      {plugin.contract_version})
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -296,15 +310,42 @@ export function PluginsSection() {
                     variant={plugin.enabled ? "secondary" : "primary"}
                     onClick={() => handleToggle(plugin)}
                   >
-                    {plugin.enabled ? "Desativar" : "Ativar"}
+                    {plugin.enabled
+                      ? t("settings.plugins.deactivate")
+                      : t("settings.plugins.activate")}
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     className="text-red-400 hover:text-red-300"
-                    onClick={() => handleUninstall(plugin.id)}
+                    aria-label={t("settings.plugins.uninstall")}
+                    title={
+                      pendingUninstallId === plugin.id
+                        ? t("settings.plugins.uninstallConfirm")
+                        : t("settings.plugins.uninstall")
+                    }
+                    data-testid={`plugin-uninstall-${plugin.id}`}
+                    onClick={() => {
+                      if (pendingUninstallId === plugin.id) {
+                        void handleUninstall(plugin.id);
+                        return;
+                      }
+                      setPendingUninstallId(plugin.id);
+                      window.setTimeout(
+                        () =>
+                          setPendingUninstallId((current) =>
+                            current === plugin.id ? null : current
+                          ),
+                        4000
+                      );
+                    }}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    {pendingUninstallId === plugin.id && (
+                      <span className="text-[10px]">
+                        {t("settings.plugins.uninstallConfirm")}
+                      </span>
+                    )}
                   </Button>
                 </div>
               </div>
@@ -312,8 +353,8 @@ export function PluginsSection() {
               {/* Permissions */}
               <div className="pt-2 border-t border-border/30">
                 <h5 className="text-xs font-medium text-foreground mb-2 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-amber-400" />
-                  Permissões Granulares
+                  <Shield className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                  {t("settings.plugins.permissionsTitle")}
                 </h5>
                 <div className="flex flex-wrap gap-2">
                   {plugin.permissions.map((p) => (
@@ -330,9 +371,9 @@ export function PluginsSection() {
                       }`}
                     >
                       {p.granted ? (
-                        <CheckCircle className="w-3 h-3 text-emerald-400" />
+                        <CheckCircle className="w-3 h-3 text-emerald-400" aria-hidden="true" />
                       ) : (
-                        <XCircle className="w-3 h-3 text-muted-foreground" />
+                        <XCircle className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
                       )}
                       <span>{p.permission}</span>
                     </button>
@@ -343,26 +384,31 @@ export function PluginsSection() {
               {/* Secret Store */}
               <div className="pt-2 border-t border-border/30">
                 <h5 className="text-xs font-medium text-foreground mb-2 flex items-center gap-1.5">
-                  <Key className="w-3.5 h-3.5 text-blue-400" />
-                  Cofre do SO (SecretStore)
+                  <Key className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
+                  {t("settings.plugins.vaultTitle")}
                 </h5>
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-muted-foreground">Estado do Segredo:</span>
+                    <span className="text-muted-foreground">
+                      {t("settings.plugins.secretState")}:
+                    </span>
                     {hasSecretMap[plugin.id] ? (
                       <span className="text-emerald-400 flex items-center gap-1">
-                        <Lock className="w-3 h-3" /> Armazenado no cofre
+                        <Lock className="w-3 h-3" aria-hidden="true" />{" "}
+                        {t("settings.plugins.storedInVault")}
                       </span>
                     ) : (
                       <span className="text-amber-400 flex items-center gap-1">
-                        <AlertTriangle className="w-3 h-3" /> Não configurado
+                        <AlertTriangle className="w-3 h-3" aria-hidden="true" />{" "}
+                        {t("settings.plugins.notConfigured")}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 flex-1 max-w-sm">
                     <input
                       type="password"
-                      placeholder="Novo token ou segredo..."
+                      aria-label={t("settings.plugins.secretLabel")}
+                      placeholder={t("settings.plugins.secretPlaceholder")}
                       value={secretInput[plugin.id] ?? ""}
                       onChange={(e) =>
                         setSecretInput({ ...secretInput, [plugin.id]: e.target.value })
@@ -374,7 +420,7 @@ export function PluginsSection() {
                       variant="outline"
                       onClick={() => handleSaveSecret(plugin.id)}
                     >
-                      Salvar
+                      {t("settings.plugins.save")}
                     </Button>
                   </div>
                 </div>
@@ -383,7 +429,7 @@ export function PluginsSection() {
               {/* Actions & Human Confirmation demo */}
               <div className="pt-2 border-t border-border/30 flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
-                  Ações do Plugin (com autorização explícita):
+                  {t("settings.plugins.actionsLabel")}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -392,8 +438,8 @@ export function PluginsSection() {
                     disabled={!plugin.enabled}
                     onClick={() => handleExecuteAction(plugin.id, "fetch_tickets")}
                   >
-                    <Play className="w-3 h-3 mr-1" />
-                    Ler (fetch_tickets)
+                    <Play className="w-3 h-3 mr-1" aria-hidden="true" />
+                    {t("settings.plugins.readAction")}
                   </Button>
                   <Button
                     size="sm"
@@ -401,8 +447,8 @@ export function PluginsSection() {
                     disabled={!plugin.enabled}
                     onClick={() => handleExecuteAction(plugin.id, "add_comment")}
                   >
-                    <CheckCircle className="w-3 h-3 mr-1 text-amber-400" />
-                    Escrever (add_comment - exige confirmação)
+                    <CheckCircle className="w-3 h-3 mr-1 text-amber-400" aria-hidden="true" />
+                    {t("settings.plugins.writeAction")}
                   </Button>
                 </div>
               </div>
@@ -414,11 +460,13 @@ export function PluginsSection() {
       {/* Audit Log */}
       <div className="rounded-lg border border-border/40 bg-card/30 p-4 space-y-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-          <Eye className="w-4 h-4 text-purple-400" />
-          Trilha de Auditoria (plugin_audit_log)
+          <Eye className="w-4 h-4 text-purple-400" aria-hidden="true" />
+          {t("settings.plugins.auditTitle")}
         </h4>
         {audits.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Nenhuma ação registrada ainda.</p>
+          <p className="text-xs text-muted-foreground">
+            {t("settings.plugins.auditEmpty")}
+          </p>
         ) : (
           <div className="max-h-48 overflow-y-auto space-y-1.5 pr-2">
             {audits.map((a) => (
@@ -438,7 +486,7 @@ export function PluginsSection() {
                   <span className="text-foreground">{a.action}</span>
                   {a.user_confirmed && (
                     <Badge variant="neutral" className="text-[9px]">
-                      Aprovado pelo Usuário
+                      {t("settings.plugins.userApproved")}
                     </Badge>
                   )}
                 </div>

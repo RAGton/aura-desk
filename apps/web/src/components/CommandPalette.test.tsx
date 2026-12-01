@@ -67,7 +67,7 @@ describe("CommandPalette", () => {
       />
     );
 
-    const input = screen.getByRole("textbox");
+    const input = screen.getByRole("combobox");
     fireEvent.change(input, { target: { value: "Nova tarefa rapida" } });
     fireEvent.keyDown(input, { key: "Enter" });
 

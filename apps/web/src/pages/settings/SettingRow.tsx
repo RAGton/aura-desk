@@ -32,7 +32,7 @@ export function SettingRow({
         className
       )}
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[14rem] flex-1">
         <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-100">
           <span>{t(def.labelKey)}</span>
           {dirty && (
@@ -50,7 +50,7 @@ export function SettingRow({
             onSave(value);
           }
         }}
-        className="flex items-center gap-2 shrink-0"
+        className="flex max-w-full items-center gap-2 shrink-0"
       >
         {def.type === "boolean" ? (
           <Switch
@@ -64,7 +64,7 @@ export function SettingRow({
           />
         ) : def.type === "select" ? (
           <Select
-            containerClassName="w-auto min-w-[140px]"
+            containerClassName="w-auto min-w-[140px] max-w-[16rem]"
             aria-label={t(def.labelKey)}
             disabled={disabled}
             value={String(value ?? "")}
@@ -96,7 +96,8 @@ export function SettingRow({
           <Input
             containerClassName="w-40"
             aria-label={t(def.labelKey)}
-            type="text"
+            // A credential is never shown in clear text on the screen.
+            type={def.secret ? "password" : "text"}
             placeholder={def.placeholder ?? ""}
             value={value == null ? "" : String(value)}
             onChange={(e) => onChange(e.target.value)}

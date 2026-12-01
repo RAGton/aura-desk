@@ -20,6 +20,8 @@ type StreamRegistry = Arc<Mutex<HashMap<String, Arc<Mutex<Option<Child>>>>>>;
 static ACTIVE_STREAMS: LazyLock<StreamRegistry> =
     LazyLock::new(|| Arc::new(Mutex::new(HashMap::new())));
 
+use auradesk_core::application::chat::ChatService;
+use auradesk_core::domain::ai::NewChatMessage;
 use auradesk_core::application::proposals::ProposalsService;
 use auradesk_core::capabilities::dispatch_capability;
 use auradesk_core::infrastructure::db::Db;
@@ -175,6 +177,7 @@ pub fn handle_chat_prompt(
     db: &Arc<Db>,
     prompt: &str,
     use_cli: bool,
+    session_id: &str,
 ) -> Result<HermesChatReply, String> {
     let trimmed = prompt.trim();
     if trimmed.is_empty() {
@@ -191,8 +194,17 @@ pub fn handle_chat_prompt(
             let app_clone = app.clone();
             let req_clone = request_id.clone();
             let prompt_owned = trimmed.to_string();
+            let db_clone = Arc::clone(db);
+            let sid_owned = session_id.to_string();
             std::thread::spawn(move || {
-                stream_hermes_cli(&app_clone, &req_clone, &bin, &prompt_owned);
+                stream_hermes_cli(
+                    &app_clone,
+                    &req_clone,
+                    &bin,
+                    &prompt_owned,
+                    &db_clone,
+                    &sid_owned,
+                );
             });
             return Ok(HermesChatReply {
                 request_id,
@@ -236,7 +248,14 @@ pub fn handle_chat_prompt(
     })
 }
 
-fn stream_hermes_cli(app: &AppHandle, request_id: &str, bin: &std::path::Path, prompt: &str) {
+fn stream_hermes_cli(
+    app: &AppHandle,
+    request_id: &str,
+    bin: &std::path::Path,
+    prompt: &str,
+    db: &Arc<Db>,
+    session_id: &str,
+) {
     let mut cmd = Command::new(bin);
     cmd.args(["chat", "-q", prompt])
         .stdout(Stdio::piped())
@@ -262,7 +281,13 @@ fn stream_hermes_cli(app: &AppHandle, request_id: &str, bin: &std::path::Path, p
                 .and_then(|mut guard| guard.as_mut().and_then(|c| c.stdout.take()))
             {
                 let reader = BufReader::new(stdout);
+                // The answer is collected while it streams: the CLI path was
+                // the only one that never persisted the assistant turn, so
+                // the reply was lost when the app was closed.
+                let mut collected = String::new();
                 for line in reader.lines().map_while(Result::ok) {
+                    collected.push_str(&line);
+                    collected.push('\n');
                     let _ = app.emit(
                         "auradesk://hermes-stream",
                         HermesStreamEvent {
@@ -272,6 +297,17 @@ fn stream_hermes_cli(app: &AppHandle, request_id: &str, bin: &std::path::Path, p
                             is_error: false,
                         },
                     );
+                }
+                let answer = collected.trim().to_string();
+                if !answer.is_empty() {
+                    let _ = ChatService::new(db).append(NewChatMessage {
+                        session_id: session_id.to_string(),
+                        role: "assistant".to_string(),
+                        content: answer,
+                        provider: Some("cli".to_string()),
+                        model: None,
+                        area_id: None,
+                    });
                 }
             }
 

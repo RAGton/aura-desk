@@ -72,6 +72,7 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) {
@@ -259,6 +260,40 @@ export function CommandPalette({
     setSelectedIndex((prev) => (items.length === 0 ? 0 : Math.min(prev, items.length - 1)));
   }, [items.length]);
 
+  // The palette is a modal: the focus stays inside it and Escape closes it
+  // even when the focus moved to one of the items.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const executeItem = (item: PaletteItem) => {
@@ -275,6 +310,7 @@ export function CommandPalette({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("commandPalette.title")}
@@ -286,6 +322,12 @@ export function CommandPalette({
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-list"
+            aria-activedescendant={
+              items[selectedIndex] ? `command-palette-option-${items[selectedIndex].id}` : undefined
+            }
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -319,7 +361,12 @@ export function CommandPalette({
           </Badge>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2">
+        <div
+          id="command-palette-list"
+          role="listbox"
+          aria-label={t("commandPalette.title")}
+          className="max-h-80 overflow-y-auto p-2"
+        >
           {items.length === 0 ? (
             <p className="px-3 py-8 text-center text-xs text-slate-400">
               {t("commandPalette.empty")}
@@ -341,6 +388,7 @@ export function CommandPalette({
                   <button
                     type="button"
                     role="option"
+                    id={`command-palette-option-${item.id}`}
                     aria-selected={isSelected}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     onClick={() => executeItem(item)}

@@ -319,8 +319,20 @@ export function HindsightSection({
               setRecallTopK(value);
               onChange("hindsight.recall_top_k", value);
             }}
-            onMouseUp={() => onSave("hindsight.recall_top_k", recallTopK)}
-            onTouchEnd={() => onSave("hindsight.recall_top_k", recallTopK)}
+            // The arrow keys of the keyboard fire `change` but never
+            // `mouseup` — without these the value shown was never saved.
+            onKeyUp={(e) =>
+              onSave("hindsight.recall_top_k", Number(e.currentTarget.value))
+            }
+            onBlur={(e) =>
+              onSave("hindsight.recall_top_k", Number(e.currentTarget.value))
+            }
+            onMouseUp={(e) =>
+              onSave("hindsight.recall_top_k", Number(e.currentTarget.value))
+            }
+            onTouchEnd={(e) =>
+              onSave("hindsight.recall_top_k", Number(e.currentTarget.value))
+            }
             className="w-full accent-violet-400 cursor-pointer"
           />
         </label>
@@ -344,8 +356,18 @@ export function HindsightSection({
               setGraphNodeLimit(value);
               onChange("hindsight.graph_node_limit", value);
             }}
-            onMouseUp={() => onSave("hindsight.graph_node_limit", graphNodeLimit)}
-            onTouchEnd={() => onSave("hindsight.graph_node_limit", graphNodeLimit)}
+            onKeyUp={(e) =>
+              onSave("hindsight.graph_node_limit", Number(e.currentTarget.value))
+            }
+            onBlur={(e) =>
+              onSave("hindsight.graph_node_limit", Number(e.currentTarget.value))
+            }
+            onMouseUp={(e) =>
+              onSave("hindsight.graph_node_limit", Number(e.currentTarget.value))
+            }
+            onTouchEnd={(e) =>
+              onSave("hindsight.graph_node_limit", Number(e.currentTarget.value))
+            }
             className="w-full accent-violet-400 cursor-pointer"
           />
         </label>

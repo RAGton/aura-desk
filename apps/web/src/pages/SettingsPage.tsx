@@ -35,6 +35,7 @@ import { SettingRow } from "./settings/SettingRow";
 import { RaglightSection } from "./settings/RaglightSection";
 import { HindsightSection } from "./settings/HindsightSection";
 import { PluginsSection } from "./settings/PluginsSection";
+import { ProvidersSection } from "./settings/ProvidersSection";
 import {
   defaultFor,
   GROUP_ICONS,
@@ -624,6 +625,8 @@ export function SettingsPage({
               </p>
             </div>
           </div>
+
+        {activeSection === "ai" && <ProvidersSection />}
 
         {activeSectionDef.groups.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

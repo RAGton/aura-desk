@@ -12,7 +12,10 @@ phases extend the same structure without re-architecting.
 | **Plan** | `docs/superpowers/plans/2026-10-16-auradesk-foundation.md` | Phase 0 task-by-task plan (12 tasks, TDD steps, review focus). |
 | **License** | `LICENSE` + `PENDING_LICENSE_NOTICE.md` | GPL-3.0-only verbatim. Holder pending. |
 | **Contributing** | `CONTRIBUTING.md` | Contribution freeze (CLA pending). |
-| **ADRs** | `docs/decisions/0001-…-0012-…` | 12 architectural decision records. |
+| **ADRs** | `docs/decisions/0001-…-0013-…` + `docs/architecture/ADR-0014-…`, `ADR-0016-…` | Architectural decision records (13 in `docs/decisions/`, 2 in `docs/architecture/`). |
+| **Agent Engine** | `docs/architecture/ADR-0016-agent-engine.md` | ADR-0016: AuraDesk's own agent execution runtime — boundary, lifecycle, plan-as-data, tool model, model provider, planner, context, memory port, persistence, control, observability, security, concurrency. |
+| **Agent Engine status** | `docs/AGENT_ENGINE_STATUS.md` | Measured state of the engine (2026-11-29), documentation↔code divergences, gate status, and the ordered resumption plan. |
+| **UI Overhaul status** | `docs/UI_OVERHAUL_STATUS.md` | State of the UI overhaul, conversation experience and multi-provider engine (2026-11-29): the screen inventory, the corrections, the thirteen mandatory scenarios and the open decisions. |
 | **Dependency audit** | `docs/licensing/dependency-license-audit.md` | Preliminary (documentary). All declared deps A- or B-grade; 0 C-grade. Re-audit after lockfiles. |
 | **CI** | `.github/workflows/ci.yml`, `release.yml` | Linux/macOS/Windows build, Tauri release on tags. |
 
@@ -152,3 +155,13 @@ Recorded in [`docs/PHASE1_5_VALIDATION_REPORT.md`](../PHASE1_5_VALIDATION_REPORT
 2. **Mobile Responsive Navigation & Further Shell Decomposition**: Extracted `useTasksController.ts` and `useAlertsController.ts` from `AppShell.tsx`, and added a fixed mobile bottom navigation bar (`< md`) backed by the single semantic `<nav>` landmark without DOM duplication.
 3. **True Calendar Monthly Recurrence**: Replaced `+30 days` approximations with calendar month addition + short-month clamping (`checked_add_months(Months::new(1))` in Rust `alerts.rs`/`tasks.rs` and `advanceCalendarMonthIso` in `apps/web/src/lib/ipc.ts`).
 4. **Runtime Validation & Test Hardening**: Added `AURADESK_DATA_DIR` isolation support in `crates/auradesk/src/runtime.rs`, validated live Desktop `auradesk.exe` startup/WAL/single-instance locking and Playwright Chrome E2E flows, and added regression coverage for large ZIP archives, `AlertLock` IPC polling failure recovery, and multi-threaded SQLite WAL reader/writer concurrency.
+
+## Agent Engine (ADR-0016)
+
+Recorded in [ADR-0016](ADR-0016-agent-engine.md); measured status in [`docs/AGENT_ENGINE_STATUS.md`](../AGENT_ENGINE_STATUS.md).
+
+1. **Own runtime, not a framework**: the agent runtime lives in `auradesk-core` (`domain/agent_runtime.rs` + `application/agent_runtime.rs`) and imports neither Tauri nor React, so the desktop app, the MCP server, automations and tests drive the same engine.
+2. **The plan is data**: a run is a serializable `ExecutionPlan` — an ordered DAG of `PlanStep` with tool name, arguments, dependencies and approval flags — persisted in `agent_runs.plan_json` and restorable without the original process. The plan is never a textual answer.
+3. **Tools only through the registry**: `AgentToolExecutor` is the single door to a tool; `RegistryToolExecutor` dispatches against the unified `CapabilityRegistry`; `preflight` returns the `ToolExecutionDecision` (allow / require approval / deny) before every call, and every tool carries its own deadline.
+4. **Durable, auditable, interruptible**: `agent_events` (V017) stores the typed event trail (`run_started`, `step_started`, `tool_invoked`, `awaiting_approval`, `cancelled`, …); `AgentLoop::restore_from_db` rebuilds a run after a restart; cancellation is a token cloned into a process-global registry so the UI can stop a run blocked on I/O.
+5. **Open decisions**: the model provider contract, the model-driven planner, the `MemoryPort` inside `auradesk-core`, the `paused`/`cancelled` run states in the schema, and the MCP exposure of the engine are specified in ADR-0016 as proposals and still need approval.

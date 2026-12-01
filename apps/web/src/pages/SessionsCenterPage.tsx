@@ -118,6 +118,9 @@ export function SessionsCenterPage({
 
   // Inline rename state
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  // A conversation holds the whole history: the removal asks for a second
+  // click.
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState<string>("");
 
   // Selection & raw transcript inspection for Management view
@@ -127,6 +130,10 @@ export function SessionsCenterPage({
   const [history, setHistory] = useState<PersistedChatMessage[]>([]);
   const [historyLoading, setHistoryLoading] = useState<boolean>(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+
+  // Token budget editor (the context engine measures against this number)
+  const [budgetDraft, setBudgetDraft] = useState<string>("");
+  const [budgetSaving, setBudgetSaving] = useState<boolean>(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -184,6 +191,12 @@ export function SessionsCenterPage({
   const selectedSession =
     sessions.find((s) => s.id === selectedSessionId) ?? sessions[0] ?? null;
   const effectiveSelectedId = selectedSession?.id ?? "";
+
+  useEffect(() => {
+    setBudgetDraft(
+      selectedSession ? String(selectedSession.tokenBudget ?? "") : "",
+    );
+  }, [selectedSession?.id, selectedSession?.tokenBudget]);
 
   useEffect(() => {
     if (subTab !== "management" || !effectiveSelectedId) {
@@ -271,8 +284,32 @@ export function SessionsCenterPage({
     }
   };
 
-  const handleToggleStatus = async (session: ChatSession) => {
-    const nextStatus = session.status === "archived" ? "active" : "archived";
+  const handleSaveTokenBudget = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selectedSession) return;
+    const parsed = Number.parseInt(budgetDraft, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    setBudgetSaving(true);
+    setErrorMsg(null);
+    try {
+      const updated = await sessionsApi.update(selectedSession.id, {
+        tokenBudget: parsed,
+      });
+      if (!mountedRef.current) return;
+      setSessions((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mountedRef.current) {
+        setBudgetSaving(false);
+      }
+    }
+  };
+
+  const handleToggleStatus = async (session: ChatSession) => {    const nextStatus = session.status === "archived" ? "active" : "archived";
     setBusySessionId(session.id);
     setErrorMsg(null);
     try {
@@ -540,12 +577,24 @@ export function SessionsCenterPage({
             size="sm"
             variant="ghost"
             disabled={session.id === "default" || isBusy}
-            onClick={() => void handleDeleteSession(session)}
+            onClick={() => {
+              if (pendingDeleteId === session.id) {
+                setPendingDeleteId(null);
+                void handleDeleteSession(session);
+                return;
+              }
+              setPendingDeleteId(session.id);
+              window.setTimeout(
+                () =>
+                  setPendingDeleteId((current) => (current === session.id ? null : current)),
+                4000
+              );
+            }}
             data-testid={`session-delete-${session.id}`}
             className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("sessions.delete")}
+            {pendingDeleteId === session.id ? t("sessions.deleteConfirm") : t("sessions.delete")}
           </Button>
         </div>
       </article>
@@ -860,6 +909,42 @@ export function SessionsCenterPage({
                     </dd>
                   </div>
                 </dl>
+
+                {/* Token Budget — the number the context engine measures against */}
+                <form
+                  onSubmit={handleSaveTokenBudget}
+                  className="flex flex-wrap items-end gap-2"
+                  data-testid="session-budget-form"
+                >
+                  <div className="min-w-[180px] flex-1">
+                    <label
+                      htmlFor="session-token-budget"
+                      className="block text-xs font-medium text-aura-secondary"
+                    >
+                      {t("sessions.metaTokenBudget")}
+                    </label>
+                    <Input
+                      id="session-token-budget"
+                      type="number"
+                      min={1024}
+                      step={256}
+                      value={budgetDraft}
+                      onChange={(e) => setBudgetDraft(e.target.value)}
+                      data-testid="session-token-budget-input"
+                      className="mt-1 h-8 text-xs"
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="secondary"
+                    loading={budgetSaving}
+                    disabled={budgetSaving}
+                    data-testid="session-token-budget-save"
+                  >
+                    {t("sessions.metaTokenBudgetSave")}
+                  </Button>
+                </form>
 
                 {/* Associated Memories & Tools Used */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

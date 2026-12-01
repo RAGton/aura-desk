@@ -107,6 +107,23 @@ pub enum ApprovalPolicy {
     RequireExplicitConfirm,
 }
 
+/// Effective decision for running a tool, resolved by merging the persisted
+/// operator policy (`agent_tool_policies`) with the capability's own
+/// registration metadata.
+///
+/// The registry executor consults this before every call so a tool the
+/// operator denied can never reach its handler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolExecutionDecision {
+    /// The tool may run without any human interaction.
+    Allow,
+    /// The tool must not run until a human approves that specific step.
+    RequireApproval,
+    /// The tool must not run at all.
+    Deny,
+}
+
 /// Telemetry and usage metrics for a capability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]

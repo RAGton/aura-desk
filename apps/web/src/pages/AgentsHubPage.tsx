@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
+  Ban,
   BookOpen,
   Bot,
   Brain,
@@ -11,6 +12,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  History,
   Layers,
   Lock,
   Monitor,
@@ -44,6 +46,7 @@ import {
   agentsApi,
   type AgentBotRecord,
   type AgentDescriptor,
+  type AgentEventRecord,
   type AgentPlanStep,
   type AgentRunRecord,
   type AgentSkillRecord,
@@ -76,6 +79,24 @@ function formatTimestamp(raw?: string | null): string {
   return dt.toLocaleString();
 }
 
+/**
+ * Renders the free-form event payload.
+ *
+ * The backend stores the event detail as a free-form JSON value, so it can
+ * arrive as a string, a number or an object. It is rendered as readable text
+ * instead of `[object Object]`.
+ */
+function formatEventDetail(detail: unknown): string {
+  if (detail === null || detail === undefined) return "—";
+  if (typeof detail === "string") return detail.trim() || "—";
+  if (typeof detail === "number" || typeof detail === "boolean") return String(detail);
+  try {
+    return JSON.stringify(detail);
+  } catch {
+    return String(detail);
+  }
+}
+
 function agentStatusVariant(status: string): BadgeVariant {
   if (status === "guarded") return "warning";
   if (status === "ready") return "success";
@@ -106,6 +127,11 @@ function healthBadgeVariant(status: string): BadgeVariant {
 
 function isRestrictedRisk(riskLevel: string): boolean {
   return riskLevel === "privileged" || riskLevel === "destructive";
+}
+
+/** A run that already reached a final state cannot be cancelled anymore. */
+function isRunFinished(status: string): boolean {
+  return status === "completed" || status === "cancelled" || status === "failed";
 }
 
 function renderAgentIcon(role: string) {
@@ -156,9 +182,14 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
   const [hubActionError, setHubActionError] = useState<string | null>(null);
   const [pendingTools, setPendingTools] = useState<Record<string, boolean>>({});
   const [toolSearch, setToolSearch] = useState("");
+  // Removing a bot is not undoable: the removal asks for a second click.
+  const [pendingBotDeleteId, setPendingBotDeleteId] = useState<string | null>(null);
   const [goal, setGoal] = useState("");
   const [planning, setPlanning] = useState(false);
   const [runningPlanId, setRunningPlanId] = useState<string | null>(null);
+  const [runEvents, setRunEvents] = useState<AgentEventRecord[]>([]);
+  const [runEventsError, setRunEventsError] = useState<string | null>(null);
+  const [runControlBusyId, setRunControlBusyId] = useState<string | null>(null);
 
   // Bot composer state
   const [botName, setBotName] = useState("");
@@ -219,13 +250,40 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
     }
   }, []);
 
+  /**
+   * The persisted audit trail of the agent runtime. Older backends do not
+   * expose it yet, so the call is optional and the page simply shows no
+   * audit entries when it is missing.
+   */
+  const loadRunEvents = useCallback(async (runId?: string | null) => {
+    const lister = (
+      agentsApi as {
+        listEvents?: (runId?: string | null, limit?: number) => Promise<AgentEventRecord[]>;
+      }
+    ).listEvents;
+    if (typeof lister !== "function") return;
+    try {
+      const events = await lister(runId ?? null, 50);
+      if (!mountedRef.current) return;
+      setRunEvents(Array.isArray(events) ? events : []);
+      setRunEventsError(null);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      // A failing audit query is not the same as "no event happened": the
+      // operator has to see the difference.
+      setRunEventsError(extractErrorMessage(err));
+      setRunEvents([]);
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     void loadOverview(false);
+    void loadRunEvents(null);
     return () => {
       mountedRef.current = false;
     };
-  }, [loadOverview]);
+  }, [loadOverview, loadRunEvents]);
 
   const handleUpdateToolPolicy = async (
     tool: AgentToolEntry,
@@ -299,9 +357,18 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
     setPlanError(null);
     setRunningPlanId(run.id);
     try {
-      const summary = approveAndResume
-        ? await agentsApi.resumeRun(run.id)
-        : await agentsApi.executeRun(run.id);
+      // "Approve and continue" approves the next step that is waiting for a
+      // decision — not every gated step at once. The run then stops again at
+      // the next one, so nothing privileged is approved unseen.
+      let summary;
+      if (approveAndResume) {
+        const gated = asArray<AgentPlanStep>(run.plan).find((step) => step.requiresApproval);
+        summary = gated
+          ? await agentsApi.approveStep(run.id, String(gated.step), true)
+          : await agentsApi.resumeRun(run.id);
+      } else {
+        summary = await agentsApi.executeRun(run.id);
+      }
       if (!mountedRef.current) return;
       setOverview((prev) => {
         if (!prev) return prev;
@@ -310,7 +377,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           runs: asArray<AgentRunRecord>(prev.runs).map((item) => {
             if (item.id !== run.id) return item;
             const steps = asArray<AgentPlanStep>(item.plan).map((step) =>
-              approveAndResume || summary.status === "completed"
+              summary.status === "completed"
                 ? { ...step, requiresApproval: false }
                 : step
             );
@@ -333,6 +400,72 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
     } finally {
       if (mountedRef.current) {
         setRunningPlanId(null);
+      }
+    }
+  };
+
+  const handleCancelRun = async (run: AgentRunRecord) => {
+    if (runControlBusyId) return;
+    setPlanError(null);
+    setRunControlBusyId(run.id);
+    try {
+      const summary = await agentsApi.cancelRun(run.id);
+      if (!mountedRef.current) return;
+      setOverview((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          runs: asArray<AgentRunRecord>(prev.runs).map((item) =>
+            item.id === run.id ? { ...item, status: summary.status } : item,
+          ),
+        };
+      });
+      await loadRunEvents(run.id);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setPlanError(extractErrorMessage(err));
+    } finally {
+      if (mountedRef.current) {
+        setRunControlBusyId(null);
+      }
+    }
+  };
+
+  const handleStepDecision = async (
+    run: AgentRunRecord,
+    step: AgentPlanStep,
+    approve: boolean,
+  ) => {
+    if (runControlBusyId) return;
+    setPlanError(null);
+    setRunControlBusyId(`${run.id}:${step.step}`);
+    try {
+      const summary = await agentsApi.approveStep(run.id, String(step.step), approve);
+      if (!mountedRef.current) return;
+      setOverview((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          runs: asArray<AgentRunRecord>(prev.runs).map((item) => {
+            if (item.id !== run.id) return item;
+            const steps = asArray<AgentPlanStep>(item.plan).map((planStep) =>
+              planStep.step === step.step
+                ? // Both outcomes settle the step: a rejected step is not
+                  // waiting for an approval any more.
+                  { ...planStep, requiresApproval: false }
+                : planStep,
+            );
+            return { ...item, status: summary.status, plan: steps };
+          }),
+        };
+      });
+      await loadRunEvents(run.id);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setPlanError(extractErrorMessage(err));
+    } finally {
+      if (mountedRef.current) {
+        setRunControlBusyId(null);
       }
     }
   };
@@ -1109,11 +1242,27 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       size="sm"
                       variant="ghost"
                       data-testid={`bot-delete-${bot.slug}`}
-                      onClick={() => void handleDeleteBot(bot.id)}
+                      onClick={() => {
+                        if (pendingBotDeleteId === bot.id) {
+                          setPendingBotDeleteId(null);
+                          void handleDeleteBot(bot.id);
+                          return;
+                        }
+                        setPendingBotDeleteId(bot.id);
+                        window.setTimeout(
+                          () =>
+                            setPendingBotDeleteId((current) =>
+                              current === bot.id ? null : current
+                            ),
+                          4000
+                        );
+                      }}
                       className="text-aura-danger hover:text-aura-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t("agentsHub.bots.deleteAction")}
+                      {pendingBotDeleteId === bot.id
+                        ? t("agentsHub.bots.deleteConfirm")
+                        : t("agentsHub.bots.deleteAction")}
                     </Button>
                   </div>
                 </article>
@@ -1992,6 +2141,21 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                     : t("agentsHub.executeRun")}
                               </Button>
                             )}
+                            {!isRunFinished(run.status) && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="danger"
+                                loading={runControlBusyId === run.id}
+                                disabled={Boolean(runControlBusyId)}
+                                onClick={() => void handleCancelRun(run)}
+                                data-testid={`agent-cancel-run-${run.id}`}
+                                className="text-xs font-semibold"
+                              >
+                                <Ban className="h-3 w-3" aria-hidden="true" />
+                                {t("agentsHub.cancelRun")}
+                              </Button>
+                            )}
                             <Badge variant={run.status === "completed" ? "success" : needsApproval ? "warning" : "info"}>
                               {run.status}
                             </Badge>
@@ -2024,24 +2188,62 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                     </span>
                                   </div>
 
-                                  <Badge
-                                    variant={step.requiresApproval ? "warning" : "success"}
-                                  >
-                                    {step.requiresApproval ? (
-                                      <ShieldAlert
-                                        className="h-3 w-3"
-                                        aria-hidden="true"
-                                      />
-                                    ) : (
-                                      <CheckCircle2
-                                        className="h-3 w-3"
-                                        aria-hidden="true"
-                                      />
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Badge
+                                      variant={step.requiresApproval ? "warning" : "success"}
+                                    >
+                                      {step.requiresApproval ? (
+                                        <ShieldAlert
+                                          className="h-3 w-3"
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <CheckCircle2
+                                          className="h-3 w-3"
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                      {step.requiresApproval
+                                        ? t("agentsHub.requiresApproval")
+                                        : t("agentsHub.autoAllowed")}
+                                    </Badge>
+
+                                    {step.requiresApproval && (
+                                      <>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="primary"
+                                          loading={
+                                            runControlBusyId === `${run.id}:${step.step}`
+                                          }
+                                          disabled={Boolean(runControlBusyId)}
+                                          onClick={() =>
+                                            void handleStepDecision(run, step, true)
+                                          }
+                                          data-testid={`agent-step-approve-${run.id}-${step.step}`}
+                                          className="h-6 px-2 text-[11px]"
+                                        >
+                                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                          {t("agentsHub.approveStep")}
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          disabled={Boolean(runControlBusyId)}
+                                          onClick={() =>
+                                            void handleStepDecision(run, step, false)
+                                          }
+                                          data-testid={`agent-step-reject-${run.id}-${step.step}`}
+                                          className="h-6 px-2 text-[11px]"
+                                        >
+                                          <Ban className="h-3 w-3" aria-hidden="true" />
+                                          {t("agentsHub.rejectStep")}
+                                        </Button>
+                                      </>
                                     )}
-                                    {step.requiresApproval
-                                      ? t("agentsHub.requiresApproval")
-                                      : t("agentsHub.autoAllowed")}
-                                  </Badge>
+                                  </div>
                                 </li>
                               );
                             })}
@@ -2050,6 +2252,57 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       </article>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Persisted audit trail of the agent runtime */}
+            <div className="space-y-3">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted">
+                {t("agentsHub.eventsTitle")}
+              </h4>
+
+              {runEventsError ? (
+                <div
+                  role="alert"
+                  className="rounded-aura-sm border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200"
+                >
+                  {t("agentsHub.eventsError", { message: runEventsError })}
+                </div>
+              ) : runEvents.length === 0 ? (
+                <EmptyState
+                  icon={<History className="h-5 w-5" />}
+                  title={t("agentsHub.noEvents")}
+                />
+              ) : (
+                <div className="space-y-2" data-testid="agents-events-list">
+                  {runEvents.map((event) => (
+                    <article
+                      key={event.id}
+                      data-testid={`agent-event-${event.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-aura-sm border border-aura-border/30 bg-aura-canvas/40 px-3 py-2 text-xs"
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <Badge variant="neutral">{event.eventType}</Badge>
+                        {event.agentRole && (
+                          <span className="text-[11px] text-aura-secondary">
+                            {event.agentRole}
+                          </span>
+                        )}
+                        {event.toolName && (
+                          <span className="font-mono text-[11px] text-aura-text-muted">
+                            {event.toolName}
+                          </span>
+                        )}
+                        <span className="min-w-0 break-words text-aura-primary">
+                          {formatEventDetail(event.detail)}
+                        </span>
+                      </div>
+                      <time className="text-[11px] text-aura-text-muted tabular-nums shrink-0">
+                        {formatTimestamp(event.createdAt)}
+                      </time>
+                    </article>
+                  ))}
                 </div>
               )}
             </div>

@@ -200,6 +200,8 @@ export function AuraChatSidebar({
             disabled={creatingSession}
             data-testid="aura-sidebar-new-chat"
             onClick={() => onNewChat(activeTargetProjectForNewChat)}
+            title={t("hermes.newSession")}
+            aria-label={t("hermes.newSession")}
             className="flex-1 justify-start h-8 rounded-lg px-2.5 text-xs text-slate-100 hover:bg-sky-500/15 hover:text-sky-100 border border-sky-400/20"
           >
             <SquarePen className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />

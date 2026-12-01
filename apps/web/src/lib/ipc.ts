@@ -4,14 +4,17 @@ import { ERROR_KEYS, errorMessage } from "./errors";
 import { decodeZipTextEntries, encodeZipBase64 } from "./zip";
 import type {
   AgentBotRecord,
+  AgentEventRecord,
   AgentExecutionSummary,
   AgentRunRecord,
   AgentSkillRecord,
   AgentsOverview,
   AgentToolEntry,
+  ChatMessage,
   ChatSession,
   ContextEventRecord,
   ContextInspection,
+  ContextPackage,
   HindsightBankStats,
   HindsightBankSummary,
   HindsightDirective,
@@ -36,10 +39,19 @@ import type {
   KnowledgeGraphPayload,
   KnowledgeSearchResult,
   McpPluginRecord,
+  MemoryDetail,
+  MemoryNeighbor,
+  MemorySearchRequest,
+  MemorySearchResult,
   NormalizedPluginEvent,
   PrivatePluginAuditEntry,
   PrivatePluginManifest,
   PrivatePluginRecord,
+  CredentialRecord,
+  ProviderCandidate,
+  ProviderInput,
+  ProviderProbeResult,
+  ProviderRecord,
   EventDispatchResult,
   ExecutePluginActionInput,
   SelectedCapability,
@@ -557,6 +569,7 @@ interface BrowserDbState {
   contextEvents?: ContextEventRecord[];
   agentToolPolicies?: Record<string, { permission: string; enabled: boolean }>;
   agentRuns?: AgentRunRecord[];
+  agentEvents?: AgentEventRecord[];
   agentBots?: AgentBotRecord[];
   agentSkills?: AgentSkillRecord[];
   mcpPlugins?: McpPluginRecord[];
@@ -658,6 +671,7 @@ function loadBrowserDb(): BrowserDbState {
             ? parsed.agentToolPolicies
             : {},
         agentRuns: Array.isArray(parsed.agentRuns) ? parsed.agentRuns : [],
+        agentEvents: Array.isArray(parsed.agentEvents) ? parsed.agentEvents : [],
         agentBots: Array.isArray(parsed.agentBots) ? parsed.agentBots : undefined,
         agentSkills: Array.isArray(parsed.agentSkills) ? parsed.agentSkills : undefined,
         mcpPlugins: Array.isArray(parsed.mcpPlugins) ? parsed.mcpPlugins : undefined,
@@ -683,6 +697,7 @@ function loadBrowserDb(): BrowserDbState {
     contextEvents: [],
     agentToolPolicies: {},
     agentRuns: [],
+    agentEvents: [],
   };
 }
 
@@ -1009,7 +1024,16 @@ function runBrowserHermesPrompt(
     };
   }
 
-  if (lower.includes("resumo") || lower.includes("summary") || lower === "status") {
+  // The quick action sends the localized prompt ("Resuma o meu dia." /
+  // "Summarize my day."), so the intent is matched on the stem and not on
+  // the exact word.
+  if (
+    lower.includes("resumo") ||
+    lower.includes("resum") ||
+    lower.includes("summar") ||
+    lower.includes("summary") ||
+    lower === "status"
+  ) {
     const today = todayStr();
     const now = Date.now();
     const open = db.tasks.filter((t) => t.status !== "done" && t.status !== "cancelled");
@@ -2872,10 +2896,118 @@ export const sessionsApi = {
     wrapInvoke<ChatSession | null>("chat_sessions_get", { sessionId }),
   rename: (sessionId: string, title: string): Promise<ChatSession> =>
     wrapInvoke<ChatSession>("chat_sessions_rename", { sessionId, title }),
+  /**
+   * Names the conversation from its own context. The backend keeps the
+   * current title when it was written by the user.
+   */
+  autoTitle: (sessionId: string): Promise<ChatSession> =>
+    wrapInvoke<ChatSession>("chat_sessions_auto_title", { sessionId }),
   setStatus: (sessionId: string, status: string): Promise<ChatSession> =>
     wrapInvoke<ChatSession>("chat_sessions_set_status", { sessionId, status }),
+  /**
+   * Partial update of a session (title, token budget, model, provider).
+   * Only the provided fields are sent — the backend keeps the rest.
+   */
+  update: (
+    sessionId: string,
+    patch: {
+      title?: string | null;
+      tokenBudget?: number | null;
+      model?: string | null;
+      provider?: string | null;
+    }
+  ): Promise<ChatSession> =>
+    wrapInvoke<ChatSession>("chat_sessions_update", {
+      sessionId,
+      title: patch.title ?? null,
+      tokenBudget: patch.tokenBudget ?? null,
+      model: patch.model ?? null,
+      provider: patch.provider ?? null,
+    }),
+  /** Appends a turn to a session and returns the persisted message. */
+  appendMessage: (
+    sessionId: string | null | undefined,
+    role: string,
+    content: string
+  ): Promise<ChatMessage> =>
+    wrapInvoke<ChatMessage>("chat_append", {
+      sessionId: sessionId ?? null,
+      role,
+      content,
+    }),
   delete: (sessionId: string): Promise<void> =>
     wrapInvoke<void>("chat_sessions_delete", { sessionId }),
+};
+
+export const providersApi = {
+  /** Every registered provider, with its credentials (never the secrets). */
+  list: (): Promise<ProviderRecord[]> =>
+    wrapInvoke<ProviderRecord[]>("providers_list"),
+  /** Creates or updates a provider. */
+  upsert: (input: ProviderInput): Promise<ProviderRecord> =>
+    wrapInvoke<ProviderRecord>("provider_upsert", {
+      id: input.id ?? null,
+      name: input.name,
+      kind: input.kind,
+      baseUrl: input.baseUrl ?? null,
+      defaultModel: input.defaultModel ?? null,
+      models: input.models ?? [],
+      priority: input.priority ?? null,
+      enabled: input.enabled ?? null,
+      supportsTools: input.supportsTools ?? null,
+      supportsVision: input.supportsVision ?? null,
+    }),
+  /** Removes a provider and its credentials. */
+  remove: (providerId: string): Promise<void> =>
+    wrapInvoke<void>("provider_delete", { providerId }),
+  /** The provider that serves the requests, when one is selected. */
+  active: (): Promise<string | null> => wrapInvoke<string | null>("provider_active"),
+  /** Selects the provider that serves the requests. */
+  setActive: (providerId: string | null): Promise<void> =>
+    wrapInvoke<void>("provider_set_active", { providerId: providerId ?? null }),
+  /** Registers a credential. The secret never comes back. */
+  addCredential: (
+    providerId: string,
+    label: string,
+    secret: string,
+    priority?: number
+  ): Promise<CredentialRecord> =>
+    wrapInvoke<CredentialRecord>("provider_credential_add", {
+      providerId,
+      label,
+      secret,
+      priority: priority ?? null,
+      enabled: null,
+    }),
+  /** Updates the metadata of a credential. */
+  updateCredential: (
+    credentialId: string,
+    patch: { label?: string | null; enabled?: boolean | null; priority?: number | null }
+  ): Promise<CredentialRecord> =>
+    wrapInvoke<CredentialRecord>("provider_credential_update", {
+      credentialId,
+      label: patch.label ?? null,
+      enabled: patch.enabled ?? null,
+      priority: patch.priority ?? null,
+    }),
+  /** Replaces the secret of a credential. */
+  rotateCredential: (credentialId: string, secret: string): Promise<CredentialRecord> =>
+    wrapInvoke<CredentialRecord>("provider_credential_rotate", { credentialId, secret }),
+  /** Removes a credential and its secret. */
+  removeCredential: (credentialId: string): Promise<void> =>
+    wrapInvoke<void>("provider_credential_delete", { credentialId }),
+  /** The order the providers and credentials would be tried in. */
+  resolve: (): Promise<ProviderCandidate[]> =>
+    wrapInvoke<ProviderCandidate[]>("providers_resolve"),
+  /** Tests a credential against its provider. */
+  test: (
+    providerId: string,
+    credentialId?: string | null
+  ): Promise<ProviderProbeResult> =>
+    wrapInvoke<ProviderProbeResult>("provider_test", {
+      providerId,
+      credentialId: credentialId ?? null,
+    }),
 };
 
 export const contextEngineApi = {
@@ -2888,6 +3020,28 @@ export const contextEngineApi = {
       sessionId: sessionId ?? null,
       reason: reason ?? null,
     }),
+  /**
+   * Builds the live context package for a session — the same layers the
+   * inspector renders, with the honest token accounting of the result.
+   */
+  build: (sessionId?: string | null, userPrompt?: string | null): Promise<ContextPackage> =>
+    wrapInvoke<ContextPackage>("context_engine_build", {
+      sessionId: sessionId ?? null,
+      userPrompt: userPrompt ?? null,
+    }),
+};
+
+/**
+ * The unified memory access layer: one search across Hindsight, LightRAG and
+ * the local store, plus the rich detail behind a single memory row.
+ */
+export const memoryApi = {
+  search: (request: MemorySearchRequest): Promise<MemorySearchResult> =>
+    wrapInvoke<MemorySearchResult>("memory_search", { request }),
+  detail: (source: string, bank: string, memoryId: string): Promise<MemoryDetail> =>
+    wrapInvoke<MemoryDetail>("memory_detail", { source, bank, memoryId }),
+  neighbors: (source: string, bank: string, memoryId: string): Promise<MemoryNeighbor[]> =>
+    wrapInvoke<MemoryNeighbor[]>("memory_neighbors", { source, bank, memoryId }),
 };
 
 export const agentsApi = {
@@ -2912,6 +3066,22 @@ export const agentsApi = {
     wrapInvoke<AgentExecutionSummary>("agents_run_execute", { runId }),
   resumeRun: (runId: string): Promise<AgentExecutionSummary> =>
     wrapInvoke<AgentExecutionSummary>("agents_run_resume", { runId }),
+  /** Cancels a running (or gated) agent run. */
+  cancelRun: (runId: string): Promise<AgentExecutionSummary> =>
+    wrapInvoke<AgentExecutionSummary>("agents_run_cancel", { runId }),
+  /** Approves (or rejects) a single gated step of a run. */
+  approveStep: (
+    runId: string,
+    stepId: string,
+    approve: boolean
+  ): Promise<AgentExecutionSummary> =>
+    wrapInvoke<AgentExecutionSummary>("agents_step_approve", { runId, stepId, approve }),
+  /** The persisted audit trail of the agent runtime. */
+  listEvents: (runId?: string | null, limit = 50): Promise<AgentEventRecord[]> =>
+    wrapInvoke<AgentEventRecord[]>("agents_events_list", {
+      runId: runId ?? null,
+      limit,
+    }),
   listCapabilities: (): Promise<UnifiedCapability[]> =>
     wrapInvoke<UnifiedCapability[]>("agents_capabilities_list"),
   selectCapabilities: (intent: string, maxTools = 5): Promise<SelectedCapability[]> =>

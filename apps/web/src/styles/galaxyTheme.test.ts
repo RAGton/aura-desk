@@ -88,6 +88,17 @@ describe("galaxy theme identity (CSS)", () => {
     expect(forced).toContain(darkGradient);
   });
 
+  it("never repaints the nebula with a light-theme palette", () => {
+    // The light theme used to swap the deep-space gradient for a pastel wash.
+    // That left the cosmos sitting on the white page background and it lost
+    // its identity: the galaxy owns its colours in BOTH themes, so no
+    // light-theme override of the nebula may exist at all.
+    const lightOverrides = globalsCss.match(
+      /html\[data-theme="light"\]\s+\.aura-galaxy-nebula\s*\{[^}]*\}/g
+    );
+    expect(lightOverrides).toBeNull();
+  });
+
   it("declares a galaxy chrome palette that stays light-on-dark", () => {
     const dark = ruleBody(globalsCss, DARK_THEME_RULE);
     const light = ruleBody(globalsCss, LIGHT_THEME_RULE);

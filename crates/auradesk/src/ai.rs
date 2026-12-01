@@ -14,6 +14,10 @@ use std::time::Duration;
 use auradesk_core::application::agents::AgentOrchestratorService;
 use auradesk_core::application::chat::{ChatService, DEFAULT_CHAT_SESSION};
 use auradesk_core::application::context_engine::ContextEngineService;
+use auradesk_core::application::providers::{
+    backoff_delay_ms, retry_after_delay_ms, ProviderCandidate, ProviderErrorKind,
+    ProviderRegistry, ProviderRequest, MAX_ATTEMPTS_PER_CANDIDATE,
+};
 use auradesk_core::application::pomodoros::PomodorosService;
 use auradesk_core::application::reminders::RemindersService;
 use auradesk_core::application::settings::SettingsService;
@@ -23,6 +27,7 @@ use auradesk_core::domain::settings_key::SettingsKey;
 use auradesk_core::domain::task::{TaskFilter, TaskStatus};
 use auradesk_core::infrastructure::clock::SystemClock;
 use auradesk_core::infrastructure::db::Db;
+use auradesk_core::infrastructure::secret_store::SecretStore;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -178,8 +183,11 @@ pub fn provider_status(db: &Db) -> AiProviderStatus {
     let ready = match r.active {
         AiProviderKind::Ollama => r.base_url.is_some(),
         AiProviderKind::OpenAi
+        | AiProviderKind::Anthropic
+        | AiProviderKind::Gemini
         | AiProviderKind::MiniMax
         | AiProviderKind::OpenRouter
+        | AiProviderKind::Groq
         | AiProviderKind::Custom => r.base_url.is_some() && r.api_key.is_some(),
         AiProviderKind::HermesCli => r.hermes_cli,
         AiProviderKind::CodexCli => r.codex_cli.is_some(),
@@ -316,7 +324,7 @@ pub fn send_chat_prompt(
     // Hermes CLI or deterministic offline fallback (preserves full existing proposal workflow)
     let prefer_hermes_cli =
         resolved.active == AiProviderKind::HermesCli || (use_cli_hint && resolved.hermes_cli);
-    let reply = crate::hermes::handle_chat_prompt(app, db, trimmed, prefer_hermes_cli)?;
+    let reply = crate::hermes::handle_chat_prompt(app, db, trimmed, prefer_hermes_cli, &sid)?;
     if !reply.streaming && !reply.reply_text.trim().is_empty() {
         let _ = ChatService::new(db).append(NewChatMessage {
             session_id: sid,
@@ -342,8 +350,7 @@ fn spawn_openai_compatible_chat(
     let db_clone = Arc::clone(db);
     let prompt_owned = prompt.to_string();
     let req_id_clone = req_id.clone();
-    let provider_name = resolved.active.as_str().to_string();
-    let model_name = resolved.model.clone();
+    let mode_name = resolved.active.as_str().to_string();
 
     std::thread::spawn(move || {
         let mut live_ctx = build_live_workspace_context(&db_clone);
@@ -420,13 +427,6 @@ fn spawn_openai_compatible_chat(
             }));
         }
 
-        let base = resolved
-            .base_url
-            .as_deref()
-            .unwrap_or("https://api.openai.com/v1")
-            .trim_end_matches('/');
-        let url = format!("{base}/chat/completions");
-
         let client = match reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(90))
             .build()
@@ -444,29 +444,77 @@ fn spawn_openai_compatible_chat(
             }
         };
 
-        let mut req = client.post(&url).json(&serde_json::json!({
-            "model": resolved.model,
-            "messages": messages,
-            "temperature": 0.6,
-        }));
-        if let Some(key) = resolved.api_key.as_deref() {
-            req = req.bearer_auth(key);
-        }
+        // The request is tried against every candidate in order: another
+        // credential of the same provider first, then the next provider.
+        let candidates = build_candidates(&db_clone, &resolved);
+        let mut last_error: Option<String> = None;
 
-        match req.send() {
+        'candidate: for candidate in candidates {
+            let base = candidate
+                .base_url
+                .clone()
+                .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+            let url = format!("{}/chat/completions", base.trim_end_matches('/'));
+            let model = candidate
+                .model
+                .clone()
+                .unwrap_or_else(|| resolved.model.clone());
+            let provider_label = candidate.provider_name.clone();
+            let mut attempt = 0usize;
+
+            loop {
+                attempt += 1;
+                let mut req = client.post(&url).json(&serde_json::json!({
+                    "model": model.clone(),
+                    "messages": messages,
+                    "temperature": 0.6,
+                }));
+                if let Some(key) = candidate.secret.as_deref() {
+                    req = req.bearer_auth(key);
+                }
+
+                match req.send() {
             Ok(resp) => {
                 let status = resp.status();
+                let retry_after = resp
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string);
                 let body_text = resp.text().unwrap_or_default();
                 if !status.is_success() {
                     let preview: String = body_text.chars().take(280).collect();
-                    emit_stream(
-                        &app_clone,
-                        &req_id_clone,
-                        format!("Provider {provider_name} returned HTTP {status}: {preview}"),
-                        true,
-                        true,
-                    );
-                    return;
+                    let kind = ProviderErrorKind::classify(Some(status.as_u16()), &body_text);
+                    last_error = Some(format!(
+                        "Provider {provider_label} returned HTTP {status}: {preview}"
+                    ));
+                    record_candidate_outcome(&db_clone, &candidate, Err(kind));
+
+                    // A malformed request or a refused content is never
+                    // repeated: another key would fail the same way.
+                    if kind.is_terminal() {
+                        emit_stream(
+                            &app_clone,
+                            &req_id_clone,
+                            last_error.clone().unwrap_or_default(),
+                            true,
+                            true,
+                        );
+                        return;
+                    }
+                    // The credential was refused: the next candidate is used.
+                    if kind.rotates_credential() {
+                        continue 'candidate;
+                    }
+                    // A transient failure: the same candidate is tried again,
+                    // with a wait between the attempts.
+                    if attempt >= MAX_ATTEMPTS_PER_CANDIDATE {
+                        continue 'candidate;
+                    }
+                    let wait = retry_after_delay_ms(retry_after.as_deref())
+                        .unwrap_or_else(|| backoff_delay_ms(attempt - 1));
+                    std::thread::sleep(Duration::from_millis(wait));
+                    continue;
                 }
 
                 let parsed: serde_json::Value = match serde_json::from_str(&body_text) {
@@ -475,7 +523,7 @@ fn spawn_openai_compatible_chat(
                         emit_stream(
                             &app_clone,
                             &req_id_clone,
-                            format!("Invalid JSON from {provider_name}: {e}"),
+                            format!("Invalid JSON from {provider_label}: {e}"),
                             true,
                             true,
                         );
@@ -494,19 +542,21 @@ fn spawn_openai_compatible_chat(
                     emit_stream(
                         &app_clone,
                         &req_id_clone,
-                        format!("Empty response from {provider_name} ({model_name})."),
+                        format!("Empty response from {provider_label} ({model})."),
                         true,
                         true,
                     );
                     return;
                 }
 
+                record_candidate_outcome(&db_clone, &candidate, Ok(()));
+
                 let _ = ChatService::new(&db_clone).append(NewChatMessage {
                     session_id: session_id.clone(),
                     role: "assistant".to_string(),
                     content: content.clone(),
-                    provider: Some(provider_name),
-                    model: Some(model_name),
+                    provider: Some(provider_label),
+                    model: Some(model),
                     area_id: None,
                 });
 
@@ -517,26 +567,91 @@ fn spawn_openai_compatible_chat(
                     &prompt_owned,
                     &reply_for_memory,
                 );
+                return;
             }
             Err(err) => {
-                emit_stream(
-                    &app_clone,
-                    &req_id_clone,
-                    format!("Request to {provider_name} failed: {err}"),
-                    true,
-                    true,
-                );
+                // A connection or a timeout failure: the same candidate is
+                // tried again before giving up on it.
+                let kind = ProviderErrorKind::classify(None, &err.to_string());
+                last_error = Some(format!("Request to {provider_label} failed: {err}"));
+                record_candidate_outcome(&db_clone, &candidate, Err(kind));
+                if attempt >= MAX_ATTEMPTS_PER_CANDIDATE {
+                    continue 'candidate;
+                }
+                let wait = backoff_delay_ms(attempt - 1);
+                std::thread::sleep(Duration::from_millis(wait));
+                continue;
+            }
             }
         }
+        }
+
+        // Every candidate failed: the user is told what happened, and which
+        // provider was tried.
+        let detail = last_error.unwrap_or_else(|| "no provider available".to_string());
+        emit_stream(
+            &app_clone,
+            &req_id_clone,
+            format!("No provider could serve the request. {detail}"),
+            true,
+            true,
+        );
     });
 
     Ok(HermesChatReply {
         request_id: req_id,
-        mode: resolved.active.as_str().to_string(),
+        mode: mode_name,
         reply_text: String::new(),
         proposal: None,
         streaming: true,
     })
+}
+
+/// Build the list of candidates that may serve a request.
+///
+/// The registered providers come first, in the order the user set. When no
+/// provider is registered, the single provider of the settings is used, so
+/// the behaviour of an existing installation does not change.
+fn build_candidates(db: &Arc<Db>, resolved: &ResolvedProvider) -> Vec<ProviderCandidate> {
+    let secret_store = SecretStore::default();
+    let registry = ProviderRegistry::new(db, &secret_store);
+    let request = ProviderRequest {
+        preferred_model: Some(resolved.model.clone()),
+        needs_tools: false,
+        preferred_provider_id: registry.active_provider_id(),
+    };
+    let candidates = registry.resolve_candidates(&request).unwrap_or_default();
+    if !candidates.is_empty() {
+        return candidates;
+    }
+
+    // No registered provider: the legacy single configuration is used.
+    vec![ProviderCandidate {
+        provider_id: "legacy".to_string(),
+        provider_name: resolved.active.as_str().to_string(),
+        kind: resolved.active.as_str().to_string(),
+        base_url: resolved.base_url.clone(),
+        model: Some(resolved.model.clone()),
+        credential_id: None,
+        credential_label: None,
+        secret: resolved.api_key.clone(),
+        supports_tools: true,
+        priority: 0,
+    }]
+}
+
+/// Record the outcome of a request against one candidate.
+fn record_candidate_outcome(
+    db: &Arc<Db>,
+    candidate: &ProviderCandidate,
+    outcome: Result<(), ProviderErrorKind>,
+) {
+    if candidate.provider_id == "legacy" {
+        return;
+    }
+    let secret_store = SecretStore::default();
+    let registry = ProviderRegistry::new(db, &secret_store);
+    let _ = registry.record_outcome(candidate, outcome);
 }
 
 fn spawn_codex_cli_chat(
