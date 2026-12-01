@@ -261,7 +261,8 @@ fn scenario_10_every_key_of_the_provider_fails() {
     }
 
     for _ in 0..2 {
-        let candidate = reg.resolve_candidates(&ProviderRequest::default())
+        let candidate = reg
+            .resolve_candidates(&ProviderRequest::default())
             .unwrap()
             .into_iter()
             .next()
