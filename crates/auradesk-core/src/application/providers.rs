@@ -484,7 +484,10 @@ impl<'a> ProviderRegistry<'a> {
     pub fn upsert_provider(&self, input: ProviderInput) -> Result<ProviderRecord, CoreError> {
         let name = input.name.trim().to_string();
         if name.is_empty() {
-            return Err(CoreError::validation("name", "provider name cannot be empty"));
+            return Err(CoreError::validation(
+                "name",
+                "provider name cannot be empty",
+            ));
         }
         let kind = AiProviderKind::from_str(&input.kind);
         if kind == AiProviderKind::Auto {
@@ -597,8 +600,11 @@ impl<'a> ProviderRegistry<'a> {
             params![provider_id],
         )
         .map_err(|e| CoreError::internal(format!("delete provider credentials: {e}")))?;
-        conn.execute("DELETE FROM ai_providers WHERE id = ?1", params![provider_id])
-            .map_err(|e| CoreError::internal(format!("delete provider: {e}")))?;
+        conn.execute(
+            "DELETE FROM ai_providers WHERE id = ?1",
+            params![provider_id],
+        )
+        .map_err(|e| CoreError::internal(format!("delete provider: {e}")))?;
         Ok(())
     }
 
@@ -614,7 +620,10 @@ impl<'a> ProviderRegistry<'a> {
         }
         let secret = input.secret.trim().to_string();
         if secret.is_empty() {
-            return Err(CoreError::validation("secret", "the credential cannot be empty"));
+            return Err(CoreError::validation(
+                "secret",
+                "the credential cannot be empty",
+            ));
         }
         let provider = self
             .list()?
@@ -685,8 +694,8 @@ impl<'a> ProviderRegistry<'a> {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .ok();
-        let (provider_id, current_label) = current
-            .ok_or_else(|| CoreError::not_found("ai_credential", credential_id))?;
+        let (provider_id, current_label) =
+            current.ok_or_else(|| CoreError::not_found("ai_credential", credential_id))?;
         let next_label = label
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -729,7 +738,10 @@ impl<'a> ProviderRegistry<'a> {
     ) -> Result<CredentialRecord, CoreError> {
         let clean = secret.trim();
         if clean.is_empty() {
-            return Err(CoreError::validation("secret", "the credential cannot be empty"));
+            return Err(CoreError::validation(
+                "secret",
+                "the credential cannot be empty",
+            ));
         }
         let conn = self.db.writer();
         let provider_id: Option<String> = conn
