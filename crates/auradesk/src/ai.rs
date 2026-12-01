@@ -14,11 +14,11 @@ use std::time::Duration;
 use auradesk_core::application::agents::AgentOrchestratorService;
 use auradesk_core::application::chat::{ChatService, DEFAULT_CHAT_SESSION};
 use auradesk_core::application::context_engine::ContextEngineService;
-use auradesk_core::application::providers::{
-    backoff_delay_ms, retry_after_delay_ms, ProviderCandidate, ProviderErrorKind,
-    ProviderRegistry, ProviderRequest, MAX_ATTEMPTS_PER_CANDIDATE,
-};
 use auradesk_core::application::pomodoros::PomodorosService;
+use auradesk_core::application::providers::{
+    backoff_delay_ms, retry_after_delay_ms, ProviderCandidate, ProviderErrorKind, ProviderRegistry,
+    ProviderRequest, MAX_ATTEMPTS_PER_CANDIDATE,
+};
 use auradesk_core::application::reminders::RemindersService;
 use auradesk_core::application::settings::SettingsService;
 use auradesk_core::application::tasks::TasksService;
@@ -474,116 +474,117 @@ fn spawn_openai_compatible_chat(
                 }
 
                 match req.send() {
-            Ok(resp) => {
-                let status = resp.status();
-                let retry_after = resp
-                    .headers()
-                    .get("retry-after")
-                    .and_then(|v| v.to_str().ok())
-                    .map(str::to_string);
-                let body_text = resp.text().unwrap_or_default();
-                if !status.is_success() {
-                    let preview: String = body_text.chars().take(280).collect();
-                    let kind = ProviderErrorKind::classify(Some(status.as_u16()), &body_text);
-                    last_error = Some(format!(
-                        "Provider {provider_label} returned HTTP {status}: {preview}"
-                    ));
-                    record_candidate_outcome(&db_clone, &candidate, Err(kind));
+                    Ok(resp) => {
+                        let status = resp.status();
+                        let retry_after = resp
+                            .headers()
+                            .get("retry-after")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string);
+                        let body_text = resp.text().unwrap_or_default();
+                        if !status.is_success() {
+                            let preview: String = body_text.chars().take(280).collect();
+                            let kind =
+                                ProviderErrorKind::classify(Some(status.as_u16()), &body_text);
+                            last_error = Some(format!(
+                                "Provider {provider_label} returned HTTP {status}: {preview}"
+                            ));
+                            record_candidate_outcome(&db_clone, &candidate, Err(kind));
 
-                    // A malformed request or a refused content is never
-                    // repeated: another key would fail the same way.
-                    if kind.is_terminal() {
-                        emit_stream(
-                            &app_clone,
-                            &req_id_clone,
-                            last_error.clone().unwrap_or_default(),
-                            true,
-                            true,
+                            // A malformed request or a refused content is never
+                            // repeated: another key would fail the same way.
+                            if kind.is_terminal() {
+                                emit_stream(
+                                    &app_clone,
+                                    &req_id_clone,
+                                    last_error.clone().unwrap_or_default(),
+                                    true,
+                                    true,
+                                );
+                                return;
+                            }
+                            // The credential was refused: the next candidate is used.
+                            if kind.rotates_credential() {
+                                continue 'candidate;
+                            }
+                            // A transient failure: the same candidate is tried again,
+                            // with a wait between the attempts.
+                            if attempt >= MAX_ATTEMPTS_PER_CANDIDATE {
+                                continue 'candidate;
+                            }
+                            let wait = retry_after_delay_ms(retry_after.as_deref())
+                                .unwrap_or_else(|| backoff_delay_ms(attempt - 1));
+                            std::thread::sleep(Duration::from_millis(wait));
+                            continue;
+                        }
+
+                        let parsed: serde_json::Value = match serde_json::from_str(&body_text) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                emit_stream(
+                                    &app_clone,
+                                    &req_id_clone,
+                                    format!("Invalid JSON from {provider_label}: {e}"),
+                                    true,
+                                    true,
+                                );
+                                return;
+                            }
+                        };
+
+                        let content = parsed
+                            .pointer("/choices/0/message/content")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_string();
+
+                        if content.is_empty() {
+                            emit_stream(
+                                &app_clone,
+                                &req_id_clone,
+                                format!("Empty response from {provider_label} ({model})."),
+                                true,
+                                true,
+                            );
+                            return;
+                        }
+
+                        record_candidate_outcome(&db_clone, &candidate, Ok(()));
+
+                        let _ = ChatService::new(&db_clone).append(NewChatMessage {
+                            session_id: session_id.clone(),
+                            role: "assistant".to_string(),
+                            content: content.clone(),
+                            provider: Some(provider_label),
+                            model: Some(model),
+                            area_id: None,
+                        });
+
+                        let reply_for_memory = content.clone();
+                        emit_stream(&app_clone, &req_id_clone, content, true, false);
+                        crate::hindsight::retain_conversation_turn(
+                            &db_clone,
+                            &prompt_owned,
+                            &reply_for_memory,
                         );
                         return;
                     }
-                    // The credential was refused: the next candidate is used.
-                    if kind.rotates_credential() {
-                        continue 'candidate;
+                    Err(err) => {
+                        // A connection or a timeout failure: the same candidate is
+                        // tried again before giving up on it.
+                        let kind = ProviderErrorKind::classify(None, &err.to_string());
+                        last_error = Some(format!("Request to {provider_label} failed: {err}"));
+                        record_candidate_outcome(&db_clone, &candidate, Err(kind));
+                        if attempt >= MAX_ATTEMPTS_PER_CANDIDATE {
+                            continue 'candidate;
+                        }
+                        let wait = backoff_delay_ms(attempt - 1);
+                        std::thread::sleep(Duration::from_millis(wait));
+                        continue;
                     }
-                    // A transient failure: the same candidate is tried again,
-                    // with a wait between the attempts.
-                    if attempt >= MAX_ATTEMPTS_PER_CANDIDATE {
-                        continue 'candidate;
-                    }
-                    let wait = retry_after_delay_ms(retry_after.as_deref())
-                        .unwrap_or_else(|| backoff_delay_ms(attempt - 1));
-                    std::thread::sleep(Duration::from_millis(wait));
-                    continue;
                 }
-
-                let parsed: serde_json::Value = match serde_json::from_str(&body_text) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        emit_stream(
-                            &app_clone,
-                            &req_id_clone,
-                            format!("Invalid JSON from {provider_label}: {e}"),
-                            true,
-                            true,
-                        );
-                        return;
-                    }
-                };
-
-                let content = parsed
-                    .pointer("/choices/0/message/content")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
-
-                if content.is_empty() {
-                    emit_stream(
-                        &app_clone,
-                        &req_id_clone,
-                        format!("Empty response from {provider_label} ({model})."),
-                        true,
-                        true,
-                    );
-                    return;
-                }
-
-                record_candidate_outcome(&db_clone, &candidate, Ok(()));
-
-                let _ = ChatService::new(&db_clone).append(NewChatMessage {
-                    session_id: session_id.clone(),
-                    role: "assistant".to_string(),
-                    content: content.clone(),
-                    provider: Some(provider_label),
-                    model: Some(model),
-                    area_id: None,
-                });
-
-                let reply_for_memory = content.clone();
-                emit_stream(&app_clone, &req_id_clone, content, true, false);
-                crate::hindsight::retain_conversation_turn(
-                    &db_clone,
-                    &prompt_owned,
-                    &reply_for_memory,
-                );
-                return;
             }
-            Err(err) => {
-                // A connection or a timeout failure: the same candidate is
-                // tried again before giving up on it.
-                let kind = ProviderErrorKind::classify(None, &err.to_string());
-                last_error = Some(format!("Request to {provider_label} failed: {err}"));
-                record_candidate_outcome(&db_clone, &candidate, Err(kind));
-                if attempt >= MAX_ATTEMPTS_PER_CANDIDATE {
-                    continue 'candidate;
-                }
-                let wait = backoff_delay_ms(attempt - 1);
-                std::thread::sleep(Duration::from_millis(wait));
-                continue;
-            }
-            }
-        }
         }
 
         // Every candidate failed: the user is told what happened, and which
