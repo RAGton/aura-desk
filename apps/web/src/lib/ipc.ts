@@ -1089,8 +1089,7 @@ function browserVoiceStatus(): VoiceServiceStatus {
     baseUrl: "http://127.0.0.1:8925",
     image: "ghcr.io/remsky/kokoro-fastapi-cpu:latest",
     voiceCount: null,
-    detail:
-      "O serviço de voz local requer o aplicativo de desktop (o navegador não gerencia contêineres).",
+    detail: "hermes.voiceServiceDesktopRequired",
     sttReady: false,
     sttBaseUrl: "http://127.0.0.1:9000",
     sttContainerRunning: false,
@@ -2207,15 +2206,14 @@ async function invokeBrowserFallback(
     case "voice_service_start":
       return {
         ok: false,
-        message:
-          "O provisionamento do serviço de voz exige o aplicativo de desktop.",
+        message: "hermes.voiceServiceDesktopRequired",
         status: browserVoiceStatus(),
       } satisfies VoiceServiceOutcome;
 
     case "voice_service_stop":
       return {
         ok: false,
-        message: "O serviço de voz não é gerenciado no navegador.",
+        message: "hermes.voiceServiceBrowserManaged",
         status: browserVoiceStatus(),
       } satisfies VoiceServiceOutcome;
 
