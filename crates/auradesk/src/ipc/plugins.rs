@@ -1,13 +1,13 @@
 //! Tauri IPC endpoints for private plugins, permissions, audit log, and events.
 
-use std::path::PathBuf;
-use std::sync::Arc;
 use auradesk_core::application::plugins::{ExecutePluginActionInput, PluginManager};
 use auradesk_core::domain::plugin::{
     NormalizedPluginEvent, PluginAuditEntry, PluginManifest, PluginRecord,
 };
 use auradesk_core::infrastructure::event_bus::{EventBus, EventDispatchResult};
 use auradesk_core::infrastructure::secret_store::SecretStore;
+use std::path::PathBuf;
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::runtime::AppState;
@@ -27,10 +27,7 @@ impl Default for PluginRuntimeState {
     }
 }
 
-fn get_manager<'a>(
-    app_state: &'a AppState,
-    runtime: &'a PluginRuntimeState,
-) -> PluginManager<'a> {
+fn get_manager<'a>(app_state: &'a AppState, runtime: &'a PluginRuntimeState) -> PluginManager<'a> {
     let plugins_dir = app_state.data_dir.join("plugins");
     PluginManager::new(
         &app_state.db,
@@ -57,7 +54,8 @@ pub fn plugins_discover(
     runtime: State<'_, PluginRuntimeState>,
 ) -> Result<Vec<PluginManifest>, String> {
     let mgr = get_manager(&state, &runtime);
-    mgr.discover_local_plugins().map_err(|e| format!("plugins_discover: {e}"))
+    mgr.discover_local_plugins()
+        .map_err(|e| format!("plugins_discover: {e}"))
 }
 
 /// Install a plugin from a local directory path.
@@ -123,7 +121,9 @@ pub fn plugins_install_git(
     app: AppHandle,
 ) -> Result<PluginRecord, String> {
     let mgr = get_manager(&state, &runtime);
-    let record = mgr.install_from_git(&url).map_err(|e| format!("plugins_install_git: {e}"))?;
+    let record = mgr
+        .install_from_git(&url)
+        .map_err(|e| format!("plugins_install_git: {e}"))?;
     let _ = app.emit("auradesk://plugins-updated", ());
     Ok(record)
 }
@@ -138,7 +138,8 @@ pub fn plugins_set_enabled(
     app: AppHandle,
 ) -> Result<(), String> {
     let mgr = get_manager(&state, &runtime);
-    mgr.set_enabled(&plugin_id, enabled).map_err(|e| format!("plugins_set_enabled: {e}"))?;
+    mgr.set_enabled(&plugin_id, enabled)
+        .map_err(|e| format!("plugins_set_enabled: {e}"))?;
     let _ = app.emit("auradesk://plugins-updated", ());
     Ok(())
 }
@@ -154,7 +155,8 @@ pub fn plugins_set_permission(
     app: AppHandle,
 ) -> Result<(), String> {
     let mgr = get_manager(&state, &runtime);
-    mgr.set_permission(&plugin_id, &permission, granted).map_err(|e| format!("plugins_set_permission: {e}"))?;
+    mgr.set_permission(&plugin_id, &permission, granted)
+        .map_err(|e| format!("plugins_set_permission: {e}"))?;
     let _ = app.emit("auradesk://plugins-updated", ());
     Ok(())
 }
@@ -194,7 +196,8 @@ pub fn plugins_execute_action(
     runtime: State<'_, PluginRuntimeState>,
 ) -> Result<serde_json::Value, String> {
     let mgr = get_manager(&state, &runtime);
-    mgr.execute_action(input).map_err(|e| format!("plugins_execute_action: {e}"))
+    mgr.execute_action(input)
+        .map_err(|e| format!("plugins_execute_action: {e}"))
 }
 
 /// Ingest an event from a plugin, deduplicate it, and broadcast to Tauri frontend.
@@ -206,7 +209,9 @@ pub fn plugins_ingest_event(
     app: AppHandle,
 ) -> Result<EventDispatchResult, String> {
     let mgr = get_manager(&state, &runtime);
-    let res = mgr.ingest_event(event).map_err(|e| format!("plugins_ingest_event: {e}"))?;
+    let res = mgr
+        .ingest_event(event)
+        .map_err(|e| format!("plugins_ingest_event: {e}"))?;
     if let EventDispatchResult::Accepted(ref ev) = res {
         let _ = app.emit("auradesk://plugin-event", ev);
     }
@@ -244,7 +249,8 @@ pub fn plugins_uninstall(
     app: AppHandle,
 ) -> Result<(), String> {
     let mgr = get_manager(&state, &runtime);
-    mgr.uninstall_plugin(&plugin_id).map_err(|e| format!("plugins_uninstall: {e}"))?;
+    mgr.uninstall_plugin(&plugin_id)
+        .map_err(|e| format!("plugins_uninstall: {e}"))?;
     let _ = app.emit("auradesk://plugins-updated", ());
     Ok(())
 }
