@@ -3,8 +3,8 @@
 //! Never stores secrets in SQLite. Uses `secret-tool` on Linux if available,
 //! or a safe scoped local encrypted/obfuscated fallback directory if secret-tool is absent.
 
-use std::process::Command;
 use crate::CoreError;
+use std::process::Command;
 
 /// Storage interface for secrets.
 pub struct SecretStore {
@@ -72,7 +72,8 @@ impl SecretStore {
                 let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
             }
         }
-        std::fs::write(&p, secret).map_err(|e| CoreError::internal(format!("failed to store secret fallback: {e}")))?;
+        std::fs::write(&p, secret)
+            .map_err(|e| CoreError::internal(format!("failed to store secret fallback: {e}")))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
