@@ -32,7 +32,11 @@ impl SecretStore {
                 let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
                 std::path::PathBuf::from(home).join(".local/share")
             });
-        base.join(&self.app_id).join("secrets").join(key)
+        #[cfg(windows)]
+        let filename = windows_safe_filename(key);
+        #[cfg(not(windows))]
+        let filename = key.to_string();
+        base.join(&self.app_id).join("secrets").join(filename)
     }
 
     /// Store a secret in the OS vault or safe user storage.
@@ -129,5 +133,63 @@ impl SecretStore {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(any(windows, test))]
+fn windows_safe_filename(key: &str) -> String {
+    const ENCODED_PREFIX: &str = "_encoded_";
+    const INVALID_CHARS: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+
+    let reserved_name = key
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let reserved_device = matches!(
+        reserved_name.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        reserved_name
+            .strip_prefix(prefix)
+            .is_some_and(|suffix| suffix.len() == 1 && matches!(suffix.as_bytes()[0], b'1'..=b'9'))
+    });
+    let safe = !key.is_empty()
+        && !key.ends_with(['.', ' '])
+        && !reserved_device
+        && !key
+            .chars()
+            .any(|c| c.is_control() || INVALID_CHARS.contains(&c));
+
+    if safe && !key.starts_with(ENCODED_PREFIX) {
+        return key.to_string();
+    }
+
+    let mut encoded = String::with_capacity(ENCODED_PREFIX.len() + key.len() * 2);
+    encoded.push_str(ENCODED_PREFIX);
+    for byte in key.as_bytes() {
+        use std::fmt::Write as _;
+        let _ = write!(encoded, "{byte:02x}");
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::windows_safe_filename;
+
+    #[test]
+    fn windows_safe_filename_preserves_safe_keys() {
+        assert_eq!(windows_safe_filename("credential-id_1"), "credential-id_1");
+    }
+
+    #[test]
+    fn windows_safe_filename_encodes_invalid_and_reserved_names() {
+        assert_eq!(
+            windows_safe_filename("ai:credential:id"),
+            "_encoded_61693a63726564656e7469616c3a6964"
+        );
+        assert_eq!(windows_safe_filename("CON"), "_encoded_434f4e");
+        assert_eq!(windows_safe_filename("key:1"), "_encoded_6b65793a31");
     }
 }
