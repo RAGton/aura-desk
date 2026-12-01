@@ -217,8 +217,7 @@ fn parse_gdbus_u64(output: &str) -> Option<u64> {
     // Examples: "(uint32 12500,)" or "(uint64 42000,)" or "(12500,)"
     output
         .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty())
-        .next_back()
+        .rfind(|s| !s.is_empty())
         .and_then(|digits| digits.parse::<u64>().ok())
 }
 
