@@ -1346,19 +1346,23 @@ export function AppShell() {
               }
               setTopNavHidden((hidden) => !hidden);
             }}
-            title={
-              isSidebar
-                ? sidebarMode === "full"
-                  ? "Recolher barra lateral"
+              title={
+                isSidebar
+                  ? sidebarMode === "full"
+                  ? t("app.collapseSidebar")
                   : sidebarMode === "icons"
-                    ? "Ocultar barra lateral"
-                    : "Mostrar barra lateral"
+                    ? t("app.hideSidebar")
+                    : t("app.showSidebar")
                 : topNavHidden
-                  ? "Mostrar navegação"
-                  : "Ocultar navegação"
+                  ? t("app.showNavigation")
+                  : t("app.hideNavigation")
             }
             aria-label={
-              isSidebar ? "Alternar barra lateral" : topNavHidden ? "Mostrar navegação" : "Ocultar navegação"
+              isSidebar
+                ? t("app.toggleSidebar")
+                : topNavHidden
+                  ? t("app.showNavigation")
+                  : t("app.hideNavigation")
             }
             className="inline-flex items-center justify-center rounded-xl shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
@@ -1369,8 +1373,8 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setTopNavHidden(false)}
-              aria-label="Mostrar navegação"
-              title="Mostrar navegação"
+              aria-label={t("app.showNavigation")}
+              title={t("app.showNavigation")}
               data-testid="app-shell-show-nav"
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
             >
@@ -1390,8 +1394,8 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => setCoreMenuOpen((v) => !v)}
-                  aria-label="Info do núcleo IA"
-                  title="Info do núcleo IA"
+                  aria-label={t("app.aiCoreInfo")}
+                  title={t("app.aiCoreInfo")}
                   className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-800/70 text-slate-400 hover:text-sky-300 hover:bg-slate-700/70 transition-colors cursor-pointer"
                 >
                   <ChevronRight className={`h-3 w-3 transition-transform duration-200 ${coreMenuOpen ? "rotate-90" : ""}`} aria-hidden="true" />
