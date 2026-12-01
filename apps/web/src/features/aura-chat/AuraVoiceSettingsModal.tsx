@@ -105,7 +105,7 @@ export function AuraVoiceSettingsModal({
 
     const onProgress = (event: { payload: VoiceServiceProgress }) => {
       const payload = event.payload;
-      setProgressMessage(payload.message);
+      setProgressMessage(t(payload.message, { defaultValue: payload.message }));
       setStatus(payload.status);
       if (payload.stage === "ready") {
         setProvisioning(false);
@@ -227,7 +227,7 @@ export function AuraVoiceSettingsModal({
     try {
       const outcome = await voiceApi.start();
       if (!outcome.ok) {
-        setEngineError(outcome.message);
+        setEngineError(t(outcome.message, { defaultValue: outcome.message }));
         setProvisioning(false);
       }
     } catch (error) {
