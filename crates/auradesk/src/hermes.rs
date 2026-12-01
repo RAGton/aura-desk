@@ -21,9 +21,9 @@ static ACTIVE_STREAMS: LazyLock<StreamRegistry> =
     LazyLock::new(|| Arc::new(Mutex::new(HashMap::new())));
 
 use auradesk_core::application::chat::ChatService;
-use auradesk_core::domain::ai::NewChatMessage;
 use auradesk_core::application::proposals::ProposalsService;
 use auradesk_core::capabilities::dispatch_capability;
+use auradesk_core::domain::ai::NewChatMessage;
 use auradesk_core::infrastructure::db::Db;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};

@@ -312,7 +312,8 @@ pub async fn hindsight_tags_list(
 }
 
 #[tauri::command]
-pub async fn hindsight_documents_list(    state: State<'_, AppState>,
+pub async fn hindsight_documents_list(
+    state: State<'_, AppState>,
     bank: String,
     query: Option<String>,
     limit: Option<usize>,
@@ -936,15 +937,17 @@ pub async fn agents_run_execute(
 ) -> Result<AgentExecutionSummary, String> {
     let db = db_from(&state);
     tauri::async_runtime::spawn_blocking(move || {
-        let mut loop_inst = AgentLoop::restore_from_db(&db, &run_id)
-            .map_err(|e| format!("restore run: {e}"))?;
+        let mut loop_inst =
+            AgentLoop::restore_from_db(&db, &run_id).map_err(|e| format!("restore run: {e}"))?;
         let mut reg_svc = CapabilityRegistryService::load_unified(&db)
             .map_err(|e| format!("load capabilities: {e}"))?;
         let mut executor = RegistryToolExecutor::with_db(reg_svc.registry_mut(), &db);
         let summary = loop_inst
             .run(&mut executor)
             .map_err(|e| format!("run agent: {e}"))?;
-        loop_inst.persist_to_db(&db).map_err(|e| format!("persist run: {e}"))?;
+        loop_inst
+            .persist_to_db(&db)
+            .map_err(|e| format!("persist run: {e}"))?;
         Ok(summary)
     })
     .await
@@ -958,8 +961,8 @@ pub async fn agents_run_resume(
 ) -> Result<AgentExecutionSummary, String> {
     let db = db_from(&state);
     tauri::async_runtime::spawn_blocking(move || {
-        let mut loop_inst = AgentLoop::restore_from_db(&db, &run_id)
-            .map_err(|e| format!("restore run: {e}"))?;
+        let mut loop_inst =
+            AgentLoop::restore_from_db(&db, &run_id).map_err(|e| format!("restore run: {e}"))?;
         loop_inst.approve_pending_steps();
         loop_inst.resume();
         let mut reg_svc = CapabilityRegistryService::load_unified(&db)
@@ -968,7 +971,9 @@ pub async fn agents_run_resume(
         let summary = loop_inst
             .run(&mut executor)
             .map_err(|e| format!("run agent: {e}"))?;
-        loop_inst.persist_to_db(&db).map_err(|e| format!("persist run: {e}"))?;
+        loop_inst
+            .persist_to_db(&db)
+            .map_err(|e| format!("persist run: {e}"))?;
         Ok(summary)
     })
     .await

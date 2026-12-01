@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const globalsCss = fs.readFileSync(
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), "globals.css"),
   "utf8"
-);
+).replace(/\r\n/g, "\n");
 
 /** Extracts the body of a CSS rule that starts with the given selector. */
 function ruleBody(css: string, selector: string): string {

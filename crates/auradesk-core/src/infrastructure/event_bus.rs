@@ -1,9 +1,9 @@
 //! In-memory and persisted event bus with deduplication and normalized plugin event distribution.
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
 
 use crate::domain::plugin::NormalizedPluginEvent;
 
@@ -13,7 +13,10 @@ pub enum EventDispatchResult {
     /// Event accepted as new.
     Accepted(NormalizedPluginEvent),
     /// Event was deduplicated and ignored.
-    Deduplicated { event_id: String },
+    Deduplicated {
+        /// Identifier of the duplicate event.
+        event_id: String,
+    },
 }
 
 /// In-memory deduplicating event bus.
@@ -43,7 +46,10 @@ impl EventBus {
 
     /// Generate deduplication key for an event.
     fn dedup_key(event: &NormalizedPluginEvent) -> String {
-        format!("{}:{}:{}", event.plugin_id, event.event_type, event.resource_id)
+        format!(
+            "{}:{}:{}",
+            event.plugin_id, event.event_type, event.resource_id
+        )
     }
 
     /// Publish an event. Deduplicates if seen recently.

@@ -38,6 +38,7 @@ const BUILTIN_ALLOWLIST: &[&str] = &[
     "INFO:",
     "WARN:",
     "ERROR:",
+    "console.error",
 ];
 
 /// A quoted literal that looks like human-readable copy: it starts with a
@@ -160,13 +161,25 @@ fn check_file(
     violations: &mut Vec<String>,
 ) -> std::io::Result<()> {
     let content = fs::read_to_string(path)?;
+    let is_rust = path.extension().and_then(|s| s.to_str()) == Some("rs");
+    let mut skipping_test_module = false;
     for (i, line) in content.lines().enumerate() {
+        if is_rust && line.trim() == "#[cfg(test)]" {
+            skipping_test_module = true;
+            continue;
+        }
+        if skipping_test_module {
+            if line == "}" {
+                skipping_test_module = false;
+            }
+            continue;
+        }
         if allowlist.iter().any(|p| line.contains(p.as_str())) {
             continue;
         }
         // A comment is not copy.
         let trimmed = line.trim_start();
-        if trimmed.starts_with("//") || trimmed.starts_with("///") || trimmed.starts_with('*') {
+        if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
             continue;
         }
         for m in re.find_iter(line) {

@@ -35,7 +35,7 @@ pub fn voice_service_start(app: AppHandle) -> VoiceServiceOutcome {
             message: status
                 .detail
                 .clone()
-                .unwrap_or_else(|| "Runtime de contêiner indisponível.".to_string()),
+                .unwrap_or_else(|| "hermes.voiceServiceRuntimeUnavailable".to_string()),
             status,
         };
     };
@@ -67,7 +67,7 @@ pub fn voice_service_start(app: AppHandle) -> VoiceServiceOutcome {
                 message: result
                     .clone()
                     .err()
-                    .unwrap_or_else(|| "Serviço de voz pronto.".to_string()),
+                    .unwrap_or_else(|| "hermes.voiceProgress.ready".to_string()),
                 status: status.clone(),
             },
         );
@@ -75,7 +75,7 @@ pub fn voice_service_start(app: AppHandle) -> VoiceServiceOutcome {
 
     VoiceServiceOutcome {
         ok: true,
-        message: "Provisionamento do serviço de voz iniciado.".to_string(),
+        message: "hermes.voiceProvisioningStarted".to_string(),
         status: voice_status(),
     }
 }
@@ -86,7 +86,7 @@ pub fn voice_service_stop() -> VoiceServiceOutcome {
     let Some((_, runtime_path)) = detect_runtime() else {
         return VoiceServiceOutcome {
             ok: false,
-            message: "Runtime de contêiner indisponível.".to_string(),
+            message: "hermes.voiceServiceRuntimeUnavailable".to_string(),
             status: voice_status(),
         };
     };
@@ -97,7 +97,7 @@ pub fn voice_service_stop() -> VoiceServiceOutcome {
         ok: result.is_ok() && stt_result.is_ok(),
         message: result
             .err()
-            .unwrap_or_else(|| "Serviço de voz parado.".to_string()),
+            .unwrap_or_else(|| "hermes.voiceServiceStopped".to_string()),
         status: voice_status(),
     }
 }

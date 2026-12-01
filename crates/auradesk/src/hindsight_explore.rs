@@ -1116,7 +1116,10 @@ pub fn tags_list(
     let path = format!("{}/tags", bank_path(bank));
     let mut params: Vec<(&str, String)> = vec![(
         "limit",
-        limit.unwrap_or(DEFAULT_PAGE_LIMIT).clamp(1, MAX_PAGE_LIMIT).to_string(),
+        limit
+            .unwrap_or(DEFAULT_PAGE_LIMIT)
+            .clamp(1, MAX_PAGE_LIMIT)
+            .to_string(),
     )];
     if let Some(q) = query.map(str::trim).filter(|s| !s.is_empty()) {
         params.push(("q", q.to_string()));
@@ -1173,13 +1176,8 @@ pub fn memory_update(
     if payload.is_empty() {
         return Err("memory_update_nothing_to_change".to_string());
     }
-    let raw: Value = patch_json(
-        db,
-        bank,
-        memory_id,
-        &Value::Object(payload),
-    )
-    .map_err(|err| format!("hindsight_memory_update: {err}"))?;
+    let raw: Value = patch_json(db, bank, memory_id, &Value::Object(payload))
+        .map_err(|err| format!("hindsight_memory_update: {err}"))?;
     Ok(memory_detail_from_value(&raw, memory_id))
 }
 
@@ -1195,17 +1193,15 @@ pub fn memory_invalidate(
     reason: Option<&str>,
 ) -> Result<HindsightMemoryDetail, String> {
     let mut payload = serde_json::Map::new();
-    payload.insert("state".to_string(), Value::String("invalidated".to_string()));
+    payload.insert(
+        "state".to_string(),
+        Value::String("invalidated".to_string()),
+    );
     if let Some(r) = reason.map(str::trim).filter(|s| !s.is_empty()) {
         payload.insert("reason".to_string(), Value::String(r.to_string()));
     }
-    let raw: Value = patch_json(
-        db,
-        bank,
-        memory_id,
-        &Value::Object(payload),
-    )
-    .map_err(|err| format!("hindsight_memory_invalidate: {err}"))?;
+    let raw: Value = patch_json(db, bank, memory_id, &Value::Object(payload))
+        .map_err(|err| format!("hindsight_memory_invalidate: {err}"))?;
     Ok(memory_detail_from_value(&raw, memory_id))
 }
 
@@ -1217,13 +1213,8 @@ pub fn memory_restore(
 ) -> Result<HindsightMemoryDetail, String> {
     let mut payload = serde_json::Map::new();
     payload.insert("state".to_string(), Value::String("valid".to_string()));
-    let raw: Value = patch_json(
-        db,
-        bank,
-        memory_id,
-        &Value::Object(payload),
-    )
-    .map_err(|err| format!("hindsight_memory_restore: {err}"))?;
+    let raw: Value = patch_json(db, bank, memory_id, &Value::Object(payload))
+        .map_err(|err| format!("hindsight_memory_restore: {err}"))?;
     Ok(memory_detail_from_value(&raw, memory_id))
 }
 
@@ -1231,11 +1222,7 @@ pub fn memory_restore(
 ///
 /// This is the only destructive memory call the daemon exposes; it cannot be
 /// undone, so the UI asks for a confirmation before calling it.
-pub fn memories_clear(
-    db: &Db,
-    bank: &str,
-    fact_type: Option<&str>,
-) -> Result<Value, String> {
+pub fn memories_clear(db: &Db, bank: &str, fact_type: Option<&str>) -> Result<Value, String> {
     let (client, cfg) = explore_context(db)?;
     let path = format!("{}/memories", bank_path(bank));
     let mut params: Vec<(&str, String)> = Vec::new();
@@ -1303,12 +1290,7 @@ pub fn operation_retry(db: &Db, bank: &str, operation_id: &str) -> Result<bool, 
 }
 
 /// PATCHes a memory unit and returns the daemon's answer.
-fn patch_json(
-    db: &Db,
-    bank: &str,
-    memory_id: &str,
-    payload: &Value,
-) -> Result<Value, String> {
+fn patch_json(db: &Db, bank: &str, memory_id: &str, payload: &Value) -> Result<Value, String> {
     let (client, cfg) = explore_context(db)?;
     let path = format!(
         "{}/memories/{}",
@@ -2501,7 +2483,8 @@ mod tests {
     }
 
     #[test]
-    fn clamps_the_requested_page_size() {        assert_eq!(clamp_limit(None), DEFAULT_PAGE_LIMIT);
+    fn clamps_the_requested_page_size() {
+        assert_eq!(clamp_limit(None), DEFAULT_PAGE_LIMIT);
         assert_eq!(clamp_limit(Some(0)), 1);
         assert_eq!(clamp_limit(Some(10)), 10);
         assert_eq!(clamp_limit(Some(10_000)), MAX_PAGE_LIMIT);

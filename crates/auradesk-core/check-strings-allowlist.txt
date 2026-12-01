@@ -39,6 +39,36 @@ debug_struct(
 # A key name is not copy.
 event.key
 
+# ── Not user-facing: stable labels and external plugin metadata ────────
+# These values are identifiers or metadata supplied to plugin listings.
+Aura Main Session
+Demo Operations Plugin
+AuraDesk Team
+GitHub Community
+
+# Language names use their native spelling in the voice picker.
+English (US)
+English (UK)
+Português (BR)
+
+# ── Not user-facing: agent tool schemas and diagnostics ────────────────
+# Capability descriptions are sent to agents, not rendered as application copy.
+AuraDesk Native (
+External tool '{}' provided by MCP plugin '{}'.
+Arguments for MCP tool
+Activate procedural skill
+Specific instruction or parameters to execute with this skill
+LightRAG Knowledge Base
+Semantic query or technical topic to search in the knowledge base
+Number of entities or snippets to retrieve
+Hindsight Episodic Memory
+Topic or context to recall from memory
+Target bank (e.g. aura-main, estudos, trabalho)
+Plugin is disabled
+AuraDesk Secret (
+No provider could serve the request.
+HTTP {status}:
+
 # ── Not user-facing: SVG path data ─────────────────────────────────────
 # Path data for the logo artwork is geometry, not copy.
 d="M

@@ -324,10 +324,12 @@ impl<'a> AgentToolExecutor for RegistryToolExecutor<'a> {
     fn preflight(&mut self, tool_name: &str) -> Result<ToolExecutionDecision, CoreError> {
         let capability = self.registry.find(tool_name).cloned();
         let Some(db) = self.db.or(self.shared_db.as_deref()) else {
-            return Ok(crate::application::capability_registry::decide_tool_execution(
-                None,
-                capability.as_ref(),
-            ));
+            return Ok(
+                crate::application::capability_registry::decide_tool_execution(
+                    None,
+                    capability.as_ref(),
+                ),
+            );
         };
         ToolPolicyService::new(db).resolve_decision(tool_name, capability.as_ref())
     }
@@ -382,13 +384,13 @@ impl<'a> AgentToolExecutor for RegistryToolExecutor<'a> {
 
         let latency_ms = start.elapsed().as_millis() as u64;
         match &outcome {
-            Ok(_) => self.registry.record_execution(tool_name, true, latency_ms, None),
-            Err(e) => self.registry.record_execution(
-                tool_name,
-                false,
-                latency_ms,
-                Some(e.to_string()),
-            ),
+            Ok(_) => self
+                .registry
+                .record_execution(tool_name, true, latency_ms, None),
+            Err(e) => {
+                self.registry
+                    .record_execution(tool_name, false, latency_ms, Some(e.to_string()))
+            }
         }
         outcome
     }
@@ -867,16 +869,8 @@ impl AgentLoop {
             goal: self.plan.goal.clone(),
             completed_steps: completed_count,
             total_steps: self.plan.steps.len(),
-            final_result: self
-                .plan
-                .steps
-                .last()
-                .and_then(|s| s.output.clone()),
-            error: self
-                .plan
-                .steps
-                .iter()
-                .find_map(|s| s.error.clone()),
+            final_result: self.plan.steps.last().and_then(|s| s.output.clone()),
+            error: self.plan.steps.iter().find_map(|s| s.error.clone()),
             events_count: self.events.len(),
         }
     }
@@ -1057,35 +1051,35 @@ impl AgentLoop {
             row
         };
 
-        let plan: ExecutionPlan = serde_json::from_str::<ExecutionPlan>(&plan_raw).unwrap_or_else(|_| {
-            if let Ok(legacy_steps) = serde_json::from_str::<Vec<AgentPlanStep>>(&plan_raw) {
-                let mut built = ExecutionPlan::new(&id, &goal);
-                let mut prev_id: Option<String> = None;
-                for s in legacy_steps {
-                    let sid = format!("step-{}", s.step);
-                    let mut step = PlanStep::new(
-                        sid.clone(),
-                        s.step,
-                        s.action,
-                        s.agent_role,
-                        Some(s.tool_name),
-                        json!({ "goal": goal, "sessionId": session_id }),
-                    );
-                    step.requires_approval = s.requires_approval;
-                    if let Some(prev) = prev_id {
-                        step.dependencies.push(prev);
+        let plan: ExecutionPlan =
+            serde_json::from_str::<ExecutionPlan>(&plan_raw).unwrap_or_else(|_| {
+                if let Ok(legacy_steps) = serde_json::from_str::<Vec<AgentPlanStep>>(&plan_raw) {
+                    let mut built = ExecutionPlan::new(&id, &goal);
+                    let mut prev_id: Option<String> = None;
+                    for s in legacy_steps {
+                        let sid = format!("step-{}", s.step);
+                        let mut step = PlanStep::new(
+                            sid.clone(),
+                            s.step,
+                            s.action,
+                            s.agent_role,
+                            Some(s.tool_name),
+                            json!({ "goal": goal, "sessionId": session_id }),
+                        );
+                        step.requires_approval = s.requires_approval;
+                        if let Some(prev) = prev_id {
+                            step.dependencies.push(prev);
+                        }
+                        prev_id = Some(sid);
+                        built.add_step(step);
                     }
-                    prev_id = Some(sid);
-                    built.add_step(step);
+                    built
+                } else {
+                    ExecutionPlan::new(&id, &goal)
                 }
-                built
-            } else {
-                ExecutionPlan::new(&id, &goal)
-            }
-        });
+            });
 
-        let tool_calls: Vec<Value> =
-            serde_json::from_str(&tool_calls_raw).unwrap_or_default();
+        let tool_calls: Vec<Value> = serde_json::from_str(&tool_calls_raw).unwrap_or_default();
 
         let status = match status_raw.as_str() {
             "planned" => AgentExecutionStatus::Planned,
@@ -1206,10 +1200,8 @@ impl AgentRunService {
             // again and waits for its own decision.
             loop_inst.resume();
             let mut registry = CapabilityRegistryService::load_unified(&self.db)?;
-            let mut executor = RegistryToolExecutor::with_shared_db(
-                registry.registry_mut(),
-                Arc::clone(&self.db),
-            );
+            let mut executor =
+                RegistryToolExecutor::with_shared_db(registry.registry_mut(), Arc::clone(&self.db));
             loop_inst.run(&mut executor)?;
         }
 
@@ -1256,7 +1248,8 @@ impl AgentRunService {
 
         let mut events = Vec::new();
         for row in rows {
-            events.push(row.map_err(|e| CoreError::internal(format!("agent events list row: {e}")))?);
+            events
+                .push(row.map_err(|e| CoreError::internal(format!("agent events list row: {e}")))?);
         }
         Ok(events)
     }

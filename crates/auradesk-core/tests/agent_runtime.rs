@@ -50,7 +50,13 @@ fn happy_path_executes_multi_step_plan_to_completion() {
     step3.dependencies.push("step-2".to_string());
     plan.add_step(step3);
 
-    let mut agent = AgentLoop::new("run-1", None, "orchestrator", plan, AgentLoopConfig::default());
+    let mut agent = AgentLoop::new(
+        "run-1",
+        None,
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
 
     let mut executor = MockToolExecutor::new(|tool, _args| match tool {
         "list_tasks" => Ok(json!({ "tasks": [] })),
@@ -66,7 +72,8 @@ fn happy_path_executes_multi_step_plan_to_completion() {
     assert!(agent.plan.is_successful());
 
     // Verify events sequence
-    let event_types: Vec<AgentEventType> = agent.events.iter().map(|e| e.event_type.clone()).collect();
+    let event_types: Vec<AgentEventType> =
+        agent.events.iter().map(|e| e.event_type.clone()).collect();
     assert!(event_types.contains(&AgentEventType::RunStarted));
     assert!(event_types.contains(&AgentEventType::StepStarted));
     assert!(event_types.contains(&AgentEventType::ToolInvoked));
@@ -88,9 +95,11 @@ fn tool_error_recovers_via_retry_before_succeeding() {
     );
     plan.add_step(step);
 
-    let mut config = AgentLoopConfig::default();
-    config.max_retries_per_step = 2;
-    config.auto_retry_errors = true;
+    let config = AgentLoopConfig {
+        max_retries_per_step: 2,
+        auto_retry_errors: true,
+        ..AgentLoopConfig::default()
+    };
 
     let mut agent = AgentLoop::new("run-2", None, "orchestrator", plan, config);
 
@@ -132,7 +141,13 @@ fn cancellation_handle_halts_loop_gracefully() {
         plan.add_step(s);
     }
 
-    let mut agent = AgentLoop::new("run-3", None, "orchestrator", plan, AgentLoopConfig::default());
+    let mut agent = AgentLoop::new(
+        "run-3",
+        None,
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
     let cancel = agent.cancel_handle();
 
     let mut executor = MockToolExecutor::new(|_tool, _args| Ok(json!({ "ok": true })));
@@ -168,7 +183,13 @@ fn approval_gating_pauses_execution_and_resumes_cleanly() {
     step.requires_approval = true;
     plan.add_step(step);
 
-    let mut agent = AgentLoop::new("run-4", None, "orchestrator", plan, AgentLoopConfig::default());
+    let mut agent = AgentLoop::new(
+        "run-4",
+        None,
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
     let mut executor = MockToolExecutor::new(|_tool, _args| Ok(json!({ "deleted": true })));
 
     // First step attempts to execute, but gates on approval
@@ -180,7 +201,11 @@ fn approval_gating_pauses_execution_and_resumes_cleanly() {
     assert_eq!(gated_step.status, PlanStepStatus::AwaitingApproval);
 
     // User approves in UI: remove approval gate and resume
-    agent.plan.get_step_mut("step-del").unwrap().requires_approval = false;
+    agent
+        .plan
+        .get_step_mut("step-del")
+        .unwrap()
+        .requires_approval = false;
     agent.plan.get_step_mut("step-del").unwrap().status = PlanStepStatus::Pending;
     agent.resume();
     assert_eq!(agent.status, AgentExecutionStatus::Running);
@@ -215,7 +240,13 @@ fn persists_and_restores_from_sqlite_database() {
     s2.dependencies.push("s1".to_string());
     plan.add_step(s2);
 
-    let mut agent = AgentLoop::new("run-persisted-1", Some("sess-1".into()), "orchestrator", plan, AgentLoopConfig::default());
+    let mut agent = AgentLoop::new(
+        "run-persisted-1",
+        Some("sess-1".into()),
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
     let mut executor = MockToolExecutor::new(|_tool, _args| Ok(json!({ "step": "done" })));
 
     // Execute first step
@@ -246,7 +277,11 @@ fn persists_and_restores_from_sqlite_database() {
 #[test]
 fn agent_loop_integrates_with_unified_capability_registry() {
     let db = Db::open_in_memory().unwrap();
-    let mut reg_service = auradesk_core::application::capability_registry::CapabilityRegistryService::load_unified(&db).unwrap();
+    let mut reg_service =
+        auradesk_core::application::capability_registry::CapabilityRegistryService::load_unified(
+            &db,
+        )
+        .unwrap();
 
     let mut plan = ExecutionPlan::new("plan-reg", "Teste integrado com CapabilityRegistry");
     plan.add_step(PlanStep::new(
@@ -258,7 +293,13 @@ fn agent_loop_integrates_with_unified_capability_registry() {
         json!({}),
     ));
 
-    let mut agent = AgentLoop::new("run-reg-1", None, "orchestrator", plan, AgentLoopConfig::default());
+    let mut agent = AgentLoop::new(
+        "run-reg-1",
+        None,
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
     let mut executor = auradesk_core::application::agent_runtime::RegistryToolExecutor::with_db(
         reg_service.registry_mut(),
         &db,
@@ -280,8 +321,10 @@ fn plan_goal_restores_executes_real_tools_and_preserves_ui_steps() {
     assert!(!planned.plan.is_empty());
 
     let mut reg_service =
-        auradesk_core::application::capability_registry::CapabilityRegistryService::load_unified(&db)
-            .unwrap();
+        auradesk_core::application::capability_registry::CapabilityRegistryService::load_unified(
+            &db,
+        )
+        .unwrap();
     let mut restored = AgentLoop::restore_from_db(&db, &planned.id).unwrap();
     assert_eq!(restored.plan.steps.len(), planned.plan.len());
 
@@ -374,7 +417,8 @@ fn the_event_trail_is_persisted_and_read_back() {
         AgentLoopConfig::default(),
     );
 
-    let mut executor = MockToolExecutor::new(|tool, _args| Ok(json!({ "tool": tool, "tasks": [] })));
+    let mut executor =
+        MockToolExecutor::new(|tool, _args| Ok(json!({ "tool": tool, "tasks": [] })));
     agent.run(&mut executor).unwrap();
     agent.persist_to_db(&db).unwrap();
 
@@ -382,10 +426,7 @@ fn the_event_trail_is_persisted_and_read_back() {
         .list_events(Some("run-events"), 100)
         .unwrap();
 
-    assert!(
-        !events.is_empty(),
-        "the event trail must survive the run"
-    );
+    assert!(!events.is_empty(), "the event trail must survive the run");
     let kinds: Vec<&str> = events.iter().map(|e| e.event_type.as_str()).collect();
     assert!(
         kinds.contains(&"run_started"),

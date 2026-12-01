@@ -1426,8 +1426,7 @@ fn parse_agent_plan_steps(raw: &str) -> Vec<AgentPlanStep> {
     if let Ok(steps) = serde_json::from_str::<Vec<AgentPlanStep>>(raw) {
         return steps;
     }
-    if let Ok(exec_plan) =
-        serde_json::from_str::<crate::domain::agent_runtime::ExecutionPlan>(raw)
+    if let Ok(exec_plan) = serde_json::from_str::<crate::domain::agent_runtime::ExecutionPlan>(raw)
     {
         return exec_plan
             .steps
@@ -1459,18 +1458,11 @@ fn command_exists_on_host(cmd: &str) -> bool {
     };
     std::env::split_paths(&path_env).any(|dir| {
         let p = dir.join(trimmed);
-        if p.is_file() {
-            return true;
-        }
-        #[cfg(target_os = "windows")]
-        {
-            for ext in ["exe", "cmd", "bat"] {
-                if dir.join(format!("{trimmed}.{ext}")).is_file() {
-                    return true;
-                }
-            }
-        }
-        false
+        p.is_file()
+            || (cfg!(target_os = "windows")
+                && ["exe", "cmd", "bat"]
+                    .iter()
+                    .any(|ext| dir.join(format!("{trimmed}.{ext}")).is_file()))
     })
 }
 

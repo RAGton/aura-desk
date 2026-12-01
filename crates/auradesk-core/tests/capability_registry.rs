@@ -3,7 +3,9 @@
 //! Run with: cargo test -p auradesk-core --test capability_registry
 
 use auradesk_core::application::agents::{AgentSkillRecord, McpPluginRecord};
-use auradesk_core::application::capability_registry::{CapabilityRegistry, CapabilityRegistryService};
+use auradesk_core::application::capability_registry::{
+    CapabilityRegistry, CapabilityRegistryService,
+};
 use auradesk_core::domain::capability_registry::ToolSelectionCriteria;
 use auradesk_core::infrastructure::db::Db;
 use auradesk_core::CoreError;
@@ -85,16 +87,22 @@ fn contextual_selection_prunes_catalog_by_intent() {
     assert!(!selected_tasks.is_empty());
     assert!(selected_tasks.len() <= 4);
 
-    let names: Vec<&str> = selected_tasks.iter().map(|s| s.capability.name.as_str()).collect();
+    let names: Vec<&str> = selected_tasks
+        .iter()
+        .map(|s| s.capability.name.as_str())
+        .collect();
     assert!(
-        names.iter().any(|n| n.contains("task") || n.contains("kanban")),
+        names
+            .iter()
+            .any(|n| n.contains("task") || n.contains("kanban")),
         "expected task or kanban tools to be contextually selected, got: {:?}",
         names
     );
 
     // Intent: Memory & Recall
     let criteria_memory = ToolSelectionCriteria {
-        intent: "o que foi que decidimos na conversa anterior sobre o banco de memória?".to_string(),
+        intent: "o que foi que decidimos na conversa anterior sobre o banco de memória?"
+            .to_string(),
         max_tools: 3,
         max_schema_tokens: 2000,
         required_tools: vec![],
@@ -102,7 +110,9 @@ fn contextual_selection_prunes_catalog_by_intent() {
     };
     let selected_memory = reg.select_for_intent(&criteria_memory);
     assert!(!selected_memory.is_empty());
-    assert!(selected_memory.iter().any(|s| s.capability.name == "hindsight_memory_recall"));
+    assert!(selected_memory
+        .iter()
+        .any(|s| s.capability.name == "hindsight_memory_recall"));
 
     // Intent: Search code/project
     let criteria_code = ToolSelectionCriteria {
@@ -113,7 +123,9 @@ fn contextual_selection_prunes_catalog_by_intent() {
         allowed_sources: None,
     };
     let selected_code = reg.select_for_intent(&criteria_code);
-    assert!(selected_code.iter().any(|s| s.capability.name == "lightrag_knowledge_search"));
+    assert!(selected_code
+        .iter()
+        .any(|s| s.capability.name == "lightrag_knowledge_search"));
 }
 
 #[test]
@@ -133,7 +145,9 @@ fn contextual_selection_honors_required_tools_and_caps() {
     let selected = reg.select_for_intent(&criteria);
     assert!(selected.len() <= 3);
     assert!(
-        selected.iter().any(|s| s.capability.name == "pomodoro_status" && s.is_required),
+        selected
+            .iter()
+            .any(|s| s.capability.name == "pomodoro_status" && s.is_required),
         "required tool must be present in selected set"
     );
 }
@@ -144,9 +158,7 @@ fn isolated_execution_catches_errors_and_tracks_metrics_without_crashing() {
     reg.register_builtin_tools();
 
     // 1. Successful execution
-    let res_ok = reg.execute_isolated("list_tasks", json!({}), |_| {
-        Ok(json!({ "tasks": [] }))
-    });
+    let res_ok = reg.execute_isolated("list_tasks", json!({}), |_| Ok(json!({ "tasks": [] })));
     assert!(res_ok.success);
     assert!(res_ok.error.is_none());
 

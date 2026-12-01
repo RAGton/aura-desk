@@ -55,7 +55,11 @@ pub fn desktop_set_tray_live_voice(app: AppHandle, active: bool) -> Result<(), S
     if let Some(tray_live) = app.try_state::<crate::runtime::TrayLiveMenu>() {
         if let Ok(guard) = tray_live.0.lock() {
             if let Some(item) = guard.as_ref() {
-                let key = if active { "tray.live_off" } else { "tray.live_on" };
+                let key = if active {
+                    "tray.live_off"
+                } else {
+                    "tray.live_on"
+                };
                 let _ = item.set_text(auradesk_core::i18n::t(key));
             }
         }

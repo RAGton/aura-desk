@@ -1,13 +1,13 @@
 //! Application service for managing private plugins, permissions, audit logging and settings.
 
-use std::path::{Path, PathBuf};
 use chrono::Utc;
 use rusqlite::params;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use crate::domain::plugin::{
-    NormalizedPluginEvent, PluginAuditEntry, PluginManifest,
-    PluginPermissionRecord, PluginRecord, SUPPORTED_CONTRACT_VERSION,
+    NormalizedPluginEvent, PluginAuditEntry, PluginManifest, PluginPermissionRecord, PluginRecord,
+    SUPPORTED_CONTRACT_VERSION,
 };
 use crate::infrastructure::db::{Db, DbError};
 use crate::infrastructure::event_bus::{EventBus, EventDispatchResult};
@@ -46,10 +46,15 @@ pub fn expand_user_path(path: &str) -> PathBuf {
 
 /// Input for executing an action through a plugin.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct ExecutePluginActionInput {    pub plugin_id: String,
+pub struct ExecutePluginActionInput {
+    /// Plugin identifier.
+    pub plugin_id: String,
+    /// Action name.
     pub action: String,
+    /// Action input parameters.
     pub params: serde_json::Value,
     #[serde(default)]
+    /// Whether the user confirmed the action.
     pub confirmed_by_user: bool,
 }
 
@@ -107,9 +112,8 @@ impl<'a> PluginManager<'a> {
             ));
         }
 
-        let content = std::fs::read_to_string(&manifest_path).map_err(|e| {
-            CoreError::internal(format!("failed to read plugin.json: {e}"))
-        })?;
+        let content = std::fs::read_to_string(&manifest_path)
+            .map_err(|e| CoreError::internal(format!("failed to read plugin.json: {e}")))?;
 
         let manifest: PluginManifest = serde_json::from_str(&content).map_err(|e| {
             CoreError::validation("plugin.json", format!("invalid plugin.json: {e}"))
@@ -135,9 +139,8 @@ impl<'a> PluginManager<'a> {
             return Ok(list);
         }
 
-        let entries = std::fs::read_dir(&self.plugins_dir).map_err(|e| {
-            CoreError::internal(format!("failed to read plugins dir: {e}"))
-        })?;
+        let entries = std::fs::read_dir(&self.plugins_dir)
+            .map_err(|e| CoreError::internal(format!("failed to read plugins dir: {e}")))?;
 
         for entry in entries.flatten() {
             let path = entry.path();
@@ -155,7 +158,10 @@ impl<'a> PluginManager<'a> {
     pub fn install_from_git(&self, repo_url: &str) -> Result<PluginRecord, CoreError> {
         let clean_url = repo_url.trim();
         if clean_url.is_empty() {
-            return Err(CoreError::validation("url", "repository URL cannot be empty"));
+            return Err(CoreError::validation(
+                "url",
+                "repository URL cannot be empty",
+            ));
         }
 
         // Derive directory name from URL (e.g. https://github.com/org/repo -> repo)
@@ -163,12 +169,11 @@ impl<'a> PluginManager<'a> {
             .trim_end_matches('/')
             .trim_end_matches(".git")
             .split('/')
-            .last()
+            .next_back()
             .unwrap_or("plugin-repo");
 
-        std::fs::create_dir_all(&self.plugins_dir).map_err(|e| {
-            CoreError::internal(format!("failed to create plugins dir: {e}"))
-        })?;
+        std::fs::create_dir_all(&self.plugins_dir)
+            .map_err(|e| CoreError::internal(format!("failed to create plugins dir: {e}")))?;
 
         let target_dir = self.plugins_dir.join(repo_name);
 
@@ -181,7 +186,9 @@ impl<'a> PluginManager<'a> {
                 .arg("--ff-only")
                 .status();
             if let Err(e) = pull_status {
-                return Err(CoreError::internal(format!("failed to git pull plugin: {e}")));
+                return Err(CoreError::internal(format!(
+                    "failed to git pull plugin: {e}"
+                )));
             }
         } else {
             // Clone
@@ -391,8 +398,12 @@ impl<'a> PluginManager<'a> {
 
         if !enabled {
             // Disabling revokes local credentials immediately
-            let _ = self.secret_store.delete_secret(&format!("{plugin_id}:token"));
-            let _ = self.secret_store.delete_secret(&format!("{plugin_id}:credentials"));
+            let _ = self
+                .secret_store
+                .delete_secret(&format!("{plugin_id}:token"));
+            let _ = self
+                .secret_store
+                .delete_secret(&format!("{plugin_id}:credentials"));
         }
 
         drop(conn);
@@ -438,7 +449,11 @@ impl<'a> PluginManager<'a> {
 
         self.record_audit_log(
             plugin_id,
-            if granted { "grant_permission" } else { "revoke_permission" },
+            if granted {
+                "grant_permission"
+            } else {
+                "revoke_permission"
+            },
             permission,
             "success",
             true,
@@ -457,7 +472,9 @@ impl<'a> PluginManager<'a> {
         let conn = self.db.reader();
 
         let mut stmt = conn
-            .prepare("SELECT granted FROM plugin_permissions WHERE plugin_id = ?1 AND permission = ?2")
+            .prepare(
+                "SELECT granted FROM plugin_permissions WHERE plugin_id = ?1 AND permission = ?2",
+            )
             .map_err(DbError::from)?;
 
         let mut rows = stmt
@@ -570,12 +587,18 @@ impl<'a> PluginManager<'a> {
     }
 
     /// Ingest a normalized event from a plugin, verifying the plugin is enabled and publishing to EventBus.
-    pub fn ingest_event(&self, event: NormalizedPluginEvent) -> Result<EventDispatchResult, CoreError> {
+    pub fn ingest_event(
+        &self,
+        event: NormalizedPluginEvent,
+    ) -> Result<EventDispatchResult, CoreError> {
         let plugin = self.get_plugin(&event.plugin_id)?;
         if !plugin.enabled {
             return Err(CoreError::validation(
                 "plugin",
-                format!("cannot ingest event: plugin '{}' is disabled", event.plugin_id),
+                format!(
+                    "cannot ingest event: plugin '{}' is disabled",
+                    event.plugin_id
+                ),
             ));
         }
 
@@ -663,21 +686,33 @@ impl<'a> PluginManager<'a> {
     }
 
     /// Set a secret token/credential for a plugin in the SecretStore (never SQLite).
-    pub fn set_plugin_secret(&self, plugin_id: &str, secret_key: &str, secret_value: &str) -> Result<(), CoreError> {
-        self.secret_store.set_secret(&format!("{plugin_id}:{secret_key}"), secret_value)
+    pub fn set_plugin_secret(
+        &self,
+        plugin_id: &str,
+        secret_key: &str,
+        secret_value: &str,
+    ) -> Result<(), CoreError> {
+        self.secret_store
+            .set_secret(&format!("{plugin_id}:{secret_key}"), secret_value)
     }
 
     /// Check if a secret exists for a plugin without revealing it.
     pub fn has_plugin_secret(&self, plugin_id: &str, secret_key: &str) -> Result<bool, CoreError> {
-        let sec = self.secret_store.get_secret(&format!("{plugin_id}:{secret_key}"))?;
+        let sec = self
+            .secret_store
+            .get_secret(&format!("{plugin_id}:{secret_key}"))?;
         Ok(sec.is_some())
     }
 
     /// Uninstall a plugin, revoking credentials and removing records.
     pub fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), CoreError> {
         // 1. Revoke secrets immediately
-        let _ = self.secret_store.delete_secret(&format!("{plugin_id}:token"));
-        let _ = self.secret_store.delete_secret(&format!("{plugin_id}:credentials"));
+        let _ = self
+            .secret_store
+            .delete_secret(&format!("{plugin_id}:token"));
+        let _ = self
+            .secret_store
+            .delete_secret(&format!("{plugin_id}:credentials"));
 
         // 2. Remove DB records (CASCADE handles permissions and settings)
         let conn = self.db.writer();
