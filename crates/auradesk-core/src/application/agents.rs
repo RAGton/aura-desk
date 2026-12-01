@@ -1426,8 +1426,7 @@ fn parse_agent_plan_steps(raw: &str) -> Vec<AgentPlanStep> {
     if let Ok(steps) = serde_json::from_str::<Vec<AgentPlanStep>>(raw) {
         return steps;
     }
-    if let Ok(exec_plan) =
-        serde_json::from_str::<crate::domain::agent_runtime::ExecutionPlan>(raw)
+    if let Ok(exec_plan) = serde_json::from_str::<crate::domain::agent_runtime::ExecutionPlan>(raw)
     {
         return exec_plan
             .steps
