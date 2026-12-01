@@ -892,7 +892,7 @@ impl<'a> ProviderRegistry<'a> {
 
         // The priority of the provider comes first, then the priority of the
         // credential: the credential list is already sorted by the service.
-        candidates.sort_by(|a, b| a.priority.cmp(&b.priority));
+        candidates.sort_by_key(|a| a.priority);
         Ok(candidates)
     }
 
