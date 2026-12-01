@@ -713,10 +713,10 @@ fn compute_relevance_score(tool: &UnifiedCapability, intent_tokens: &[String]) -
                     score += 150;
                 }
             }
-            "arquivo" | "codigo" | "projeto" | "busca" | "rag" | "lightrag" => {
-                if tool.name.contains("lightrag") || name_norm.contains("project") {
-                    score += 120;
-                }
+            "arquivo" | "codigo" | "projeto" | "busca" | "rag" | "lightrag"
+                if tool.name.contains("lightrag") || name_norm.contains("project") =>
+            {
+                score += 120;
             }
             _ => {}
         }
