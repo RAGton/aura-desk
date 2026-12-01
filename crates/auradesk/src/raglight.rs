@@ -276,12 +276,7 @@ fn env_str(name: &str) -> Option<String> {
 
 /// Reads a boolean from the environment.
 fn env_bool(name: &str) -> Option<bool> {
-    env_str(name).map(|v| {
-        matches!(
-            v.to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        )
-    })
+    env_str(name).map(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
 }
 
 /// The stored value of a setting, or `None` when it was never written.
@@ -484,9 +479,7 @@ pub fn is_venv_installed(data_dir: &Path) -> bool {
         return false;
     }
     venv_site_packages_dirs(data_dir).into_iter().any(|sp| {
-        sp.join("raglight").is_dir()
-            && sp.join("fastapi").is_dir()
-            && sp.join("uvicorn").is_dir()
+        sp.join("raglight").is_dir() && sp.join("fastapi").is_dir() && sp.join("uvicorn").is_dir()
     })
 }
 
@@ -541,7 +534,13 @@ fn detect_system_python_cmd() -> Option<(String, Vec<String>)> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let candidates = ["python3.12", "python3.11", "python3.13", "python3", "python"];
+        let candidates = [
+            "python3.12",
+            "python3.11",
+            "python3.13",
+            "python3",
+            "python",
+        ];
         find_in_path(&candidates).map(|bin| (bin, Vec::new()))
     }
 }
@@ -1995,7 +1994,8 @@ mod tests {
     }
 
     #[test]
-    fn writes_managed_raglight_config_and_server_script() {        let db = Db::open_in_memory().unwrap();
+    fn writes_managed_raglight_config_and_server_script() {
+        let db = Db::open_in_memory().unwrap();
         let cfg = load_config(&db);
         let tmp =
             std::env::temp_dir().join(format!("auradesk_raglight_test_{}", std::process::id()));
@@ -2076,7 +2076,10 @@ mod tests {
         fs::create_dir_all(py.parent().unwrap()).unwrap();
         fs::write(&py, "").unwrap();
         #[cfg(target_os = "windows")]
-        let sp = raglight_root(&base).join(".venv").join("Lib").join("site-packages");
+        let sp = raglight_root(&base)
+            .join(".venv")
+            .join("Lib")
+            .join("site-packages");
         #[cfg(not(target_os = "windows"))]
         let sp = raglight_root(&base)
             .join(".venv")
