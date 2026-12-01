@@ -146,7 +146,13 @@ pub struct ToolUsageMetrics {
 
 impl ToolUsageMetrics {
     /// Update usage metrics with the outcome of a new invocation.
-    pub fn record_call(&mut self, success: bool, latency_ms: u64, error: Option<String>, now_iso: &str) {
+    pub fn record_call(
+        &mut self,
+        success: bool,
+        latency_ms: u64,
+        error: Option<String>,
+        now_iso: &str,
+    ) {
         self.call_count += 1;
         if success {
             self.success_count += 1;
