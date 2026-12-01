@@ -78,9 +78,15 @@ impl CapabilityRegistry {
             let is_approval = cap.name == "approve_proposal" || cap.name == "reject_proposal";
 
             let (permission, approval_policy) = if is_propose {
-                (CapabilityPermission::RequireApproval, ApprovalPolicy::ProposeApprove)
+                (
+                    CapabilityPermission::RequireApproval,
+                    ApprovalPolicy::ProposeApprove,
+                )
             } else if is_approval {
-                (CapabilityPermission::RequireApproval, ApprovalPolicy::RequireExplicitConfirm)
+                (
+                    CapabilityPermission::RequireApproval,
+                    ApprovalPolicy::RequireExplicitConfirm,
+                )
             } else {
                 (CapabilityPermission::Auto, ApprovalPolicy::AlwaysAllow)
             };
@@ -121,11 +127,7 @@ impl CapabilityRegistry {
 
             for tool_name in &plugin.discovered_tools {
                 let id = format!("mcp:{}:{}", plugin.slug, tool_name);
-                let tags = vec![
-                    "mcp".to_string(),
-                    plugin.slug.clone(),
-                    tool_name.clone(),
-                ];
+                let tags = vec!["mcp".to_string(), plugin.slug.clone(), tool_name.clone()];
 
                 let unified = UnifiedCapability {
                     id,
@@ -280,11 +282,8 @@ impl CapabilityRegistry {
     /// 5. Respects `max_schema_tokens` budget.
     pub fn select_for_intent(&self, criteria: &ToolSelectionCriteria) -> Vec<SelectedCapability> {
         let intent_tokens = tokenize(&criteria.intent);
-        let required_set: HashSet<&str> = criteria
-            .required_tools
-            .iter()
-            .map(String::as_str)
-            .collect();
+        let required_set: HashSet<&str> =
+            criteria.required_tools.iter().map(String::as_str).collect();
 
         let mut scored: Vec<SelectedCapability> = Vec::new();
 
@@ -326,7 +325,12 @@ impl CapabilityRegistry {
             b.is_required
                 .cmp(&a.is_required)
                 .then_with(|| b.relevance_score.cmp(&a.relevance_score))
-                .then_with(|| b.capability.metrics.call_count.cmp(&a.capability.metrics.call_count))
+                .then_with(|| {
+                    b.capability
+                        .metrics
+                        .call_count
+                        .cmp(&a.capability.metrics.call_count)
+                })
         });
 
         // Apply max_tools and schema token budget limits
@@ -366,10 +370,7 @@ impl CapabilityRegistry {
         let tool_meta = self.find(tool_id_or_name).cloned();
         let (id, name) = match &tool_meta {
             Some(t) => (t.id.clone(), t.name.clone()),
-            None => (
-                tool_id_or_name.to_string(),
-                tool_id_or_name.to_string(),
-            ),
+            None => (tool_id_or_name.to_string(), tool_id_or_name.to_string()),
         };
 
         let result = handler(input);
@@ -377,7 +378,11 @@ impl CapabilityRegistry {
 
         let (success, output, err_str) = match result {
             Ok(val) => (true, val, None),
-            Err(e) => (false, json!({ "error": e.to_string() }), Some(e.to_string())),
+            Err(e) => (
+                false,
+                json!({ "error": e.to_string() }),
+                Some(e.to_string()),
+            ),
         };
 
         self.record_execution(&id, success, latency_ms, err_str.clone());
@@ -427,7 +432,8 @@ impl CapabilityRegistry {
             None => tool_id_or_name.to_string(),
         };
         if let Some(tool) = self.find_mut(&id) {
-            tool.metrics.record_call(success, latency_ms, error, &now_iso);
+            tool.metrics
+                .record_call(success, latency_ms, error, &now_iso);
         }
     }
 }
@@ -491,9 +497,11 @@ impl<'a> ToolPolicyService<'a> {
             .map_err(|e| CoreError::internal(format!("tool policy query: {e}")))?;
 
         match rows.next() {
-            Some(row) => Ok(Some(
-                row.map_err(|e| CoreError::internal(format!("tool policy row: {e}")))?,
-            )),
+            Some(row) => {
+                Ok(Some(row.map_err(|e| {
+                    CoreError::internal(format!("tool policy row: {e}"))
+                })?))
+            }
             None => Ok(None),
         }
     }
