@@ -71,26 +71,26 @@ fn ensure_session_row(
 ///
 /// A title the user typed by hand is not generic, so it is never replaced.
 pub fn is_generic_session_title(title: &str) -> bool {
-let clean = title.trim();
-if clean.is_empty() {
-    return true;
-}
-if matches!(
-    clean,
-    "Aura Main Session"
-        | "sessions.defaultTitle"
-        | "sessions.newTitle"
-        | "sessions.untitledSession"
-        | "default"
-) {
-    return true;
-}
-if clean.starts_with("aura-") && clean.len() == 15 {
-    // The `aura-YYYY-MM-DD` placeholder written when the session was
-    // created without a title.
-    return true;
-}
-false
+    let clean = title.trim();
+    if clean.is_empty() {
+        return true;
+    }
+    if matches!(
+        clean,
+        "Aura Main Session"
+            | "sessions.defaultTitle"
+            | "sessions.newTitle"
+            | "sessions.untitledSession"
+            | "default"
+    ) {
+        return true;
+    }
+    if clean.starts_with("aura-") && clean.len() == 15 {
+        // The `aura-YYYY-MM-DD` placeholder written when the session was
+        // created without a title.
+        return true;
+    }
+    false
 }
 
 /// Build a conversation title from the real context of the conversation.
@@ -99,45 +99,45 @@ false
 /// the conversational filler removed, and the assistant's answer as the
 /// fallback. It is never the whole message, and it never ends mid-word.
 pub fn derive_conversation_title(user_message: &str, assistant_message: Option<&str>) -> String {
-let from_user = title_candidate(user_message);
-if !from_user.is_empty() {
-    return from_user;
-}
-if let Some(assistant) = assistant_message {
-    let from_assistant = title_candidate(assistant);
-    if !from_assistant.is_empty() {
-        return from_assistant;
+    let from_user = title_candidate(user_message);
+    if !from_user.is_empty() {
+        return from_user;
     }
-}
-String::new()
+    if let Some(assistant) = assistant_message {
+        let from_assistant = title_candidate(assistant);
+        if !from_assistant.is_empty() {
+            return from_assistant;
+        }
+    }
+    String::new()
 }
 
 /// Turn a message into a short title candidate.
 fn title_candidate(message: &str) -> String {
-let collapsed = message.split_whitespace().collect::<Vec<_>>().join(" ");
-let trimmed = collapsed.trim();
-if trimmed.is_empty() {
-    return String::new();
-}
-
-// Keep only the first sentence: a title is the subject of the request,
-// not the whole paragraph.
-let mut sentence = String::new();
-for ch in trimmed.chars() {
-    if ch == '.' || ch == '!' || ch == '?' || ch == ';' {
-        break;
+    let collapsed = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = collapsed.trim();
+    if trimmed.is_empty() {
+        return String::new();
     }
-    sentence.push(ch);
-}
-let sentence = if sentence.trim().is_empty() {
-    trimmed.to_string()
-} else {
-    sentence
-};
 
-// Drop the conversational opener: "preciso configurar ..." becomes
-// "configurar ...".
-let lower = sentence.trim().to_ascii_lowercase();
+    // Keep only the first sentence: a title is the subject of the request,
+    // not the whole paragraph.
+    let mut sentence = String::new();
+    for ch in trimmed.chars() {
+        if ch == '.' || ch == '!' || ch == '?' || ch == ';' {
+            break;
+        }
+        sentence.push(ch);
+    }
+    let sentence = if sentence.trim().is_empty() {
+        trimmed.to_string()
+    } else {
+        sentence
+    };
+
+    // Drop the conversational opener: "preciso configurar ..." becomes
+    // "configurar ...".
+    let lower = sentence.trim().to_ascii_lowercase();
     const OPENERS: [&str; 20] = [
         "por favor, ",
         "por favor ",
@@ -191,16 +191,36 @@ let lower = sentence.trim().to_ascii_lowercase();
     if head.is_empty() {
         return String::new();
     }
-    format!("{}…", capitalize(&head))
+    format!("{}…", capitalize(head))
 }
 
 /// Remove the verb that opens a request, when the request starts with one.
 fn strip_leading_verb(text: &str) -> String {
     const VERBS: [&str; 24] = [
-        "configurar", "criar", "fazer", "gerar", "analisar", "revisar", "organizar",
-        "preparar", "instalar", "migrar", "buscar", "montar", "definir", "escrever",
-        "enviar", "marcar", "agendar", "planejar", "implementar", "backupar",
-        "publicar", "atualizar", "explicar", "traduzir",
+        "configurar",
+        "criar",
+        "fazer",
+        "gerar",
+        "analisar",
+        "revisar",
+        "organizar",
+        "preparar",
+        "instalar",
+        "migrar",
+        "buscar",
+        "montar",
+        "definir",
+        "escrever",
+        "enviar",
+        "marcar",
+        "agendar",
+        "planejar",
+        "implementar",
+        "backupar",
+        "publicar",
+        "atualizar",
+        "explicar",
+        "traduzir",
     ];
     let lower = text.to_ascii_lowercase();
     for verb in VERBS {
@@ -235,11 +255,11 @@ fn strip_leading_article(text: &str) -> String {
 
 /// Uppercase the first letter of a title candidate.
 fn capitalize(text: &str) -> String {
-let mut chars = text.chars();
-match chars.next() {
-    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-    None => String::new(),
-}
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
 }
 
 impl<'a> ChatService<'a> {
@@ -407,7 +427,7 @@ impl<'a> ChatService<'a> {
         Ok(sessions)
     }
 
-/// Rename an existing session.
+    /// Rename an existing session.
     pub fn rename_session(&self, session_id: &str, title: &str) -> Result<ChatSession, CoreError> {
         let sid = session_id.trim();
         let clean_title = title.trim();
@@ -1050,8 +1070,14 @@ mod tests {
             Some("Vamos começar pelo pool de discos."),
         );
         assert_eq!(title, "Servidor Proxmox com armazenamento ZFS");
-        assert!(!title.contains("..."), "the title must not be a truncated message");
-        assert!(!title.ends_with('.'), "the title must not end with a full stop");
+        assert!(
+            !title.contains("..."),
+            "the title must not be a truncated message"
+        );
+        assert!(
+            !title.ends_with('.'),
+            "the title must not end with a full stop"
+        );
     }
 
     #[test]
@@ -1088,7 +1114,9 @@ mod tests {
         assert_eq!(again.title, "Backupar o servidor");
 
         // A title written by the user is preserved.
-        let renamed = svc.rename_session(&session.id, "Meu plano de backup").unwrap();
+        let renamed = svc
+            .rename_session(&session.id, "Meu plano de backup")
+            .unwrap();
         assert_eq!(renamed.title, "Meu plano de backup");
         let kept = svc.auto_title_session(&session.id).unwrap();
         assert_eq!(kept.title, "Meu plano de backup");
