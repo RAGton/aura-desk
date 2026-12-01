@@ -190,9 +190,7 @@ pub fn provider_test(
     let db = db_from(&state);
     let secret_store = SecretStore::default();
     let registry = ProviderRegistry::new(&db, &secret_store);
-    let providers = registry
-        .list()
-        .map_err(|e| format!("provider_test: {e}"))?;
+    let providers = registry.list().map_err(|e| format!("provider_test: {e}"))?;
     let provider = providers
         .into_iter()
         .find(|p| p.id == provider_id)
