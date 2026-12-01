@@ -1458,18 +1458,11 @@ fn command_exists_on_host(cmd: &str) -> bool {
     };
     std::env::split_paths(&path_env).any(|dir| {
         let p = dir.join(trimmed);
-        if p.is_file() {
-            return true;
-        }
-        #[cfg(target_os = "windows")]
-        {
-            for ext in ["exe", "cmd", "bat"] {
-                if dir.join(format!("{trimmed}.{ext}")).is_file() {
-                    return true;
-                }
-            }
-        }
-        false
+        p.is_file()
+            || (cfg!(target_os = "windows")
+                && ["exe", "cmd", "bat"]
+                    .iter()
+                    .any(|ext| dir.join(format!("{trimmed}.{ext}")).is_file()))
     })
 }
 
