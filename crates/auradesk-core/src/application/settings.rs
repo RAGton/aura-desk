@@ -106,6 +106,8 @@ fn validate(key: SettingsKey, value: &Value) -> Result<(), CoreError> {
         | SettingsKey::AiApiKey
         | SettingsKey::AiActiveProviderId
         | SettingsKey::AiSystemPrompt
+        | SettingsKey::AiReasoningEffort
+        | SettingsKey::AiThinking
         | SettingsKey::RaglightMode
         | SettingsKey::RaglightBaseUrl
         | SettingsKey::RaglightApiKey
@@ -147,6 +149,10 @@ fn validate(key: SettingsKey, value: &Value) -> Result<(), CoreError> {
             value.is_null() || value.is_string()
         }
         SettingsKey::GithubFilterLabels => value.is_null() || value.is_string() || value.is_array(),
+        SettingsKey::AiMaxTokens => value.is_number() && value.as_u64().is_some_and(|n| n > 0),
+        SettingsKey::AiTemperature => {
+            value.is_number() && value.as_f64().is_some_and(|n| (0.0..=2.0).contains(&n))
+        }
     };
     if ok {
         Ok(())
