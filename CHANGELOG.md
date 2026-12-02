@@ -2,6 +2,11 @@
 
 All notable changes to AuraDesk are documented in this file.
 
+## [0.2.3] - 2026-12-01
+
+### Fixed
+- **Local speech recognition was unreachable from the app (`crates/auradesk/src/voice.rs`, `scripts/setup_voice_podman.sh`)**: the Whisper container was started without `ALLOW_ORIGINS`, so the service answered without `Access-Control-Allow-Origin`. The Tauri webview reads every response as a network failure, the health probe failed, and the app silently fell back to the browser `SpeechRecognition` API — which WebKitGTK does not implement — leaving the assistant deaf and mute. The container is now created with `ALLOW_ORIGINS=["*"]`, and a container started by an older version is detected (missing CORS header) and recreated automatically, by the app and by the setup script.
+
 ## [0.2.2] - 2026-11-18
 
 ### Added
