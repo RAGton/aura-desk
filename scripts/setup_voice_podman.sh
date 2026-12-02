@@ -77,7 +77,26 @@ else
 fi
 
 if podman ps --format '{{.Names}}' | grep -qx "$STT_CONTAINER"; then
-  log "Container already running."
+  # A container started by an older version has no CORS headers, and the
+  # desktop webview cannot read a single response from it. Recreate it.
+  if curl -fsS -D - -o /dev/null -H 'Origin: http://tauri.localhost' \
+      "http://127.0.0.1:${STT_HOST_PORT}/health" 2>/dev/null \
+      | grep -qi 'access-control-allow-origin'; then
+    log "Container already running."
+  else
+    log "Container is running without CORS support; recreating it."
+    podman rm -f "$STT_CONTAINER" >/dev/null 2>&1 || true
+    podman run -d \
+      --name "$STT_CONTAINER" \
+      --restart=unless-stopped \
+      -p "127.0.0.1:${STT_HOST_PORT}:${STT_CONTAINER_PORT}" \
+      -e "ASR_MODEL=${STT_MODEL}" \
+      -e "ASR_MODEL_SIZE=${STT_MODEL_SIZE}" \
+      -e "ASR_ENGINE=ct2" \
+      -e 'ALLOW_ORIGINS=["*"]' \
+      "$STT_IMAGE" >/dev/null
+    log "Container started on 127.0.0.1:${STT_HOST_PORT}."
+  fi
 else
   podman rm -f "$STT_CONTAINER" >/dev/null 2>&1 || true
   podman run -d \
@@ -87,6 +106,7 @@ else
     -e "ASR_MODEL=${STT_MODEL}" \
     -e "ASR_MODEL_SIZE=${STT_MODEL_SIZE}" \
     -e "ASR_ENGINE=ct2" \
+    -e 'ALLOW_ORIGINS=["*"]' \
     "$STT_IMAGE" >/dev/null
   log "Container started on 127.0.0.1:${STT_HOST_PORT}."
 fi
