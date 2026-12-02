@@ -397,6 +397,14 @@ export interface ChatMessage {
   sessionId: string;
   role: "user" | "assistant" | "system" | string;
   content: string;
+  /**
+   * The model's thinking block, kept apart from the answer.
+   *
+   * Providers that reason (MiniMax M3/M3.1) return it on `reasoning_content`
+   * and require the whole assistant message to be sent back on the next
+   * turn, so it travels with the message instead of being dropped.
+   */
+  reasoningContent?: string | null;
   provider?: string | null;
   model?: string | null;
   areaId?: string | null;
