@@ -68,7 +68,7 @@
         };
 
         src = ./.;
-        version = "0.2.3";
+        version = "0.2.4";
         pnpm = pkgs.pnpm;
 
         pnpmDeps = pkgs.fetchPnpmDeps {
@@ -82,7 +82,7 @@
           pname = "auradesk-mcp";
           inherit version src;
           cargoRoot = ".";
-          cargoHash = "sha256-ez+q4mZ8jc5EX0dmekjAbyPT8kGr6Km9R2uYbIGE9pM=";
+          cargoHash = "sha256-Mji9l/zKK6iBRXw5vniokrrjosFB/Elt6lxSyeq1NmM=";
           cargoBuildFlags = [ "--package" "auradesk-mcp" ];
           cargoInstallFlags = [ "--path" "crates/auradesk-mcp" ];
           nativeBuildInputs = [ pkgs.pkg-config ];
@@ -103,7 +103,7 @@
           inherit version src;
           cargoRoot = ".";
           buildAndTestSubdir = "crates/auradesk";
-          cargoHash = "sha256-ez+q4mZ8jc5EX0dmekjAbyPT8kGr6Km9R2uYbIGE9pM=";
+          cargoHash = "sha256-Mji9l/zKK6iBRXw5vniokrrjosFB/Elt6lxSyeq1NmM=";
 
           pnpmDeps = pnpmDeps;
           pnpmWorkspaces = [ "@auradesk/web" ];
