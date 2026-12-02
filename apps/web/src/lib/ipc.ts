@@ -384,6 +384,7 @@ export interface PersistedChatMessage {
   sessionId: string;
   role: "user" | "assistant" | "system";
   content: string;
+  reasoningContent?: string | null;
   provider?: string | null;
   model?: string | null;
   areaId?: string | null;
