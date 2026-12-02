@@ -79,6 +79,25 @@ pub enum SettingsKey {
     AiActiveProviderId,
     /// Optional custom persona instructions appended to Aura's system prompt.
     AiSystemPrompt,
+    /// Sampling temperature for HTTP AI providers (number, 0.0..=2.0).
+    ///
+    /// MiniMax M3/M3.1 always sample with temperature 1 and reject the
+    /// parameter, so the request builder omits it for those models.
+    AiTemperature,
+    /// Maximum number of tokens the model may generate (number, > 0).
+    ///
+    /// Sent as `max_completion_tokens` on providers that support it; the
+    /// legacy `max_tokens` is used as fallback.
+    AiMaxTokens,
+    /// Reasoning effort for thinking-capable models
+    /// ("low" | "medium" | "high" | "xhigh" | "max").
+    AiReasoningEffort,
+    /// Thinking mode ("adaptive" | "disabled").
+    ///
+    /// MiniMax M3.1-Flash always reasons and returns HTTP 400 when
+    /// `thinking.type` is `disabled`, so the request builder falls back to
+    /// `adaptive` for that model.
+    AiThinking,
     /// Whether RAGLight document/file retrieval is enabled for Aura.
     RaglightEnabled,
     /// RAGLight deployment mode ("managed_local" | "external_url").
@@ -154,6 +173,10 @@ impl SettingsKey {
             Self::AiApiKey => "ai.api_key",
             Self::AiActiveProviderId => "ai.active_provider_id",
             Self::AiSystemPrompt => "ai.system_prompt",
+            Self::AiTemperature => "ai.temperature",
+            Self::AiMaxTokens => "ai.max_tokens",
+            Self::AiReasoningEffort => "ai.reasoning_effort",
+            Self::AiThinking => "ai.thinking",
             Self::RaglightEnabled => "raglight.enabled",
             Self::RaglightMode => "raglight.mode",
             Self::RaglightBaseUrl => "raglight.base_url",
@@ -217,6 +240,10 @@ impl SettingsKey {
             "ai.api_key" => Self::AiApiKey,
             "ai.active_provider_id" => Self::AiActiveProviderId,
             "ai.system_prompt" => Self::AiSystemPrompt,
+            "ai.temperature" => Self::AiTemperature,
+            "ai.max_tokens" => Self::AiMaxTokens,
+            "ai.reasoning_effort" => Self::AiReasoningEffort,
+            "ai.thinking" => Self::AiThinking,
             "raglight.enabled" => Self::RaglightEnabled,
             "raglight.mode" => Self::RaglightMode,
             "raglight.base_url" => Self::RaglightBaseUrl,
