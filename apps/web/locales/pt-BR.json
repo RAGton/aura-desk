@@ -656,6 +656,29 @@
       "aiSystemPrompt": {
         "label": "Instruções extras da Aura",
         "description": "Personalize o perfil da assistente (ex.: foco em programação, cibersegurança, estudos)."
+      },
+      "aiTemperature": {
+        "label": "Temperatura",
+        "description": "Amostragem usada pelos provedores que respeitam o parâmetro (0.0–2.0). MiniMax M3/M3.1 sempre usam 1 e rejeitam o parâmetro."
+      },
+      "aiMaxTokens": {
+        "label": "Limite de tokens",
+        "description": "Orçamento de tokens gerados por resposta. No MiniMax vai como max_completion_tokens e inclui o bloco de pensamento."
+      },
+      "aiReasoningEffort": {
+        "label": "Esforço de raciocínio",
+        "description": "Quanto o modelo pensa antes de responder (modelos com thinking).",
+        "low": "Baixo",
+        "medium": "Médio",
+        "high": "Alto",
+        "xhigh": "Muito alto",
+        "max": "Máximo"
+      },
+      "aiThinking": {
+        "label": "Modo de pensamento",
+        "description": "Como o bloco de thinking é habilitado. O MiniMax M3.1-Flash sempre pensa e rejeita 'desativado'.",
+        "adaptive": "Adaptativo",
+        "disabled": "Desativado"
       }
     },
     "applyMonitorButton": "Aplicar posição do monitor",
