@@ -22,7 +22,10 @@ use auradesk_core::application::providers::{
 use auradesk_core::application::reminders::RemindersService;
 use auradesk_core::application::settings::SettingsService;
 use auradesk_core::application::tasks::TasksService;
-use auradesk_core::domain::ai::{build_aura_system_prompt, AiProviderKind, NewChatMessage};
+use auradesk_core::domain::ai::{
+    build_aura_dynamic_context, build_aura_static_system_prompt, AiProviderKind, NewChatMessage,
+    ReasoningEffort, ThinkingMode,
+};
 use auradesk_core::domain::settings_key::SettingsKey;
 use auradesk_core::domain::task::{TaskFilter, TaskStatus};
 use auradesk_core::infrastructure::clock::SystemClock;
@@ -34,6 +37,13 @@ use tauri::{AppHandle, Emitter};
 use crate::hermes::{HermesChatReply, HermesStreamEvent};
 
 static AI_REQ_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Default sampling temperature for providers that honour it.
+///
+/// Low enough to keep the answers deterministic and cheap to re-run, high
+/// enough to avoid the repetitive wording that a near-zero temperature
+/// produces on reasoning-heavy prompts.
+const DEFAULT_TEMPERATURE: f64 = 0.2;
 
 /// Snapshot of the resolved AI provider configuration and local CLI availability.
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +70,14 @@ struct ResolvedProvider {
     locale: String,
     hermes_cli: bool,
     codex_cli: Option<PathBuf>,
+    /// Sampling temperature sent to providers that honour it.
+    temperature: f64,
+    /// Output token budget, sent as `max_completion_tokens` when supported.
+    max_tokens: Option<i64>,
+    /// Reasoning effort for thinking-capable models.
+    reasoning_effort: Option<ReasoningEffort>,
+    /// Thinking block mode.
+    thinking: ThinkingMode,
 }
 
 fn read_str_setting(settings: &SettingsService, key: SettingsKey) -> Option<String> {
@@ -164,6 +182,25 @@ fn resolve_provider(db: &Db) -> ResolvedProvider {
             .filter(|s| !s.is_empty())
     });
 
+    let temperature = settings
+        .get(SettingsKey::AiTemperature)
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_f64())
+        .filter(|n| (0.0..=2.0).contains(n))
+        .unwrap_or(DEFAULT_TEMPERATURE);
+    let max_tokens = settings
+        .get(SettingsKey::AiMaxTokens)
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_i64())
+        .filter(|n| *n > 0);
+    let reasoning_effort = read_str_setting(&settings, SettingsKey::AiReasoningEffort)
+        .and_then(|s| ReasoningEffort::from_str(&s));
+    let thinking = read_str_setting(&settings, SettingsKey::AiThinking)
+        .and_then(|s| ThinkingMode::from_str(&s))
+        .unwrap_or(ThinkingMode::Adaptive);
+
     ResolvedProvider {
         configured,
         active,
@@ -174,6 +211,10 @@ fn resolve_provider(db: &Db) -> ResolvedProvider {
         locale,
         hermes_cli,
         codex_cli,
+        temperature,
+        max_tokens,
+        reasoning_effort,
+        thinking,
     }
 }
 
@@ -283,6 +324,7 @@ pub fn send_chat_prompt(
         provider: None,
         model: None,
         area_id: None,
+        reasoning_content: None,
     });
     let _ = AgentOrchestratorService::new(db).plan_goal(Some(&sid), trimmed);
 
@@ -311,7 +353,7 @@ pub fn send_chat_prompt(
         .collect();
     let ws_ctx = build_live_workspace_context(db);
     let base_sys =
-        build_aura_system_prompt(&resolved.locale, "", resolved.system_prompt.as_deref());
+        build_aura_static_system_prompt(&resolved.locale, resolved.system_prompt.as_deref());
     let _ = ContextEngineService::new(db).build_context(
         Some(&sid),
         trimmed,
@@ -333,6 +375,7 @@ pub fn send_chat_prompt(
             provider: Some(reply.mode.clone()),
             model: Some(resolved.model),
             area_id: None,
+            reasoning_content: None,
         });
     }
     Ok(reply)
@@ -371,11 +414,13 @@ fn spawn_openai_compatible_chat(
             live_ctx.push_str(&mem_ctx);
         }
 
-        let base_sys = build_aura_system_prompt(
-            &resolved.locale,
-            &live_ctx,
-            resolved.system_prompt.as_deref(),
-        );
+        // The system prompt is the *static* prefix of the request. It stays
+        // byte-identical between turns so the provider-side prompt cache
+        // keeps hitting; everything that changes per turn (workspace
+        // snapshot, retrieved memories, RAG hits, compressed summary) goes
+        // into the last user message instead.
+        let base_sys =
+            build_aura_static_system_prompt(&resolved.locale, resolved.system_prompt.as_deref());
         let ctx_pkg = ContextEngineService::new(&db_clone)
             .build_context(
                 Some(&session_id),
@@ -387,13 +432,14 @@ fn spawn_openai_compatible_chat(
             )
             .ok();
 
-        let mut system_prompt = base_sys;
+        let mut dynamic_ctx = live_ctx.clone();
         if let Some(ref pkg) = ctx_pkg {
             if !pkg.session.semantic_summary.trim().is_empty() {
-                system_prompt.push_str("\n\nsession_compressed_summary:\n");
-                system_prompt.push_str(pkg.session.semantic_summary.trim());
+                dynamic_ctx.push_str("\n\nsession_compressed_summary:\n");
+                dynamic_ctx.push_str(pkg.session.semantic_summary.trim());
             }
         }
+        let dynamic_block = build_aura_dynamic_context(&dynamic_ctx);
 
         let history = ctx_pkg.map(|p| p.recent_messages).unwrap_or_else(|| {
             ChatService::new(&db_clone)
@@ -403,27 +449,53 @@ fn spawn_openai_compatible_chat(
 
         let mut messages = vec![serde_json::json!({
             "role": "system",
-            "content": system_prompt,
+            "content": base_sys,
         })];
 
         for msg in history {
             if msg.role == "user" || msg.role == "assistant" {
-                messages.push(serde_json::json!({
+                let mut entry = serde_json::json!({
                     "role": msg.role,
                     "content": msg.content,
-                }));
+                });
+                // The thinking block is sent back verbatim: the vendor needs
+                // the whole assistant message (content + reasoning_content) to
+                // continue the chain of thought and to keep the cache valid.
+                if msg.role == "assistant" {
+                    if let Some(reasoning) = msg
+                        .reasoning_content
+                        .as_ref()
+                        .map(|s| s.trim())
+                        .filter(|s| !s.is_empty())
+                    {
+                        entry["reasoning_content"] = serde_json::json!(reasoning);
+                    }
+                }
+                messages.push(entry);
             }
         }
-        // Ensure latest prompt is present if history lookup missed it.
-        if messages
+
+        // The current prompt is always the last message, and it carries the
+        // dynamic context block.
+        let user_content = format!("{prompt_owned}{dynamic_block}");
+        let prompt_is_last = messages
             .last()
-            .and_then(|m| m.get("content"))
-            .and_then(|c| c.as_str())
-            != Some(prompt_owned.as_str())
-        {
+            .and_then(|m| m.get("role"))
+            .and_then(|r| r.as_str())
+            == Some("user")
+            && messages
+                .last()
+                .and_then(|m| m.get("content"))
+                .and_then(|c| c.as_str())
+                == Some(prompt_owned.as_str());
+        if prompt_is_last {
+            if let Some(last) = messages.last_mut() {
+                last["content"] = serde_json::json!(user_content);
+            }
+        } else {
             messages.push(serde_json::json!({
                 "role": "user",
-                "content": prompt_owned,
+                "content": user_content,
             }));
         }
 
@@ -464,11 +536,12 @@ fn spawn_openai_compatible_chat(
 
             loop {
                 attempt += 1;
-                let mut req = client.post(&url).json(&serde_json::json!({
-                    "model": model.clone(),
-                    "messages": messages,
-                    "temperature": 0.6,
-                }));
+                let mut req = client.post(&url).json(&build_chat_body(
+                    &model,
+                    &messages,
+                    &candidate.kind,
+                    &resolved,
+                ));
                 if let Some(key) = candidate.secret.as_deref() {
                     req = req.bearer_auth(key);
                 }
@@ -539,6 +612,15 @@ fn spawn_openai_compatible_chat(
                             .trim()
                             .to_string();
 
+                        // The thinking block is persisted next to the answer so
+                        // the next turn can send it back to the provider.
+                        let reasoning_content = parsed
+                            .pointer("/choices/0/message/reasoning_content")
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_string);
+
                         if content.is_empty() {
                             emit_stream(
                                 &app_clone,
@@ -559,6 +641,7 @@ fn spawn_openai_compatible_chat(
                             provider: Some(provider_label),
                             model: Some(model),
                             area_id: None,
+                            reasoning_content: reasoning_content.clone(),
                         });
 
                         let reply_for_memory = content.clone();
@@ -613,6 +696,61 @@ fn spawn_openai_compatible_chat(
 /// The registered providers come first, in the order the user set. When no
 /// provider is registered, the single provider of the settings is used, so
 /// the behaviour of an existing installation does not change.
+/// Build the body of an OpenAI-compatible `/chat/completions` request.
+///
+/// The parameter set is provider-aware:
+///
+/// * MiniMax M3/M3.1 always sample with temperature 1 and reject
+///   `temperature`/`top_p`, so the sampling parameter is omitted for them.
+/// * MiniMax M3.1 accepts `reasoning_effort` and `thinking`; M3.1-Flash
+///   always reasons and answers HTTP 400 when `thinking.type` is
+///   `disabled`, so the mode falls back to `adaptive` for that model.
+/// * The token budget travels as `max_completion_tokens` on MiniMax (the
+///   legacy `max_tokens` counts the thinking tokens there) and as
+///   `max_tokens` on the other providers.
+fn build_chat_body(
+    model: &str,
+    messages: &[serde_json::Value],
+    kind: &str,
+    resolved: &ResolvedProvider,
+) -> serde_json::Value {
+    let lower_model = model.to_ascii_lowercase();
+    let is_minimax = kind.trim().eq_ignore_ascii_case("minimax");
+    let is_m3 = lower_model.contains("m3");
+    let is_m31 = lower_model.contains("m3.1");
+
+    let mut body = serde_json::json!({
+        "model": model,
+        "messages": messages,
+    });
+
+    if !(is_minimax && is_m3) {
+        body["temperature"] = serde_json::json!(resolved.temperature);
+    }
+
+    if let Some(max_tokens) = resolved.max_tokens {
+        if is_minimax && is_m3 {
+            body["max_completion_tokens"] = serde_json::json!(max_tokens);
+        } else {
+            body["max_tokens"] = serde_json::json!(max_tokens);
+        }
+    }
+
+    if is_minimax && is_m31 {
+        if let Some(effort) = resolved.reasoning_effort {
+            body["reasoning_effort"] = serde_json::json!(effort.as_str());
+        }
+        let thinking = match resolved.thinking {
+            // M3.1-Flash always reasons: `disabled` is rejected by the API.
+            ThinkingMode::Disabled => ThinkingMode::Adaptive,
+            other => other,
+        };
+        body["thinking"] = serde_json::json!({ "type": thinking.as_str() });
+    }
+
+    body
+}
+
 fn build_candidates(db: &Arc<Db>, resolved: &ResolvedProvider) -> Vec<ProviderCandidate> {
     let secret_store = SecretStore::default();
     let registry = ProviderRegistry::new(db, &secret_store);
@@ -697,6 +835,7 @@ fn spawn_codex_cli_chat(
                         provider: Some("codex_cli".to_string()),
                         model: Some(resolved.model),
                         area_id: None,
+                        reasoning_content: None,
                     });
                 }
                 emit_stream(&app_clone, &req_id_clone, String::new(), true, false);
@@ -751,7 +890,7 @@ mod tests {
 
         let status = provider_status(&db);
         assert_eq!(status.active_provider, "minimax");
-        assert_eq!(status.model, "MiniMax-M1");
+        assert_eq!(status.model, "MiniMax-M3.1-Flash");
         assert_eq!(
             status.base_url.as_deref(),
             Some("https://api.minimax.io/v1")
@@ -772,5 +911,87 @@ mod tests {
         assert_eq!(status.active_provider, "ollama");
         assert_eq!(status.model, "llama3.2");
         assert!(status.ready);
+    }
+
+    fn resolved_for_tests() -> ResolvedProvider {
+        ResolvedProvider {
+            configured: AiProviderKind::MiniMax,
+            active: AiProviderKind::MiniMax,
+            base_url: Some("https://api.minimax.io/v1".to_string()),
+            model: "MiniMax-M3.1-Flash".to_string(),
+            api_key: Some("secret".to_string()),
+            system_prompt: None,
+            locale: "pt-BR".to_string(),
+            hermes_cli: false,
+            codex_cli: None,
+            temperature: 0.2,
+            max_tokens: Some(4096),
+            reasoning_effort: Some(ReasoningEffort::High),
+            thinking: ThinkingMode::Adaptive,
+        }
+    }
+
+    #[test]
+    fn minimax_body_omits_temperature_and_sends_thinking_controls() {
+        let resolved = resolved_for_tests();
+        let messages = vec![serde_json::json!({"role": "user", "content": "oi"})];
+        let body = build_chat_body("MiniMax-M3.1-Flash", &messages, "minimax", &resolved);
+
+        // M3/M3.1 always sample with temperature 1 and reject the parameter.
+        assert!(body.get("temperature").is_none());
+        assert_eq!(body["reasoning_effort"], serde_json::json!("high"));
+        assert_eq!(body["thinking"], serde_json::json!({ "type": "adaptive" }));
+        // The token budget counts the thinking block on MiniMax.
+        assert_eq!(body["max_completion_tokens"], serde_json::json!(4096));
+        assert!(body.get("max_tokens").is_none());
+    }
+
+    #[test]
+    fn minimax_thinking_disabled_falls_back_to_adaptive() {
+        let mut resolved = resolved_for_tests();
+        resolved.thinking = ThinkingMode::Disabled;
+        let messages = vec![serde_json::json!({"role": "user", "content": "oi"})];
+        let body = build_chat_body("MiniMax-M3.1-Flash", &messages, "minimax", &resolved);
+        assert_eq!(body["thinking"], serde_json::json!({ "type": "adaptive" }));
+    }
+
+    #[test]
+    fn other_providers_keep_temperature_and_legacy_max_tokens() {
+        let mut resolved = resolved_for_tests();
+        resolved.active = AiProviderKind::OpenAi;
+        let messages = vec![serde_json::json!({"role": "user", "content": "oi"})];
+        let body = build_chat_body("gpt-4.1-mini", &messages, "openai", &resolved);
+
+        assert_eq!(body["temperature"], serde_json::json!(0.2));
+        assert_eq!(body["max_tokens"], serde_json::json!(4096));
+        assert!(body.get("reasoning_effort").is_none());
+        assert!(body.get("thinking").is_none());
+    }
+
+    #[test]
+    fn reads_ai_generation_settings_from_the_settings_table() {
+        let db = Db::open_in_memory().unwrap();
+        let settings = SettingsService::new(&db);
+        settings
+            .set(SettingsKey::AiProvider, serde_json::json!("minimax"))
+            .unwrap();
+        settings
+            .set(SettingsKey::AiTemperature, serde_json::json!(0.15))
+            .unwrap();
+        settings
+            .set(SettingsKey::AiMaxTokens, serde_json::json!(2048))
+            .unwrap();
+        settings
+            .set(SettingsKey::AiReasoningEffort, serde_json::json!("xhigh"))
+            .unwrap();
+        settings
+            .set(SettingsKey::AiThinking, serde_json::json!("adaptive"))
+            .unwrap();
+
+        let resolved = resolve_provider(&db);
+        assert!((resolved.temperature - 0.15).abs() < f64::EPSILON);
+        assert_eq!(resolved.max_tokens, Some(2048));
+        assert_eq!(resolved.reasoning_effort, Some(ReasoningEffort::XHigh));
+        assert_eq!(resolved.thinking, ThinkingMode::Adaptive);
     }
 }

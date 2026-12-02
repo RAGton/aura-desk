@@ -9,6 +9,10 @@ Migrations are embedded and executed sequentially via `auradesk_core::infrastruc
 | V001 | [`V001__init.sql`](V001__init.sql) | Initial AuraDesk relational schema (core entities: projects, tasks, routines, reminders, alerts_pending, notifications, pomodoro_sessions, daily_plans, settings, audit logs, and indexes). |
 | V002 | [`V002__github_issues.sql`](V002__github_issues.sql) | Adds `github_issues` table and 4 supporting indexes (`idx_github_issues_task`, `idx_github_issues_repo`, `idx_github_issues_state`, `idx_github_issues_unlinked`) linking optional GitHub Issues 1:1 with `tasks` (ADR-0013). |
 | V003 | [`V003__block_screen_setting.sql`](V003__block_screen_setting.sql) | Seeds default `('reminders.block_screen', 'false')` row into `settings` via `INSERT OR IGNORE`. |
+| V020 | [`V020__chat_reasoning_content.sql`](V020__chat_reasoning_content.sql) | Adds `chat_messages.reasoning_content` so the model's thinking block is persisted and sent back on the next request, as the MiniMax M3/M3.1 API requires. |
+
+> The table above is not exhaustive: V004–V019 were added during the agent
+> engine work and are not listed here.
 
 ## Phase 1 Stabilization Policy
 

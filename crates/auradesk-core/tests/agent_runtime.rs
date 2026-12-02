@@ -441,3 +441,74 @@ fn the_event_trail_is_persisted_and_read_back() {
         "every persisted event must belong to the run"
     );
 }
+
+#[test]
+fn identical_tool_call_is_never_executed_twice_in_the_same_run() {
+    let calls = Arc::new(AtomicUsize::new(0));
+
+    let mut plan = ExecutionPlan::new("plan-dup", "Tentar a mesma ferramenta duas vezes");
+
+    let step1 = PlanStep::new(
+        "step-1",
+        1,
+        "Consultar tarefas",
+        "orchestrator",
+        Some("list_tasks".to_string()),
+        json!({ "filter": "open" }),
+    );
+    plan.add_step(step1);
+
+    // Exactly the same tool with exactly the same arguments: the second
+    // step would repeat a side effect that already happened.
+    let step2 = PlanStep::new(
+        "step-2",
+        2,
+        "Consultar tarefas de novo",
+        "orchestrator",
+        Some("list_tasks".to_string()),
+        json!({ "filter": "open" }),
+    );
+    plan.add_step(step2);
+
+    let mut agent = AgentLoop::new(
+        "run-dup",
+        None,
+        "orchestrator",
+        plan,
+        AgentLoopConfig::default(),
+    );
+
+    let counter = Arc::clone(&calls);
+    let mut executor = MockToolExecutor::new(move |_tool, _args| {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Ok(json!({ "tasks": [] }))
+    });
+
+    agent.run(&mut executor).unwrap();
+
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        1,
+        "the duplicated tool call must not run twice"
+    );
+    assert_eq!(
+        agent.tool_calls.len(),
+        1,
+        "only the first call may be recorded as executed"
+    );
+
+    let duplicate_event = agent
+        .events
+        .iter()
+        .find(|e| e.event_type == AgentEventType::StepFailed)
+        .expect("the duplicate step must be reported as failed");
+    assert!(
+        duplicate_event
+            .payload
+            .get("reason")
+            .and_then(|r| r.as_str())
+            .is_some_and(|r| r.contains("duplicate_tool_call")),
+        "the failure must name the duplicate call, got: {}",
+        duplicate_event.payload
+    );
+}

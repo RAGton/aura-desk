@@ -810,6 +810,7 @@ mod tests {
             provider: None,
             model: None,
             area_id: None,
+            reasoning_content: None,
         })
         .unwrap();
     }
@@ -847,6 +848,7 @@ mod tests {
                 provider: Some("minimax".into()),
                 model: Some("MiniMax-M1".into()),
                 area_id: None,
+                reasoning_content: None,
             })
             .unwrap();
         }

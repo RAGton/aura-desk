@@ -661,13 +661,14 @@ impl<'a> ChatService<'a> {
         let conn = self.db.writer();
         ensure_session_row(&conn, &session_id, &created_at)?;
         conn.execute(
-            "INSERT INTO chat_messages (id, session_id, role, content, provider, model, area_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO chat_messages (id, session_id, role, content, reasoning_content, provider, model, area_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 id,
                 session_id,
                 role,
                 content,
+                input.reasoning_content,
                 input.provider,
                 input.model,
                 input.area_id,
@@ -718,6 +719,7 @@ impl<'a> ChatService<'a> {
             session_id,
             role,
             content,
+            reasoning_content: input.reasoning_content,
             provider: input.provider,
             model: input.model,
             area_id: input.area_id,
@@ -766,8 +768,8 @@ impl<'a> ChatService<'a> {
         let conn = self.db.writer();
         ensure_session_row(&conn, &session_id, &created_at)?;
         conn.execute(
-            "INSERT INTO chat_messages (id, session_id, role, content, provider, model, area_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, NULL, NULL, NULL, ?5)",
+            "INSERT INTO chat_messages (id, session_id, role, content, reasoning_content, provider, model, area_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, NULL, NULL, NULL, NULL, ?5)",
             params![id, session_id, role, content, created_at],
         )
         .map_err(|e| CoreError::internal(format!("chat append_message: {e}")))?;
@@ -805,6 +807,7 @@ impl<'a> ChatService<'a> {
             session_id,
             role,
             content,
+            reasoning_content: None,
             provider: None,
             model: None,
             area_id: None,
@@ -826,7 +829,7 @@ impl<'a> ChatService<'a> {
         let conn = self.db.reader();
         let mut stmt = conn
             .prepare(
-                "SELECT id, session_id, role, content, provider, model, area_id, created_at
+                "SELECT id, session_id, role, content, reasoning_content, provider, model, area_id, created_at
                  FROM chat_messages
                  WHERE session_id = ?1
                  ORDER BY created_at DESC, rowid DESC
@@ -841,10 +844,11 @@ impl<'a> ChatService<'a> {
                     session_id: row.get(1)?,
                     role: row.get(2)?,
                     content: row.get(3)?,
-                    provider: row.get(4)?,
-                    model: row.get(5)?,
-                    area_id: row.get(6)?,
-                    created_at: row.get(7)?,
+                    reasoning_content: row.get(4)?,
+                    provider: row.get(5)?,
+                    model: row.get(6)?,
+                    area_id: row.get(7)?,
+                    created_at: row.get(8)?,
                 })
             })
             .map_err(|e| CoreError::internal(format!("chat list_recent query: {e}")))?;
@@ -903,6 +907,7 @@ mod tests {
             provider: None,
             model: None,
             area_id: None,
+            reasoning_content: None,
         })
         .unwrap();
         svc.append(NewChatMessage {
@@ -912,6 +917,7 @@ mod tests {
             provider: Some("minimax".into()),
             model: Some("MiniMax-M1".into()),
             area_id: None,
+            reasoning_content: None,
         })
         .unwrap();
 
@@ -945,6 +951,7 @@ mod tests {
             provider: None,
             model: None,
             area_id: None,
+            reasoning_content: None,
         })
         .unwrap();
 
@@ -1103,6 +1110,7 @@ mod tests {
             provider: None,
             model: None,
             area_id: None,
+            reasoning_content: None,
         })
         .unwrap();
 

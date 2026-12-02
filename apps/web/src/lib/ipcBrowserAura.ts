@@ -3042,11 +3042,13 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       if (!content.trim()) throw new Error("content is required");
 
       if (!Array.isArray(db.chatMessages)) db.chatMessages = [];
+      const reasoningContent = asStr(args.reasoningContent ?? args.reasoning_content) ?? null;
       const message: ChatMessage = {
         id: genId(),
         sessionId: session.id,
         role,
         content,
+        reasoningContent,
         provider: session.provider ?? null,
         model: session.model ?? null,
         areaId: null,
@@ -3057,6 +3059,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
         sessionId: message.sessionId,
         role,
         content: message.content,
+        reasoningContent: message.reasoningContent ?? null,
         provider: message.provider ?? null,
         model: message.model ?? null,
         areaId: message.areaId ?? null,

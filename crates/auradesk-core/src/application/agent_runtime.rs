@@ -5,7 +5,7 @@
 
 #![allow(missing_docs)]
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -407,6 +407,13 @@ pub struct AgentLoop {
     pub config: AgentLoopConfig,
     pub events: Vec<AgentExecutionEvent>,
     pub tool_calls: Vec<Value>,
+    /// Fingerprint of every tool call already executed in this run.
+    ///
+    /// A model that keeps re-issuing the exact same call is the classic
+    /// agent loop: the run burns its budget without making progress. The
+    /// fingerprint (`tool` + canonical `args`) makes the check idempotent —
+    /// the same side effect is never executed twice.
+    seen_tool_calls: HashSet<String>,
     cancellation: CancellationHandle,
 }
 
@@ -439,6 +446,7 @@ impl AgentLoop {
             config,
             events,
             tool_calls: Vec::new(),
+            seen_tool_calls: HashSet::new(),
             cancellation: CancellationHandle::new(),
         }
     }
@@ -647,6 +655,24 @@ impl AgentLoop {
                 let tool_str = tool.clone();
                 let args_val = tool_args.clone();
 
+                // Anti-loop guard: an identical call (same tool, same
+                // arguments) is never executed twice in the same run. The
+                // step is failed as a duplicate instead of repeating a side
+                // effect that already happened. Only successful calls are
+                // fingerprinted, so a failing tool can still be retried.
+                let fingerprint = format!(
+                    "{tool_str}|{}",
+                    serde_json::to_string(&args_val).unwrap_or_default()
+                );
+                if self.seen_tool_calls.contains(&fingerprint) {
+                    self.fail_step(
+                        &step_id,
+                        &format!("duplicate_tool_call: {tool_str}"),
+                        "duplicate_tool_call",
+                    );
+                    continue;
+                }
+
                 self.events.push(AgentExecutionEvent::new(
                     &self.run_id,
                     AgentEventType::ToolInvoked,
@@ -670,6 +696,9 @@ impl AgentLoop {
 
                 match outcome {
                     Ok(val) => {
+                        // The call really happened: from now on an identical
+                        // call in this run is refused as a duplicate.
+                        self.seen_tool_calls.insert(fingerprint);
                         self.events.push(AgentExecutionEvent::new(
                             &self.run_id,
                             AgentEventType::ToolResult,
@@ -1100,6 +1129,7 @@ impl AgentLoop {
             plan,
             status,
             config: AgentLoopConfig::default(),
+            seen_tool_calls: HashSet::new(),
             events,
             tool_calls,
             cancellation: CancellationHandle::new(),

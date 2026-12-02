@@ -320,7 +320,10 @@ impl CapabilityRegistry {
             }
         }
 
-        // Sort descending: required first, then highest relevance score, then most used
+        // Sort descending: required first, then highest relevance score, then most used.
+        // The tool name is the final tiebreaker: the tool list is part of the
+        // cached request prefix, so its order has to be stable across runs
+        // (two tools with the same score and call count must never swap).
         scored.sort_by(|a, b| {
             b.is_required
                 .cmp(&a.is_required)
@@ -331,6 +334,8 @@ impl CapabilityRegistry {
                         .call_count
                         .cmp(&a.capability.metrics.call_count)
                 })
+                .then_with(|| a.capability.id.cmp(&b.capability.id))
+                .then_with(|| a.capability.name.cmp(&b.capability.name))
         });
 
         // Apply max_tools and schema token budget limits

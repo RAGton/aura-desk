@@ -307,6 +307,7 @@ fn stream_hermes_cli(
                         provider: Some("cli".to_string()),
                         model: None,
                         area_id: None,
+                        reasoning_content: None,
                     });
                 }
             }
