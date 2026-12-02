@@ -656,6 +656,29 @@
       "aiSystemPrompt": {
         "label": "Extra Aura persona instructions",
         "description": "Customize how Aura helps you (e.g. programming, cybersecurity, daily studies)."
+      },
+      "aiTemperature": {
+        "label": "Temperature",
+        "description": "Sampling used by providers that honour the parameter (0.0–2.0). MiniMax M3/M3.1 always use 1 and reject the parameter."
+      },
+      "aiMaxTokens": {
+        "label": "Token budget",
+        "description": "Output token budget per answer. On MiniMax it travels as max_completion_tokens and includes the thinking block."
+      },
+      "aiReasoningEffort": {
+        "label": "Reasoning effort",
+        "description": "How much the model thinks before answering (thinking-capable models).",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Very high",
+        "max": "Maximum"
+      },
+      "aiThinking": {
+        "label": "Thinking mode",
+        "description": "How the thinking block is enabled. MiniMax M3.1-Flash always reasons and rejects 'disabled'.",
+        "adaptive": "Adaptive",
+        "disabled": "Disabled"
       }
     },
     "applyMonitorButton": "Apply monitor placement",
