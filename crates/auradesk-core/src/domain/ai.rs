@@ -78,7 +78,7 @@ impl AiProviderKind {
             Self::OpenAi => Some("gpt-4.1-mini"),
             Self::Anthropic => Some("claude-sonnet-4-5"),
             Self::Gemini => Some("gemini-2.5-flash"),
-            Self::MiniMax => Some("MiniMax-M1"),
+            Self::MiniMax => Some("MiniMax-M3.1-Flash"),
             Self::Ollama => Some("llama3.2"),
             Self::OpenRouter => Some("openai/gpt-4.1-mini"),
             Self::Groq => Some("llama-3.3-70b-versatile"),
@@ -116,6 +116,77 @@ impl AiProviderKind {
     }
 }
 
+/// Reasoning effort accepted by thinking-capable models.
+///
+/// MiniMax M3.1-Flash accepts `low`, `medium`, `high`, `xhigh` and `max`;
+/// the vendor default is `max`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    Low,
+    Medium,
+    High,
+    XHigh,
+    Max,
+}
+
+impl ReasoningEffort {
+    /// Wire value sent to the provider.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::XHigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+
+    /// Parse a configured value. Unknown values fall back to `max`.
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(raw: &str) -> Option<Self> {
+        Some(match raw.trim().to_ascii_lowercase().as_str() {
+            "low" => Self::Low,
+            "medium" => Self::Medium,
+            "high" => Self::High,
+            "xhigh" => Self::XHigh,
+            "max" => Self::Max,
+            _ => return None,
+        })
+    }
+}
+
+/// Thinking mode for models with an explicit `thinking` block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThinkingMode {
+    /// Let the model decide how much to think (MiniMax M3.1 `adaptive`).
+    Adaptive,
+    /// Turn the thinking block off. MiniMax M3.1-Flash rejects this with
+    /// HTTP 400 because it always reasons.
+    Disabled,
+}
+
+impl ThinkingMode {
+    /// Wire value sent to the provider (`thinking.type`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Adaptive => "adaptive",
+            Self::Disabled => "disabled",
+        }
+    }
+
+    /// Parse a configured value. Unknown values fall back to `adaptive`.
+    #[allow(clippy::should_implement_trait)]
+    pub fn from_str(raw: &str) -> Option<Self> {
+        Some(match raw.trim().to_ascii_lowercase().as_str() {
+            "adaptive" | "auto" | "enabled" => Self::Adaptive,
+            "disabled" | "off" | "none" => Self::Disabled,
+            _ => return None,
+        })
+    }
+}
+
 /// Persisted chat message stored in `chat_messages`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -124,6 +195,14 @@ pub struct ChatMessage {
     pub session_id: String,
     pub role: String,
     pub content: String,
+    /// The model's reasoning block, kept apart from the answer.
+    ///
+    /// MiniMax M3.1 / M3 return the thinking on the `reasoning_content` field
+    /// of the OpenAI-compatible response, and the vendor requires the whole
+    /// assistant message -- including that field -- to be sent back on the
+    /// next request so the chain of thought and the prompt cache stay valid.
+    #[serde(default)]
+    pub reasoning_content: Option<String>,
     pub provider: Option<String>,
     pub model: Option<String>,
     pub area_id: Option<String>,
@@ -136,6 +215,7 @@ pub struct NewChatMessage {
     pub session_id: String,
     pub role: String,
     pub content: String,
+    pub reasoning_content: Option<String>,
     pub provider: Option<String>,
     pub model: Option<String>,
     pub area_id: Option<String>,
@@ -165,12 +245,18 @@ pub struct ChatSession {
     pub last_activity_at: String,
 }
 
-/// Build the system prompt for Aura grounded in live workspace state and optional user persona.
-pub fn build_aura_system_prompt(
-    locale: &str,
-    live_context: &str,
-    custom_prompt: Option<&str>,
-) -> String {
+/// Static prefix of Aura's system prompt.
+///
+/// Everything here is byte-identical across turns for a given locale and
+/// custom persona. That matters for prompt caching: the provider caches the
+/// `System → Tools → Messages` prefix, so a head that never changes means the
+/// cached tokens are reused instead of being billed again on every turn.
+///
+/// The dynamic part of the context (workspace snapshot, retrieved memories,
+/// RAG hits, compressed summary) must **not** be concatenated here — it goes
+/// to [`build_aura_dynamic_context`] and is injected in the last user
+/// message, so the cached prefix stays intact.
+pub fn build_aura_static_system_prompt(locale: &str, custom_prompt: Option<&str>) -> String {
     let is_en = locale.trim().to_ascii_lowercase().starts_with("en");
     let mut prompt = if is_en {
         String::from(
@@ -188,16 +274,42 @@ pub fn build_aura_system_prompt(
         )
     };
 
-    if !live_context.trim().is_empty() {
-        prompt.push_str("\n\n");
-        prompt.push_str(live_context.trim());
-    }
-
     if let Some(extra) = custom_prompt.map(str::trim).filter(|s| !s.is_empty()) {
         prompt.push_str("\n\n");
         prompt.push_str(extra);
     }
 
+    prompt
+}
+
+/// Dynamic context block injected at the end of the current user message.
+///
+/// Keeping it out of the system prompt preserves the cached prefix; keeping it
+/// in the last message keeps the model looking at fresh ground truth when it
+/// answers, instead of stale context buried at the top of the prompt.
+pub fn build_aura_dynamic_context(live_context: &str) -> String {
+    let trimmed = live_context.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    format!("\n\n[contexto_atual]\n{trimmed}")
+}
+
+/// Build the system prompt for Aura grounded in live workspace state and optional user persona.
+///
+/// Legacy helper that still joins the static prefix and the dynamic context.
+/// New request builders use [`build_aura_static_system_prompt`] plus
+/// [`build_aura_dynamic_context`] so the cached prefix never changes.
+pub fn build_aura_system_prompt(
+    locale: &str,
+    live_context: &str,
+    custom_prompt: Option<&str>,
+) -> String {
+    let mut prompt = build_aura_static_system_prompt(locale, custom_prompt);
+    let dynamic = build_aura_dynamic_context(live_context);
+    if !dynamic.is_empty() {
+        prompt.push_str(&dynamic);
+    }
     prompt
 }
 
@@ -232,5 +344,46 @@ mod tests {
         assert!(en.contains("Aura"));
         assert!(en.contains("ctx_en"));
         assert_ne!(pt, en);
+    }
+
+    #[test]
+    fn static_system_prompt_never_carries_the_dynamic_context() {
+        let first = build_aura_static_system_prompt("pt-BR", Some("persona_rust"));
+        let second = build_aura_static_system_prompt("pt-BR", Some("persona_rust"));
+
+        // The cached prefix has to be byte-identical between turns, so the
+        // static builder cannot depend on anything that changes per turn.
+        assert_eq!(first, second);
+        assert!(first.contains("persona_rust"));
+        assert!(!first.contains("contexto_atual"));
+    }
+
+    #[test]
+    fn dynamic_context_is_separate_from_the_static_prefix() {
+        let static_prompt = build_aura_static_system_prompt("pt-BR", None);
+        let dynamic = build_aura_dynamic_context("tarefa: revisar contrato");
+
+        assert!(dynamic.contains("tarefa: revisar contrato"));
+        assert!(!static_prompt.contains("tarefa: revisar contrato"));
+        assert!(build_aura_dynamic_context("   ").is_empty());
+    }
+
+    #[test]
+    fn parses_reasoning_effort_and_thinking_mode() {
+        assert_eq!(
+            ReasoningEffort::from_str("xhigh"),
+            Some(ReasoningEffort::XHigh)
+        );
+        assert_eq!(ReasoningEffort::from_str("MAX"), Some(ReasoningEffort::Max));
+        assert_eq!(ReasoningEffort::from_str("nope"), None);
+        assert_eq!(ReasoningEffort::High.as_str(), "high");
+
+        assert_eq!(
+            ThinkingMode::from_str("adaptive"),
+            Some(ThinkingMode::Adaptive)
+        );
+        assert_eq!(ThinkingMode::from_str("off"), Some(ThinkingMode::Disabled));
+        assert_eq!(ThinkingMode::from_str("nope"), None);
+        assert_eq!(ThinkingMode::Adaptive.as_str(), "adaptive");
     }
 }
