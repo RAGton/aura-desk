@@ -16,6 +16,12 @@
 //! HTTP API and an OpenAI-Realtime-compatible WebSocket, both of which are
 //! CORS-open (`allow_origins=["*"]`), so the Tauri webview can talk to it
 //! directly.
+//!
+//! The speech-to-text container has the same requirement, but it only sends
+//! `Access-Control-Allow-Origin` when `ALLOW_ORIGINS` is set. The webview
+//! reaches the Whisper service directly — health probe and one-shot
+//! transcription — so without that variable every response is blocked by the
+//! browser and the local speech recognition never comes up.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -46,6 +52,18 @@ pub const STT_CONTAINER_PORT: u16 = 8000;
 pub const STT_MODEL: &str = "deepdml/faster-whisper-large-v3-turbo-ct2";
 /// Model size label expected by the server.
 pub const STT_MODEL_SIZE: &str = "large-v3-turbo";
+/// Origins allowed to reach the transcription service.
+///
+/// The Whisper server only emits `Access-Control-Allow-Origin` when this is
+/// set. The Tauri webview talks to the service directly (health probe and
+/// one-shot transcription), so without it the browser blocks every response
+/// and the app never reaches the local speech-to-text path.
+pub const STT_ALLOW_ORIGINS: &str = "[\"*\"]";
+/// Origin sent when probing the transcription service for CORS headers.
+///
+/// The webview origin on Linux is `http://tauri.localhost`; the server only
+/// adds CORS headers to requests that carry an `Origin` header.
+const STT_PROBE_ORIGIN: &str = "http://tauri.localhost";
 
 /// Base URL the frontend uses to reach the voice service.
 pub fn voice_base_url() -> String {
@@ -229,6 +247,34 @@ fn stt_healthy() -> bool {
         .unwrap_or(false)
 }
 
+/// True when the transcription service answers with CORS headers.
+///
+/// A container started without `ALLOW_ORIGINS` answers `/health` fine but
+/// without `Access-Control-Allow-Origin`, and the webview then treats every
+/// response as a network failure. The probe sends an `Origin` header because
+/// the server only adds the CORS headers when the request has one.
+fn stt_cors_enabled() -> bool {
+    let client = match reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => return false,
+    };
+    client
+        .get(format!("{}/health", stt_base_url()))
+        .header("Origin", STT_PROBE_ORIGIN)
+        .send()
+        .ok()
+        .and_then(|r| {
+            r.headers()
+                .get("access-control-allow-origin")
+                .and_then(|v| v.to_str().ok())
+                .map(|v| !v.trim().is_empty())
+        })
+        .unwrap_or(false)
+}
+
 /// Probes `/health` on the local service.
 fn service_healthy() -> Option<usize> {
     let client = reqwest::blocking::Client::builder()
@@ -375,7 +421,14 @@ pub fn ensure_stt_container(
     runtime: &PathBuf,
     on_progress: &dyn Fn(&str, &str),
 ) -> Result<(), String> {
-    if container_running(runtime, STT_CONTAINER) {
+    // A container started before `ALLOW_ORIGINS` existed answers the health
+    // probe but sends no CORS headers, so the webview can never read a
+    // response. Recreate it instead of leaving the user without speech
+    // recognition.
+    let running = container_running(runtime, STT_CONTAINER);
+    let needs_cors_recreate = running && !stt_cors_enabled();
+
+    if running && !needs_cors_recreate {
         if stt_healthy() {
             on_progress("stt-ready", "hermes.voiceProgress.sttReady");
             return Ok(());
@@ -401,6 +454,8 @@ pub fn ensure_stt_container(
                 &format!("ASR_MODEL_SIZE={STT_MODEL_SIZE}"),
                 "-e",
                 "ASR_ENGINE=ct2",
+                "-e",
+                &format!("ALLOW_ORIGINS={STT_ALLOW_ORIGINS}"),
                 STT_IMAGE,
             ],
             180,
