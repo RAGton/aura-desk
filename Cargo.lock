@@ -119,7 +119,7 @@ dependencies = [
 
 [[package]]
 name = "auradesk"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "auradesk-core",
  "chrono",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "auradesk-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "auradesk-mcp"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "anyhow",
  "auradesk-core",

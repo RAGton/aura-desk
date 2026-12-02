@@ -2,7 +2,7 @@
 
 All notable changes to AuraDesk are documented in this file.
 
-## [Unreleased]
+## [0.2.4] - 2026-12-02
 
 ### Added
 - **MiniMax M3/M3.1 request recipe (`crates/auradesk/src/ai.rs`, `crates/auradesk-core/src/domain/ai.rs`)**: the system prompt is now split into a **static prefix** (`build_aura_static_system_prompt`) and a **dynamic block** (`build_aura_dynamic_context`) that is injected in the last user message, so the provider-side prompt cache keeps hitting. The request body is built per provider by `build_chat_body`: `temperature` is omitted for MiniMax M3/M3.1 (those models always sample with 1 and reject the parameter), `reasoning_effort` and `thinking` are sent only for M3.1 (the Flash variant always reasons and answers HTTP 400 on `thinking.type=disabled`), and the token budget travels as `max_completion_tokens` on MiniMax.
@@ -10,9 +10,14 @@ All notable changes to AuraDesk are documented in this file.
 - **Generation settings**: `ai.temperature` (default 0.2), `ai.max_tokens`, `ai.reasoning_effort` (`low`…`max`) and `ai.thinking` (`adaptive`/`disabled`), exposed in Settings → AI with pt-BR/en labels.
 - **Recipe documentation (`docs/minimax-m3-recipe.md`)**: the MiniMax M3.1 efficiency recipe (system prompt base, task template, efficiency principles, prompt caching, interleaved thinking, reference agent) with the map of every rule to the file and symbol that implements it.
 
+### Changed
+- **The default model of the MiniMax provider is now `MiniMax-M3.1-Flash`** (`crates/auradesk-core/src/domain/ai.rs`), the model the request recipe targets. An explicit `ai.model` setting still wins.
+
 ### Fixed
 - **Agent loop could repeat an identical tool call (`crates/auradesk-core/src/application/agent_runtime.rs`)**: a call with the same tool and the same arguments is now refused as `duplicate_tool_call` after it succeeded, so a side effect is never executed twice. Failing tools can still be retried.
 - **Tool list order was not stable (`crates/auradesk-core/src/application/capability_registry.rs`)**: the selection now breaks ties by tool id and name, keeping the cached request prefix identical between turns.
+
+## [Unreleased]
 
 ## [0.2.3] - 2026-12-01
 
