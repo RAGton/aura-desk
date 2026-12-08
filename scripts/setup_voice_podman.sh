@@ -39,7 +39,7 @@ if ! command -v podman >/dev/null 2>&1; then
     # `nix profile install` puts the binary in ~/.local/bin.
     export PATH="$HOME/.local/bin:$PATH"
   else
-    echo "Install Podman manually (e.g. `apt install podman` or `nix profile install nixpkgs#podman`) and re-run." >&2
+    echo "Install Podman manually (e.g. 'apt install podman' or 'nix profile install nixpkgs#podman') and re-run." >&2
     exit 1
   fi
 fi
