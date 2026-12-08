@@ -112,10 +112,15 @@ else
 fi
 
 # ── Health ─────────────────────────────────────────────────────────────────
+# Each service answers /health in its own dialect:
+#   Kokoro (TTS)  -> {"status":"healthy"}
+#   Whisper (STT) -> "OK" (plain text)
+# A shared "healthy" grep silently stalls the STT wait until the timeout, so
+# the predicate is passed explicitly per service.
 wait_for_health() {
-  local name="$1" url="$2" attempts="$3"
+  local name="$1" url="$2" attempts="$3" pattern="$4"
   for _ in $(seq 1 "$attempts"); do
-    if curl -fsS "$url" 2>/dev/null | grep -q healthy; then
+    if curl -fsS "$url" 2>/dev/null | grep -q "$pattern"; then
       return 0
     fi
     sleep 2
@@ -126,12 +131,12 @@ wait_for_health() {
 }
 
 echo "Waiting for the voice model to warm up…"
-wait_for_health "$TTS_CONTAINER" "http://127.0.0.1:${TTS_HOST_PORT}/health" 90
+wait_for_health "$TTS_CONTAINER" "http://127.0.0.1:${TTS_HOST_PORT}/health" 90 "healthy"
 
 voices=$(curl -fsS "http://127.0.0.1:${TTS_HOST_PORT}/v1/audio/voices" 2>/dev/null \
   | grep -o '"id"' | wc -l | tr -d ' ')
 echo "Aura voice service is up at http://127.0.0.1:${TTS_HOST_PORT} (${voices} voices)."
 
 echo "Waiting for the transcription model (first boot downloads it)…"
-wait_for_health "$STT_CONTAINER" "http://127.0.0.1:${STT_HOST_PORT}/health" 150
+wait_for_health "$STT_CONTAINER" "http://127.0.0.1:${STT_HOST_PORT}/health" 150 "OK"
 echo "Aura transcription service is up at http://127.0.0.1:${STT_HOST_PORT}."
