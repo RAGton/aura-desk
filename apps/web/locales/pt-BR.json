@@ -701,6 +701,8 @@
       "statusNotInstalled": "Não instalado",
       "statusRunning": "Online",
       "statusStopped": "Parado",
+      "secretStoreKeyring": "Credencial no cofre do sistema",
+      "secretStoreDegraded": "Credencial em armazenamento inseguro",
       "enableLabel": "Ativar RAGLight na Aura",
       "enableDescription": "Consulta automaticamente os arquivos indexados ao conversar com a Aura.",
       "modeLabel": "Modo de implantação",

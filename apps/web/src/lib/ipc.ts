@@ -407,6 +407,12 @@ export interface RaglightStatus {
   venvPath: string;
   dbPath: string;
   pythonTool?: string | null;
+  /** Which backend holds the credentials: "keyring" or "file". */
+  secretBackend?: string | null;
+  /** True when the credentials are not held by the OS credential store. */
+  secretStoreDegraded?: boolean;
+  /** Why the credential store is degraded. Never contains a secret. */
+  secretStoreDetail?: string;
 }
 
 export interface RaglightActionResult {
@@ -2138,6 +2144,9 @@ async function invokeBrowserFallback(
         venvPath: "browser-local://raglight/.venv",
         dbPath: "browser-local://raglight/db",
         pythonTool: null,
+        secretBackend: null,
+        secretStoreDegraded: false,
+        secretStoreDetail: "",
       } satisfies RaglightStatus;
 
     case "raglight_provision":

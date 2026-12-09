@@ -2581,6 +2581,9 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
           venvPath: "browser-local://raglight/.venv",
           dbPath: "browser-local://raglight/db",
           pythonTool: null,
+          secretBackend: null,
+          secretStoreDegraded: false,
+          secretStoreDetail: "",
         } satisfies RaglightStatus,
       };
     }

@@ -224,6 +224,17 @@ export function RaglightSection({
               {status.pythonTool}
             </Badge>
           )}
+          {(status?.secretBackend || status?.secretStoreDegraded) && (
+            <Badge
+              variant={status?.secretStoreDegraded ? "warning" : "success"}
+              className="text-[11px]"
+              title={status?.secretStoreDetail || undefined}
+            >
+              {status?.secretStoreDegraded
+                ? t("settings.raglight.secretStoreDegraded")
+                : t("settings.raglight.secretStoreKeyring")}
+            </Badge>
+          )}
           <Button
             size="sm"
             variant="ghost"

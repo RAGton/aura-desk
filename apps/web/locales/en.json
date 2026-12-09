@@ -701,6 +701,8 @@
       "statusNotInstalled": "Not installed",
       "statusRunning": "Online",
       "statusStopped": "Stopped",
+      "secretStoreKeyring": "Credential in the system vault",
+      "secretStoreDegraded": "Credential in insecure storage",
       "enableLabel": "Enable RAGLight in Aura",
       "enableDescription": "Automatically retrieve relevant local file excerpts when chatting with Aura.",
       "modeLabel": "Deployment mode",
