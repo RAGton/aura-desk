@@ -146,6 +146,22 @@ Servidor gerenciado novo, pasta sintética, duas vezes:
 O `raglight` gera ids `uuid4` por chunk e **acrescenta**. Numa collection de
 24 chunks, dois "Indexar" dão 48, e a busca devolve o mesmo texto duas vezes.
 
+### 2.6 Estado do serviço ao vivo
+
+O servidor que está de pé na porta 8000 é a build **anterior** às correções:
+o `server.py` em disco (`~/.local/share/com.ragton.auradesk/raglight/server.py`)
+não tem as funções novas. O app reescreve esse arquivo em `start_server`, ou
+seja, a correção entra no ar no próximo "Parar servidor" → "Iniciar servidor
+local" — não no merge.
+
+| item | estado |
+|---|---|
+| `server.py` em disco | versão antiga (0 ocorrências de `_probe_embedding`) |
+| `raglight_config.json` | correto: `provider: gemini`, `models/gemini-embedding-001`, `gemini-2.5-flash` |
+| collection `auradesk_files` | 24 docs |
+| collection `auradesk_files_classes` | 0 docs |
+| `/health` na 8000 | `{"status":"ok", ...}` |
+
 ---
 
 ## 3. Correções realizadas
