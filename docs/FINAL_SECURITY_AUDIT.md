@@ -323,11 +323,20 @@ Testes novos, e o que cada um prova:
 ### 6.1 Limitações dos testes gráficos
 
 A Fase 3 da missão anterior (12 itens de integração no app real) **não** foi
-executada. Motivo: os itens dependem da sessão gráfica, e a regra do projeto
-(`AGENTS.md`) proíbe mexer na sessão real do usuário — o caminho previsto é o
-**Bot Screen (`:20`)**, que exige uma janela de execução dedicada. O que rodou
-foi a suíte automatizada (231 testes Rust + 341 web) e a validação do serviço
-RAGLight por HTTP, fora da interface.
+executada nesta rodada. O que existe e o que não existe, com precisão:
+
+| item | situação |
+|---|---|
+| sessão gráfica do usuário | `DISPLAY=:0` — **preservada**, não tocada |
+| Bot Screen (`:20`) | **disponível**: `/tmp/.X11-unix/X20` existe e há VNC em `127.0.0.1:5900`. Não é ausência de ambiente |
+| binário em execução | `/run/current-system/sw/bin/auradesk` — é o build **instalado**, não o da branch |
+| bloqueio real | testar a UI da branch exige `nix build` + `nix profile install` + reiniciar o app do usuário. Reiniciar o app derruba a sessão gráfica dele, o que a restrição proíbe |
+
+Ou seja: os 12 itens **não** são impossíveis de executar — são executáveis
+via `:20` —, mas exigem trocar o binário instalado e reiniciar o app, o que
+encontra a restrição de preservar a sessão do usuário. O que rodou nesta
+execução foi a suíte automatizada (231 testes Rust + 341 web) e a validação
+do serviço RAGLight por HTTP, fora da interface.
 
 Itens de integração que continuam sem verificação manual: cadastro de
 múltiplos providers e múltiplas API keys pela UI, persistência após
