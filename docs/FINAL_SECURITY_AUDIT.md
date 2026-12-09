@@ -146,6 +146,45 @@ Servidor gerenciado novo, pasta sintética, duas vezes:
 O `raglight` gera ids `uuid4` por chunk e **acrescenta**. Numa collection de
 24 chunks, dois "Indexar" dão 48, e a busca devolve o mesmo texto duas vezes.
 
+### 2.5 Os 120 arquivos de fallback (ETAPA 1.5 — investigation, sem remover)
+
+Inventário, sem imprimir nenhum valor de segredo: contagem, modo, prefixo de
+nome, tamanho e **veredito por hash** contra os literais de teste do repositório.
+
+```
+[producao] ~/.local/share/com.ragton.auradesk/secrets
+  arquivos: 120   dir mode: 0o700   modos dos arquivos: {0o600: 120}
+  bytes: 1344     prefixos de nome: {ai: 120}
+  tamanhos: {8: 48, 9: 24, 10: 24, 21: 24}   terminados em newline: 0
+  arquivos cujo hash bate com literal de teste do repo: 120 (5 valores distintos)
+  arquivos sem match: 0
+
+[cenarios] ~/.local/share/com.ragton.auradesk-test-scenarios/secrets
+  arquivos: 268   dir mode: 0o700   modos dos arquivos: {0o600: 268}
+  prefixos de nome: {ai: 268}
+```
+
+Leitura do resultado:
+
+1. **Nenhuma credencial real.** Os 120 arquivos batem, por hash, com literais
+   de teste do próprio repositório (`sk-test-key`, `sk-restart-value`,
+   `super-secret…` e afins), em 5 valores distintos. Sobram do teste
+   `provider_registry.rs`, que usava o namespace **de produção** do cofre.
+   **Não há segredo de provider nem de cliente nesses arquivos** — o risco
+   é lixo de teste em texto claro, não credencial vazada.
+2. **As permissões estão corretas:** diretório `0700`, arquivos `0600`.
+3. **O conteúdo não tem newline no fim** — a store grava já aparado.
+4. Os nomes são todos `ai:credential:<uuid>`, ou seja, o esquema antigo de
+   credencial de provider. O namespace `plugin:` (novo) não aparece porque
+   nenhum teste de plugin usa o namespace de produção.
+5. No diretório de cenários (namespace de teste explícito), 144 de 268
+   batem com literais do repo; os 124 restantes são valores montados em
+   runtime pelos testes. Nenhum deles é de produção.
+
+Os 120 arquivos **não foram removidos** — a restrição da missão é explícita e
+a remoção é ação destrutiva. O que a investigação mostra é que a remoção é
+segura do ponto de vista de credencial: não se perde nada de útil.
+
 ### 2.6 O estado real das linhas de credencial no banco
 
 ```
@@ -233,7 +272,7 @@ local" — não no merge.
 | # | risco | gravidade | por que ficou |
 |---|---|---|---|
 | R1 | `ai.api_key` em texto puro no SQLite (`ai.rs:129` lê de lá). **A linha está vazia nesta máquina** — é risco de código, não vazamento ativo | média | mover para o cofre exige gravar a entrada `ai:api_key`, que **não** foi autorizada |
-| R2 | 120 arquivos de fallback em texto claro, de um teste antigo que usava o namespace de produção | média |não removidos: a missão proíbe; apagar é ação destrutiva |
+| R2 | 120 arquivos de fallback em texto claro — **sobras de teste, nenhuma credencial real** (seção 2.5, veredito por hash) | **baixa** | não removidos: a missão proíbe; apagar é ação destrutiva, mas o veredito mostra que nada se perde |
 | R3 | `secret-tool` fora do `PATH` do app — **trava a limpeza da credencial e o salvamento pela interface** (seção 2.7) | **alta** | resolver exige o pin do Flake (seção 5) ou exportar `AURADESK_SECRET_TOOL` |
 | R4 | Reindexar duplica chunks | média | a correção exige apagar linhas; a pasta do vault passaria de 24 para 48 chunks |
 | R5 | `secret_hint` expõe 8 caracteres da credencial | baixa | decisão de produto |
