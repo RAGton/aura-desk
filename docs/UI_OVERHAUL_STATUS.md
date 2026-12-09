@@ -1,8 +1,11 @@
 # AuraDesk — UI Overhaul, Conversation Experience & Multi-Provider Engine
 
-**Data:** 2026-11-29
+**Data:** 2026-11-29 (revisado em 2026-12-09)
 **Branch:** `feature/ui-overhaul-multi-provider` (base `594d4f5`)
-**Push:** nenhum — conforme a missão.
+**Push:** mergeado na `main` em `fe99146` (PR #36). A versão original deste
+documento dizia "nenhum — conforme a missão"; isso deixou de ser verdade
+quando o PR foi mergeado. O estado do cofre de segredos e a execução de
+estabilização estão em `docs/STABILIZATION_SECRET_STORE_REPORT.md`.
 
 > Documento operacional (PT-BR). As ADRs em `docs/architecture/` e
 > `docs/decisions/` seguem em inglês, por convenção da série.
@@ -213,11 +216,15 @@ verdes), `pnpm typecheck` ✅, `pnpm test` (54 arquivos / 341 testes) ✅,
 
 ## 8. Decisões que continuam em aberto
 
-1. **Cofre de segredos.** Esta máquina não tem `secret-tool`, então o
-   `SecretStore` usa o fallback em arquivo 0600 (texto claro). A chave não
-   vai para o SQLite nem para o `localStorage`, mas o cofre do SO não está
-   disponível. Decisão do usuário: instalar `libsecret`/`gnome-keyring` ou
-   aceitar o fallback.
+1. **Cofre de segredos — resolvido em 2026-12-09.** Esta máquina tem
+   `secret-tool` no nix store e o serviço de segredos do SO responde
+   (KWallet via D-Bus), mas o binário não está no `PATH`. O `SecretStore`
+   agora usa o cofre do SO por padrão, só aceita o fallback em arquivo 0600
+   mediante configuração explícita (`AURADESK_SECRET_STORE=file`), nunca
+   degrada em silêncio e expõe o backend usado. A entrada `raglight:api_key`
+   foi tirada do SQLite. O que continua aberto: `ai.api_key` (chave legada
+   de provider) ainda vive na tabela `settings` — ver o relatório de
+   estabilização.
 2. **As seis decisões abertas da ADR-0016** (planner opt-in, `ModelProvider`
    em `auradesk`, `MemoryPort` estreito no core, reuso de `memory.rs`, sem
    paralelismo, `V018` separada) continuam sem aprovação — o Agent Engine
@@ -236,4 +243,5 @@ verdes), `pnpm typecheck` ✅, `pnpm test` (54 arquivos / 341 testes) ✅,
 - O **Nix Flake** e a infraestrutura de produção.
 - As migrations **V018/V019** foram escritas e registradas, mas **não** foram
   aplicadas à mão: a aplicação as aplica sozinha na abertura.
-- Nada foi enviado para o repositório remoto.
+- Nada foi enviado para o repositório remoto — **falso**: o PR #36 foi
+  mergeado na `main` em `fe99146`.

@@ -67,6 +67,11 @@ Target bank (e.g. aura-main, estudos, trabalho)
 Plugin is disabled
 AuraDesk Secret (
 No provider could serve the request.
+OS credential store
+file backend enabled by AURADESK_SECRET_STORE: secrets are stored unencrypted in
+AURADESK_SECRET_TOOL is not set and secret-tool was not found in PATH
+secret_store_unknown_backend: AURADESK_SECRET_STORE=
+secret_store_keyring_unavailable: AURADESK_SECRET_TOOL is not set and secret-tool was not found in PATH
 HTTP {status}:
 
 # ── Not user-facing: SVG path data ─────────────────────────────────────

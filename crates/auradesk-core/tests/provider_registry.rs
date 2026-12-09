@@ -11,8 +11,7 @@ use auradesk_core::infrastructure::secret_store::{SecretBackend, SecretStore};
 /// file backend forced on. The credential store of the machine that runs
 /// the suite is never touched.
 fn test_store() -> SecretStore {
-    let base = std::env::temp_dir()
-        .join(format!("auradesk-registry-test-{}", std::process::id()));
+    let base = std::env::temp_dir().join(format!("auradesk-registry-test-{}", std::process::id()));
     std::fs::create_dir_all(&base).expect("the test directory is created");
     SecretStore::with_data_dir("com.ragton.auradesk.test", SecretBackend::File, base)
 }

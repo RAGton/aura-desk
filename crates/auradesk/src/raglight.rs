@@ -660,7 +660,9 @@ pub fn status(db: &Db, data_dir: &Path, manager: &RaglightManager) -> RaglightSt
         venv_path: venv.display().to_string(),
         db_path: db_path.display().to_string(),
         python_tool: detect_python_tool(),
-        secret_backend: secret_status.backend.map(|backend| backend.as_str().to_string()),
+        secret_backend: secret_status
+            .backend
+            .map(|backend| backend.as_str().to_string()),
         secret_store_degraded: secret_status.degraded,
         secret_store_detail: secret_status.detail,
     }

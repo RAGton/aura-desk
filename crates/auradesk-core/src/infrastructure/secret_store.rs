@@ -256,8 +256,9 @@ impl SecretStore {
             SecretBackend::File => {
                 let path = self.fallback_path(key);
                 if path.exists() {
-                    fs::remove_file(&path)
-                        .map_err(|e| CoreError::internal(format!("secret_store_file_delete: {e}")))?;
+                    fs::remove_file(&path).map_err(|e| {
+                        CoreError::internal(format!("secret_store_file_delete: {e}"))
+                    })?;
                 }
                 Ok(())
             }
@@ -375,11 +376,7 @@ impl SecretStore {
         let content = fs::read_to_string(&path)
             .map_err(|e| CoreError::internal(format!("secret_store_file_read: {e}")))?;
         let value = content.trim().to_string();
-        Ok(if value.is_empty() {
-            None
-        } else {
-            Some(value)
-        })
+        Ok(if value.is_empty() { None } else { Some(value) })
     }
 }
 

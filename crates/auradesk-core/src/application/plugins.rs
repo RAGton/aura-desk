@@ -409,12 +409,14 @@ impl<'a> PluginManager<'a> {
             return Err(CoreError::not_found("plugin", plugin_id));
         }
 
+        drop(conn);
+
         if !enabled {
-            // Disabling revokes local credentials immediately
+            // Disabling revokes local credentials immediately. The write
+            // lock has to be released first: the revocation reads the
+            // registry of the plugin.
             self.revoke_plugin_secrets(plugin_id);
         }
-
-        drop(conn);
 
         self.record_audit_log(
             plugin_id,
