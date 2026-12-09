@@ -14,6 +14,19 @@ use crate::infrastructure::event_bus::{EventBus, EventDispatchResult};
 use crate::infrastructure::secret_store::SecretStore;
 use crate::CoreError;
 
+/// Reference under which a plugin secret lives in the secret store.
+///
+/// The `plugin:` prefix keeps plugin credentials in their own namespace.
+/// Both parts come from the caller, so the separator is escaped as well:
+/// without it a plugin id of `ai` with a key of `credential:cred-1` would
+/// land on the same reference as a provider credential.
+fn plugin_secret_ref(plugin_id: &str, secret_key: &str) -> String {
+    fn escape(part: &str) -> String {
+        part.replace('%', "%25").replace(':', "%3A")
+    }
+    format!("plugin:{}:{}", escape(plugin_id), escape(secret_key))
+}
+
 /// The home directory of the user, on every platform.
 ///
 /// `HOME` is the Unix convention; Windows spells it `USERPROFILE`.
@@ -398,12 +411,7 @@ impl<'a> PluginManager<'a> {
 
         if !enabled {
             // Disabling revokes local credentials immediately
-            let _ = self
-                .secret_store
-                .delete_secret(&format!("{plugin_id}:token"));
-            let _ = self
-                .secret_store
-                .delete_secret(&format!("{plugin_id}:credentials"));
+            self.revoke_plugin_secrets(plugin_id);
         }
 
         drop(conn);
@@ -692,27 +700,78 @@ impl<'a> PluginManager<'a> {
         secret_key: &str,
         secret_value: &str,
     ) -> Result<(), CoreError> {
+        // The plugin has to exist: an arbitrary id would otherwise create
+        // a credential that no revocation path can find.
+        {
+            let conn = self.db.reader();
+            let found: Option<String> = conn
+                .query_row(
+                    "SELECT id FROM plugins WHERE id = ?1",
+                    params![plugin_id],
+                    |row| row.get(0),
+                )
+                .ok();
+            if found.is_none() {
+                return Err(CoreError::not_found("plugin", plugin_id));
+            }
+        }
+
         self.secret_store
-            .set_secret(&format!("{plugin_id}:{secret_key}"), secret_value)
+            .set_secret(&plugin_secret_ref(plugin_id, secret_key), secret_value)?;
+
+        // Remember which key this plugin owns, so disabling or removing it
+        // revokes every credential it stored.
+        let conn = self.db.writer();
+        conn.execute(
+            "INSERT INTO plugin_secrets (plugin_id, secret_key) VALUES (?1, ?2) \
+             ON CONFLICT(plugin_id, secret_key) DO NOTHING",
+            params![plugin_id, secret_key],
+        )
+        .map_err(DbError::from)?;
+        Ok(())
     }
 
     /// Check if a secret exists for a plugin without revealing it.
     pub fn has_plugin_secret(&self, plugin_id: &str, secret_key: &str) -> Result<bool, CoreError> {
         let sec = self
             .secret_store
-            .get_secret(&format!("{plugin_id}:{secret_key}"))?;
+            .get_secret(&plugin_secret_ref(plugin_id, secret_key))?;
         Ok(sec.is_some())
+    }
+
+    /// Revoke every credential a plugin owns.
+    fn revoke_plugin_secrets(&self, plugin_id: &str) {
+        let keys: Vec<String> = {
+            let conn = self.db.reader();
+            let Ok(mut stmt) =
+                conn.prepare("SELECT secret_key FROM plugin_secrets WHERE plugin_id = ?1")
+            else {
+                return;
+            };
+            let Ok(rows) = stmt.query_map(params![plugin_id], |row| row.get::<_, String>(0)) else {
+                return;
+            };
+            rows.filter_map(|row| row.ok()).collect()
+        };
+
+        for key in &keys {
+            let _ = self
+                .secret_store
+                .delete_secret(&plugin_secret_ref(plugin_id, key));
+        }
+
+        let conn = self.db.writer();
+        let _ = conn.execute(
+            "DELETE FROM plugin_secrets WHERE plugin_id = ?1",
+            params![plugin_id],
+        );
     }
 
     /// Uninstall a plugin, revoking credentials and removing records.
     pub fn uninstall_plugin(&self, plugin_id: &str) -> Result<(), CoreError> {
-        // 1. Revoke secrets immediately
-        let _ = self
-            .secret_store
-            .delete_secret(&format!("{plugin_id}:token"));
-        let _ = self
-            .secret_store
-            .delete_secret(&format!("{plugin_id}:credentials"));
+        // 1. Revoke every secret the plugin owns, not only the two names
+        //    that used to be hardcoded here.
+        self.revoke_plugin_secrets(plugin_id);
 
         // 2. Remove DB records (CASCADE handles permissions and settings)
         let conn = self.db.writer();

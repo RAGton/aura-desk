@@ -29,6 +29,7 @@ const V017: &str = include_str!("../../migrations/V017__agent_events.sql");
 const V018: &str = include_str!("../../migrations/V018__agent_run_status.sql");
 const V019: &str = include_str!("../../migrations/V019__ai_providers_and_credentials.sql");
 const V020: &str = include_str!("../../migrations/V020__chat_reasoning_content.sql");
+const V021: &str = include_str!("../../migrations/V021__plugin_secret_registry.sql");
 
 /// Run every embedded migration on the given connection idempotently.
 pub fn run_all(conn: &mut Connection) -> Result<(), crate::CoreError> {
@@ -60,6 +61,7 @@ pub fn run_all(conn: &mut Connection) -> Result<(), crate::CoreError> {
     apply_if_missing(conn, "V018__agent_run_status", V018)?;
     apply_if_missing(conn, "V019__ai_providers_and_credentials", V019)?;
     apply_if_missing(conn, "V020__chat_reasoning_content", V020)?;
+    apply_if_missing(conn, "V021__plugin_secret_registry", V021)?;
     Ok(())
 }
 
