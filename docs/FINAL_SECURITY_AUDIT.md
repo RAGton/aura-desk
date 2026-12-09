@@ -146,7 +146,54 @@ Servidor gerenciado novo, pasta sintética, duas vezes:
 O `raglight` gera ids `uuid4` por chunk e **acrescenta**. Numa collection de
 24 chunks, dois "Indexar" dão 48, e a busca devolve o mesmo texto duas vezes.
 
-### 2.6 Estado do serviço ao vivo
+### 2.6 O estado real das linhas de credencial no banco
+
+```
+ai.api_key      : VAZIO
+raglight.api_key: 53 caracteres, valor presente
+```
+
+Duas consequências:
+
+1. **`ai.api_key` está vazio no banco hoje.** O caminho de código existe e
+   está documentado acima, mas não há valor real naquela linha nesta
+   máquina. A exposição de R1 é, portanto, um risco de código, não um
+   vazamento ativo. Ainda assim, a linha é escrita em claro assim que
+   alguém salva uma chave de provider pelo painel — por isso a recomendação
+   de fechar o caminho continua valendo.
+2. **`raglight.api_key` ainda tem valor**, porque a migração para o cofre só
+   roda com o build novo, e o build novo só carrega a chave com sucesso se
+   o cofre estiver alcançável.
+
+### 2.7 A dependência que amarra a Fase 2 com a limpeza da credencial
+
+O caminho de migração é:
+
+```
+load_api_key_with()
+  → SecretStore::default()            (backend: keyring, por padrão)
+  → require_secret_tool()              (procura AURADESK_SECRET_TOOL, depois no PATH)
+  → set_secret()                       (falha se não achar o binário)
+```
+
+Se o `secret-tool` não estiver alcançável, `set_secret` **falha** e o
+código **mantém** o valor antigo na linha do SQLite — a chave continua
+funcionando, nada é rebaixado para disco. A linha só é esvaziada quando o
+cofre aceita a escrita.
+
+A consequência prática: **a credencial do RAGLight só sai do SQLite quando o
+cofre do SO estiver alcançável.** nesta máquina, `secret-tool` não está no
+`PATH` do app. Logo, o pin do Flake (seção 5) e a limpeza da credencial são
+o mesmo item de trabalho: sem um deles, o outro não acontece.
+
+O mesmo vale para a escrita pela interface: `settings_set` com
+`raglight.api_key` grava **só** no cofre e devolve erro se o cofre falhar. No
+modo keyring sem `secret-tool`, o campo de API key do painel não consegue
+salvar — que é exatamente o comportamento desejado (falhar alto em vez de
+gravar em claro), mas significa que o painel só volta a salvar depois do pin
+ou da variável de ambiente.
+
+### 2.8 Estado do serviço ao vivo
 
 O servidor que está de pé na porta 8000 é a build **anterior** às correções:
 o `server.py` em disco (`~/.local/share/com.ragton.auradesk/raglight/server.py`)
@@ -185,9 +232,9 @@ local" — não no merge.
 
 | # | risco | gravidade | por que ficou |
 |---|---|---|---|
-| R1 | `ai.api_key` em texto puro no SQLite (`ai.rs:129` lê de lá) | **alta** | mover para o cofre exige gravar a entrada `ai:api_key`, que **não** foi autorizada |
+| R1 | `ai.api_key` em texto puro no SQLite (`ai.rs:129` lê de lá). **A linha está vazia nesta máquina** — é risco de código, não vazamento ativo | média | mover para o cofre exige gravar a entrada `ai:api_key`, que **não** foi autorizada |
 | R2 | 120 arquivos de fallback em texto claro, de um teste antigo que usava o namespace de produção | média |não removidos: a missão proíbe; apagar é ação destrutiva |
-| R3 | `secret-tool` fora do `PATH` do app | média | a aplicação só usa o cofre do SO com `AURADESK_SECRET_TOOL` exportado, ou com o Flake corrigido |
+| R3 | `secret-tool` fora do `PATH` do app — **trava a limpeza da credencial e o salvamento pela interface** (seção 2.7) | **alta** | resolver exige o pin do Flake (seção 5) ou exportar `AURADESK_SECRET_TOOL` |
 | R4 | Reindexar duplica chunks | média | a correção exige apagar linhas; a pasta do vault passaria de 24 para 48 chunks |
 | R5 | `secret_hint` expõe 8 caracteres da credencial | baixa | decisão de produto |
 | R6 | `ProviderCandidate`/`ResolvedProvider` carregam `secret` e derivam `Debug` | baixa | hoje o IPC zera o campo; endurecer o tipo é uma mudança maior |
