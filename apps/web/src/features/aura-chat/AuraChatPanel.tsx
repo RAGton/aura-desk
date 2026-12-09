@@ -53,6 +53,7 @@ import {
   type HindsightRecallItem,
   type HindsightStatus,
   type PersistedChatMessage,
+  type RaglightQueryResult,
   type RaglightStatus,
 } from "../../lib/ipc";
 import { encodePcm16Wav, encodePcm16WavBase64 } from "../../lib/wav";
@@ -1120,12 +1121,16 @@ export function AuraChatPanel({
 
       // Fire background Hindsight recall + optional RAGLight query immediately to light up 3D pulses
       const scopedBankId = activeSessionProject?.bankId ?? null;
+      // The RAGLight answer is kept: when no language model answers the turn
+      // the indexed file bank is the only source of truth left.
+      const raglightPromise: Promise<RaglightQueryResult | null> =
+        raglightStatus?.enabled
+          ? raglightApi?.query?.(raw, 4)?.catch(() => null) ?? Promise.resolve(null)
+          : Promise.resolve(null);
       void Promise.all([
         hindsightApi?.recall?.(raw, scopedBankId, 24)?.catch(() => null) ??
           Promise.resolve(null),
-        raglightStatus?.enabled
-          ? raglightApi?.query?.(raw, 4)?.catch(() => null) ?? Promise.resolve(null)
-          : Promise.resolve(null),
+        raglightPromise,
       ]).then(([recalled]) => {
         if (!mountedRef.current) return;
         if (Array.isArray(recalled) && recalled.length > 0) {
