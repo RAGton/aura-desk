@@ -286,6 +286,7 @@ A matriz resultante é exatamente a do `raglight 3.4.7`:
 | aspecto | veredito |
 |---|---|
 | resolução | `uv pip install --dry-run "raglight[chroma]" "langgraph-prebuilt==1.0.5"` → 195 pacotes, sem conflito (`langchain 1.2.0`, `langgraph 1.0.5`, `prebuilt 1.0.5`) |
+| interpretador do app | o pin foi instalado num venv com o **mesmo** Python do app (`/run/current-system/sw/bin/python3.12`, 3.12.16): resolveu sem conflito e `langgraph/prebuilt/tool_node.py` do `prebuilt 1.0.5` tem **0** referências a `ExecutionInfo` |
 | import | análise estática: `prebuilt 1.0.5` **não** importa `ExecutionInfo`; `langgraph 1.0.5` **não** define `ExecutionInfo`. O par quebrado está reproduzido acima, com o import exato |
 | venv em produção hoje | roda o conjunto **novo** (`langchain 1.5.3`, `langgraph 1.3.0`, `prebuilt 1.1.3`), que é o que funciona comprovadamente: `import raglight` OK, pipeline construído, consultas respondidas |
 | efeito de aplicar o pin | o próximo provisionamento reescreve o venv com o conjunto antigo (o do `raglight`). É a matriz testada pelo pacote, mas o serviço passa a rodar um conjunto diferente do que roda hoje — vale observar o primeiro provisionamento |
