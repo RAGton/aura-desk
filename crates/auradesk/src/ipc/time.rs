@@ -16,6 +16,7 @@ use auradesk_core::domain::settings_key::SettingsKey;
 use auradesk_core::infrastructure::audio::SoundDispatcher;
 use auradesk_core::infrastructure::clock::SystemClock;
 use auradesk_core::infrastructure::db::Db;
+use auradesk_core::infrastructure::secret_store::SecretStore;
 use auradesk_core::CoreError;
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, State};
@@ -359,11 +360,20 @@ pub fn settings_get(
         SettingsKey::from_str(&key).ok_or_else(|| format!("settings_get: unknown key {key}"))?;
     let db = db_from(&state);
     let svc = SettingsService::new(&db);
-    svc.get(parsed).map_err(|e| format!("settings_get: {e}"))
+    let value = svc.get(parsed).map_err(|e| format!("settings_get: {e}"))?;
+    if parsed.is_sensitive() {
+        // A credential never travels back to the web layer.
+        return Ok(Some(serde_json::json!("")));
+    }
+    Ok(value)
 }
 
 /// Bulk read all settings as `(key, json_value)` pairs. The
 /// frontend uses this to render the Settings page.
+///
+/// Credential settings are never sent to the web layer. The panels show
+/// the presence of a credential from the status flags instead, so a secret
+/// does not travel back to the browser on every settings read.
 #[tauri::command]
 pub fn settings_get_all(
     state: State<'_, AppState>,
@@ -373,7 +383,14 @@ pub fn settings_get_all(
     svc.get_all()
         .map(|v| {
             v.into_iter()
-                .map(|(k, val)| (k.as_str().to_string(), val))
+                .map(|(k, val)| {
+                    let val = if k.is_sensitive() {
+                        serde_json::json!("")
+                    } else {
+                        val
+                    };
+                    (k.as_str().to_string(), val)
+                })
                 .collect()
         })
         .map_err(|e| format!("settings_get_all: {e}"))
@@ -402,6 +419,26 @@ pub async fn settings_set(
         let key = SettingsKey::from_str(&input.key)
             .ok_or_else(|| format!("settings_set: unknown key {}", input.key))?;
         let svc = SettingsService::new(&db);
+        if key == SettingsKey::RaglightApiKey {
+            // The credential does not live in the settings table. It goes
+            // to the secret store, and the row only says whether one is
+            // present. A keyring failure is reported instead of silently
+            // ending up in SQLite.
+            let value = input.value.as_str().unwrap_or_default().trim().to_string();
+            let store = SecretStore::default();
+            if value.is_empty() {
+                store
+                    .delete_secret(crate::raglight::RAGLIGHT_API_KEY_REF)
+                    .map_err(|e| format!("settings_set: {e}"))?;
+            } else {
+                store
+                    .set_secret(crate::raglight::RAGLIGHT_API_KEY_REF, &value)
+                    .map_err(|e| format!("settings_set: {e}"))?;
+            }
+            svc.set(key, serde_json::json!(""))
+                .map_err(|e| format!("settings_set: {e}"))?;
+            return Ok::<(), String>(());
+        }
         svc.set(key, input.value.clone())
             .map_err(|e| format!("settings_set: {e}"))?;
         if key == SettingsKey::AppLocale {

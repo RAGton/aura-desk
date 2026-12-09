@@ -10,6 +10,7 @@ use std::time::Duration;
 use auradesk_core::application::settings::SettingsService;
 use auradesk_core::domain::settings_key::SettingsKey;
 use auradesk_core::infrastructure::db::Db;
+use auradesk_core::infrastructure::secret_store::SecretStore;
 use serde::{Deserialize, Serialize};
 
 /// Tracks an optional AuraDesk-managed local RAGLight server child process.
@@ -95,6 +96,12 @@ pub struct RaglightStatus {
     pub venv_path: String,
     pub db_path: String,
     pub python_tool: Option<String>,
+    /// Which backend holds the credentials: `keyring` or `file`.
+    pub secret_backend: Option<String>,
+    /// True when the credentials are not held by the OS credential store.
+    pub secret_store_degraded: bool,
+    /// Why the credential store is degraded. Never contains a secret.
+    pub secret_store_detail: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -240,6 +247,46 @@ pub fn parse_folder_list(raw: &str) -> Vec<String> {
         .collect()
 }
 
+/// Reference under which the RAGLight credential lives in the secret store.
+pub const RAGLIGHT_API_KEY_REF: &str = "raglight:api_key";
+
+/// Reads the RAGLight credential from the secret store.
+///
+/// A credential written before this policy existed still sits in the
+/// settings table. It is moved into the secret store on the first read and
+/// the plaintext row is blanked, so the key leaves SQLite for good. When
+/// the credential store refuses the write the old value stays where it is:
+/// the key keeps working and nothing is downgraded to a weaker store.
+pub fn load_api_key(db: &Db) -> String {
+    load_api_key_with(db, &SecretStore::default())
+}
+
+/// Same as [`load_api_key`], with the credential store injected.
+///
+/// The test suite uses this to keep the secret inside a directory of its
+/// own instead of the credential store of the machine.
+pub fn load_api_key_with(db: &Db, store: &SecretStore) -> String {
+    if let Ok(Some(value)) = store.get_secret(RAGLIGHT_API_KEY_REF) {
+        let value = value.trim().to_string();
+        if !value.is_empty() {
+            return value;
+        }
+    }
+
+    let settings = SettingsService::new(db);
+    let legacy = read_str(&settings, SettingsKey::RaglightApiKey, "");
+    let legacy = legacy.trim().to_string();
+    if legacy.is_empty() {
+        return String::new();
+    }
+
+    if store.set_secret(RAGLIGHT_API_KEY_REF, &legacy).is_ok() {
+        // The key now lives in the credential store. Clear the row.
+        let _ = settings.set(SettingsKey::RaglightApiKey, serde_json::json!(""));
+    }
+    legacy
+}
+
 pub fn load_config(db: &Db) -> RaglightConfig {
     let settings = SettingsService::new(db);
     let folders_raw = read_str(&settings, SettingsKey::RaglightFolders, "");
@@ -251,7 +298,7 @@ pub fn load_config(db: &Db) -> RaglightConfig {
             SettingsKey::RaglightBaseUrl,
             "http://127.0.0.1:8000",
         ),
-        api_key: read_str(&settings, SettingsKey::RaglightApiKey, ""),
+        api_key: load_api_key(db),
         provider: read_str(&settings, SettingsKey::RaglightProvider, "ollama"),
         embedding_model: read_str(
             &settings,
@@ -386,13 +433,11 @@ pub fn apply_env_overrides(config: &mut RaglightConfig, settings: &SettingsServi
         "qwen3:0.6b",
         "AURADESK_RAGLIGHT_LLM_MODEL",
     );
-    override_str(
-        &mut config.api_key,
-        settings,
-        SettingsKey::RaglightApiKey,
-        "",
-        "AURADESK_RAGLIGHT_API_KEY",
-    );
+    // The credential is read from the secret store, never from the
+    // settings table: the environment is the only override here.
+    if let Some(value) = env_str("AURADESK_RAGLIGHT_API_KEY") {
+        config.api_key = value;
+    }
     if !config.folders.is_empty() {
         return;
     }
@@ -594,6 +639,10 @@ pub fn status(db: &Db, data_dir: &Path, manager: &RaglightManager) -> RaglightSt
     let installed = is_venv_installed(data_dir);
     let managed_pid = manager.managed_pid();
     let running = check_health(&cfg.base_url, &cfg.api_key);
+    // The credential store reports which backend holds the secrets and
+    // whether that is the secure one, so a degraded setup is visible
+    // instead of only failing later.
+    let secret_status = SecretStore::default().status();
 
     RaglightStatus {
         enabled: cfg.enabled,
@@ -611,6 +660,9 @@ pub fn status(db: &Db, data_dir: &Path, manager: &RaglightManager) -> RaglightSt
         venv_path: venv.display().to_string(),
         db_path: db_path.display().to_string(),
         python_tool: detect_python_tool(),
+        secret_backend: secret_status.backend.map(|backend| backend.as_str().to_string()),
+        secret_store_degraded: secret_status.degraded,
+        secret_store_detail: secret_status.detail,
     }
 }
 
@@ -877,13 +929,26 @@ pub fn ingest_folders(
         .map_err(|e| format!("raglight_ingest_request: {e}"))?;
     let ok = resp.status().is_success();
     let body = resp.text().unwrap_or_default();
+    // The server explains why an ingest failed; pass that reason on instead
+    // of a bare "failed" that leaves the operator guessing.
+    let detail = serde_json::from_str::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|v| {
+            v.get("error")
+                .and_then(|e| e.as_str())
+                .map(|s| s.to_string())
+        })
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_default();
 
     Ok(RaglightActionResult {
         ok,
         message: if ok {
             "raglight_ingested".to_string()
-        } else {
+        } else if detail.is_empty() {
             "raglight_ingest_failed".to_string()
+        } else {
+            format!("raglight_ingest_failed: {detail}")
         },
         output_tail: tail_text(&body, 1200),
         status: status(db, data_dir, manager),
@@ -1781,6 +1846,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import uvicorn
 
@@ -1789,6 +1855,22 @@ PORT = int(os.environ.get("RAGLIGHT_PORT", "8000"))
 
 app = FastAPI(title="auradesk_raglight")
 _pipeline = None
+
+
+def _collection_count(vs) -> int:
+    try:
+        return int(vs.collection.count())
+    except Exception:
+        return 0
+
+
+def _probe_embedding(vs) -> None:
+    # Raise when the provider cannot embed, so a broken model, provider or
+    # key is reported before any ingest work starts.
+    ef = getattr(vs, "embedding_function", None)
+    if ef is None:
+        raise RuntimeError("embedding_function_missing")
+    ef(["probe"])
 
 
 def load_cfg() -> dict:
@@ -1887,16 +1969,60 @@ def graph():
 
 @app.post("/ingest")
 def ingest(req: IngestRequest):
+    global _pipeline
     cfg = load_cfg()
     folders = req.folders or cfg.get("folders") or []
     existing = [f for f in folders if Path(f).is_dir()]
     if not existing:
-        return {"ok": False, "indexed": 0, "error": "no_existing_folders"}
+        return JSONResponse(
+            status_code=400,
+            content={"ok": False, "indexed": 0, "error": "no_existing_folders"},
+        )
     pipe = get_pipeline(existing)
     vs = pipe.get_vector_store()
+
+    # Prove the provider can embed before touching the corpus. A wrong
+    # model name or a rejected key used to fail silently inside raglight,
+    # leaving an empty index behind a "done" message.
+    try:
+        _probe_embedding(vs)
+    except Exception as exc:
+        return JSONResponse(
+            status_code=502,
+            content={
+                "ok": False,
+                "indexed": _collection_count(vs),
+                "error": "embedding_unavailable: " + str(exc)[:400],
+            },
+        )
+
+    before = _collection_count(vs)
+    errors = []
     for folder in existing:
-        vs.ingest(data_path=folder)
-    return {"ok": True, "folders": existing}
+        try:
+            vs.ingest(data_path=folder)
+        except Exception as exc:
+            errors.append(str(folder) + ": " + str(exc)[:200])
+    after = _collection_count(vs)
+    added = max(0, after - before)
+
+    # The cached pipeline keeps its own handle on the vector store. Drop it
+    # so the next query reads the collection as it is now.
+    _pipeline = None
+
+    payload = {
+        "ok": not errors and added > 0,
+        "indexed": after,
+        "added": added,
+        "folders": existing,
+    }
+    if errors:
+        payload["error"] = "; ".join(errors)[:500]
+    elif added == 0:
+        payload["error"] = "nothing_indexed"
+    if not payload["ok"]:
+        return JSONResponse(status_code=500, content=payload)
+    return payload
 
 
 @app.post("/query")
@@ -1908,13 +2034,18 @@ def query_rag(req: QueryRequest):
     answer = pipe.generate(q)
     sources = []
     try:
-        docs = pipe.get_vector_store().similarity_search(q, k=max(1, req.top_k))
-        for d in docs or []:
-            meta = getattr(d, "metadata", None)
-            if isinstance(meta, dict) and meta.get("source"):
-                src = str(meta["source"])
-                if src not in sources:
-                    sources.append(src)
+        # Ask the collection itself for the files behind the top hits.
+        # raglight merges its keyword branch over the semantic one and the
+        # keyword branch is built without metadata, so the `source` key is
+        # usually gone by the time the documents reach the caller.
+        col = getattr(pipe.get_vector_store(), "collection", None)
+        if col is not None:
+            res = col.query(query_texts=[q], n_results=max(1, req.top_k))
+            for meta in (res.get("metadatas") or [[]])[0]:
+                if isinstance(meta, dict) and meta.get("source"):
+                    src = str(meta["source"])
+                    if src not in sources:
+                        sources.append(src)
     except Exception:
         pass
     return {"answer": answer if isinstance(answer, str) else getattr(answer, "answer", str(answer)), "sources": sources[: req.top_k]}
@@ -1927,6 +2058,58 @@ if __name__ == "__main__":
 #[cfg(test)]
 mod tests {
     use super::*;
+    use auradesk_core::infrastructure::secret_store::SecretBackend;
+
+    /// A credential store of its own, so the machine that runs the tests
+    /// is never touched.
+    fn test_store(name: &str) -> SecretStore {
+        let base = std::env::temp_dir().join(format!("auradesk-raglight-test-{name}"));
+        std::fs::create_dir_all(&base).expect("the test directory is created");
+        SecretStore::with_data_dir("com.ragton.auradesk.test", SecretBackend::File, base)
+    }
+
+    #[test]
+    fn the_credential_leaves_the_settings_table() {
+        let db = Db::open_in_memory().unwrap();
+        let settings = SettingsService::new(&db);
+        settings
+            .set(
+                SettingsKey::RaglightApiKey,
+                serde_json::json!("sk-plaintext-in-sqlite"),
+            )
+            .unwrap();
+
+        let store = test_store("migration");
+        let key = load_api_key_with(&db, &store);
+
+        // The key still works...
+        assert_eq!(key, "sk-plaintext-in-sqlite");
+        // ...but it no longer sits in the database.
+        let stored = settings
+            .get(SettingsKey::RaglightApiKey)
+            .unwrap()
+            .unwrap_or_default();
+        assert_eq!(
+            stored.as_str().unwrap_or_default(),
+            "",
+            "the credential must not stay in the settings table"
+        );
+        // And it is in the credential store now.
+        let in_store = store.get_secret(RAGLIGHT_API_KEY_REF).unwrap();
+        assert_eq!(in_store.as_deref(), Some("sk-plaintext-in-sqlite"));
+    }
+
+    #[test]
+    fn the_credential_comes_from_the_credential_store() {
+        let db = Db::open_in_memory().unwrap();
+        let store = test_store("read");
+        store
+            .set_secret(RAGLIGHT_API_KEY_REF, "sk-from-the-vault")
+            .unwrap();
+
+        let key = load_api_key_with(&db, &store);
+        assert_eq!(key, "sk-from-the-vault");
+    }
 
     #[test]
     fn parses_folders_and_extracts_port() {
