@@ -10,12 +10,18 @@ use auradesk_core::application::providers::{
     CredentialInput, ProviderErrorKind, ProviderInput, ProviderRegistry, ProviderRequest,
 };
 use auradesk_core::infrastructure::db::Db;
-use auradesk_core::infrastructure::secret_store::SecretStore;
+use auradesk_core::infrastructure::secret_store::{SecretBackend, SecretStore};
 
 /// The secrets of the test live in a directory of their own, so the vault of
-/// the application is never touched.
+/// the application is never touched. The file backend is forced on, so the
+/// credential store of the machine that runs the suite is never touched
+/// either.
 fn test_store() -> SecretStore {
-    SecretStore::new("com.ragton.auradesk-test-scenarios")
+    SecretStore::with_data_dir(
+        "com.ragton.auradesk-test-scenarios",
+        SecretBackend::File,
+        std::env::temp_dir().join(format!("auradesk-scenarios-{}", std::process::id())),
+    )
 }
 
 /// A directory that only this test uses.

@@ -2,13 +2,22 @@ use auradesk_core::application::plugins::{ExecutePluginActionInput, PluginManage
 use auradesk_core::domain::plugin::NormalizedPluginEvent;
 use auradesk_core::infrastructure::db::Db;
 use auradesk_core::infrastructure::event_bus::{EventBus, EventDispatchResult};
-use auradesk_core::infrastructure::secret_store::SecretStore;
+use auradesk_core::infrastructure::secret_store::{SecretBackend, SecretStore};
 use std::path::PathBuf;
+
+/// The secrets of the test live in a directory of their own, with the file
+/// backend forced on: the credential store of the machine that runs the
+/// suite is never touched.
+fn test_store() -> SecretStore {
+    let base = std::env::temp_dir().join(format!("auradesk-plugins-test-{}", std::process::id()));
+    std::fs::create_dir_all(&base).expect("the test directory is created");
+    SecretStore::with_data_dir("com.ragton.auradesk.test", SecretBackend::File, base)
+}
 
 #[test]
 fn test_plugin_lifecycle_permissions_secrets_dedup_and_audit() {
     let db = Db::open_in_memory().expect("open test db");
-    let secret_store = SecretStore::new("com.ragton.auradesk.test");
+    let secret_store = test_store();
     let event_bus = EventBus::default();
 
     let fixture_dir =
@@ -57,6 +66,21 @@ fn test_plugin_lifecycle_permissions_secrets_dedup_and_audit() {
     assert!(manager
         .has_plugin_secret("demo-ops", "credentials")
         .expect("has secret"));
+
+    // 4b. A plugin secret never lands on the key of another namespace.
+    // The plugin id and the secret key both come from the caller, so a
+    // plugin called "ai" with a key of "credential:cred-1" used to write
+    // exactly on top of a provider credential.
+    manager
+        .set_plugin_secret("demo-ops", "credential:cred-1", "forged")
+        .expect("set colliding secret");
+    assert!(
+        secret_store
+            .get_secret("ai:credential:cred-1")
+            .expect("read provider key")
+            .is_none(),
+        "a plugin secret must not overwrite a provider credential"
+    );
 
     // 5. Action without granted permission fails
     let err_perm = manager.execute_action(ExecutePluginActionInput {

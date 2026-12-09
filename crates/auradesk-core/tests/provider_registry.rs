@@ -5,7 +5,17 @@ use auradesk_core::application::providers::{
     ProviderRegistry, ProviderRequest,
 };
 use auradesk_core::infrastructure::db::Db;
-use auradesk_core::infrastructure::secret_store::SecretStore;
+use auradesk_core::infrastructure::secret_store::{SecretBackend, SecretStore};
+
+/// The credentials of the test live in a directory of their own, with the
+/// file backend forced on. The credential store of the machine that runs
+/// the suite is never touched.
+fn test_store() -> SecretStore {
+    let base = std::env::temp_dir()
+        .join(format!("auradesk-registry-test-{}", std::process::id()));
+    std::fs::create_dir_all(&base).expect("the test directory is created");
+    SecretStore::with_data_dir("com.ragton.auradesk.test", SecretBackend::File, base)
+}
 
 fn registry<'a>(db: &'a Db, store: &'a SecretStore) -> ProviderRegistry<'a> {
     ProviderRegistry::new(db, store)
@@ -78,7 +88,7 @@ fn the_backoff_grows_and_stays_under_the_ceiling() {
 #[test]
 fn the_candidates_follow_the_priority_and_skip_the_cooling_credentials() {
     let db = Db::open_in_memory().unwrap();
-    let store = SecretStore::default();
+    let store = test_store();
     let reg = registry(&db, &store);
 
     let first = reg
@@ -159,7 +169,7 @@ fn the_candidates_follow_the_priority_and_skip_the_cooling_credentials() {
 #[test]
 fn a_provider_that_cannot_run_tools_is_never_offered() {
     let db = Db::open_in_memory().unwrap();
-    let store = SecretStore::default();
+    let store = test_store();
     let reg = registry(&db, &store);
 
     let without_tools = reg
@@ -193,7 +203,7 @@ fn a_provider_that_cannot_run_tools_is_never_offered() {
 #[test]
 fn the_secret_is_never_returned_by_the_registry() {
     let db = Db::open_in_memory().unwrap();
-    let store = SecretStore::default();
+    let store = test_store();
     let reg = registry(&db, &store);
     let provider = reg
         .upsert_provider(ProviderInput {
