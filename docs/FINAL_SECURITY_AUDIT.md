@@ -146,7 +146,7 @@ Servidor gerenciado novo, pasta sintética, duas vezes:
 O `raglight` gera ids `uuid4` por chunk e **acrescenta**. Numa collection de
 24 chunks, dois "Indexar" dão 48, e a busca devolve o mesmo texto duas vezes.
 
-### 2.5 Os 120 arquivos de fallback (ETAPA 1.5 — investigation, sem remover)
+### 2.6 Os 120 arquivos de fallback (ETAPA 1.5 — investigation, sem remover)
 
 Inventário, sem imprimir nenhum valor de segredo: contagem, modo, prefixo de
 nome, tamanho e **veredito por hash** contra os literais de teste do repositório.
@@ -185,7 +185,7 @@ Os 120 arquivos **não foram removidos** — a restrição da missão é explíc
 a remoção é ação destrutiva. O que a investigação mostra é que a remoção é
 segura do ponto de vista de credencial: não se perde nada de útil.
 
-### 2.6 O estado real das linhas de credencial no banco
+### 2.7 O estado real das linhas de credencial no banco
 
 ```
 ai.api_key      : VAZIO
@@ -204,7 +204,7 @@ Duas consequências:
    roda com o build novo, e o build novo só carrega a chave com sucesso se
    o cofre estiver alcançável.
 
-### 2.7 A dependência que amarra a Fase 2 com a limpeza da credencial
+### 2.8 A dependência que amarra a Fase 2 com a limpeza da credencial
 
 O caminho de migração é:
 
@@ -232,7 +232,7 @@ salvar — que é exatamente o comportamento desejado (falhar alto em vez de
 gravar em claro), mas significa que o painel só volta a salvar depois do pin
 ou da variável de ambiente.
 
-### 2.8 Estado do serviço ao vivo
+### 2.9 Estado do serviço ao vivo
 
 O servidor que está de pé na porta 8000 é a build **anterior** às correções:
 o `server.py` em disco (`~/.local/share/com.ragton.auradesk/raglight/server.py`)
@@ -272,8 +272,8 @@ local" — não no merge.
 | # | risco | gravidade | por que ficou |
 |---|---|---|---|
 | R1 | `ai.api_key` em texto puro no SQLite (`ai.rs:129` lê de lá). **A linha está vazia nesta máquina** — é risco de código, não vazamento ativo | média | mover para o cofre exige gravar a entrada `ai:api_key`, que **não** foi autorizada |
-| R2 | 120 arquivos de fallback em texto claro — **sobras de teste, nenhuma credencial real** (seção 2.5, veredito por hash) | **baixa** | não removidos: a missão proíbe; apagar é ação destrutiva, mas o veredito mostra que nada se perde |
-| R3 | `secret-tool` fora do `PATH` do app — **trava a limpeza da credencial e o salvamento pela interface** (seção 2.7) | **alta** | resolver exige o pin do Flake (seção 5) ou exportar `AURADESK_SECRET_TOOL` |
+| R2 | 120 arquivos de fallback em texto claro — **sobras de teste, nenhuma credencial real** (seção 2.6, veredito por hash) | **baixa** | não removidos: a missão proíbe; apagar é ação destrutiva, mas o veredito mostra que nada se perde |
+| R3 | `secret-tool` fora do `PATH` do app — **trava a limpeza da credencial e o salvamento pela interface** (seção 2.8) | **alta** | resolver exige o pin do Flake (seção 5) ou exportar `AURADESK_SECRET_TOOL` |
 | R4 | Reindexar duplica chunks | média | a correção exige apagar linhas; a pasta do vault passaria de 24 para 48 chunks |
 | R5 | `secret_hint` expõe 8 caracteres da credencial | baixa | decisão de produto |
 | R6 | `ProviderCandidate`/`ResolvedProvider` carregam `secret` e derivam `Debug` | baixa | hoje o IPC zera o campo; endurecer o tipo é uma mudança maior |
@@ -437,7 +437,7 @@ Sete commits, cada um autocontido e passando na suíte:
    - **A11**: aprovar o diff do `flake.nix` da seção 5.2. Sem isso o
      `auradesk-raglight-setup.service` continua quebrando o venv em todo
      login, e o serviço gerenciado nunca sobe numa máquina nova.
-   - **R2**: autorizar a remoção dos 120 arquivos de fallback (ver seção 2.5:
+   - **R2**: autorizar a remoção dos 120 arquivos de fallback (ver seção 2.6:
      por hash, são sobras de teste, sem credencial real de provider — a
      remoção não perde nada de útil).
 3. **Depois do merge, com autorização:** limpar o venv atual para a matriz
