@@ -437,9 +437,9 @@ Sete commits, cada um autocontido e passando na suíte:
    - **A11**: aprovar o diff do `flake.nix` da seção 5.2. Sem isso o
      `auradesk-raglight-setup.service` continua quebrando o venv em todo
      login, e o serviço gerenciado nunca sobe numa máquina nova.
-   - **R2**: autorizar a remoção dos 120 arquivos de fallback (ver seção 2.4
-     da investigação de disco: são sobras de teste, sem credencial real de
-     provider — confirmado por hash).
+   - **R2**: autorizar a remoção dos 120 arquivos de fallback (ver seção 2.5:
+     por hash, são sobras de teste, sem credencial real de provider — a
+     remoção não perde nada de útil).
 3. **Depois do merge, com autorização:** limpar o venv atual para a matriz
    pinada e observar o primeiro provisionamento, e decidir o destino dos 120
    arquivos.
