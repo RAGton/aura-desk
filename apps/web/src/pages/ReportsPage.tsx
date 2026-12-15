@@ -85,7 +85,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
   return (
     <div className="space-y-5">
       <PageHeader
-        icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
+        icon={<BarChart3 className="aura-icon-lg" aria-hidden="true" />}
         title={t("reports.title")}
         subtitle={t("reports.subtitle")}
         actions={
@@ -97,7 +97,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
               onClick={exportCsv}
               className="rounded-xl text-xs font-semibold"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="aura-icon-sm" />
               {t("reports.exportCsv")}
             </Button>
             <Button
@@ -107,7 +107,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
               onClick={exportJson}
               className="rounded-xl text-xs font-semibold"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="aura-icon-sm" />
               {t("reports.exportJson")}
             </Button>
           </>
@@ -183,7 +183,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                   {card.title}
                 </span>
                 {card.activeDays !== undefined && (
-                  <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[11px] font-medium">
+                  <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-xs font-medium">
                     {card.activeDays} {t("reports.activeDays")}
                   </Badge>
                 )}
@@ -192,7 +192,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                 <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-sky-500/15 p-1 shrink-0">
-                      <Flame className="h-3 w-3 text-sky-400" />
+                      <Flame className="aura-icon-xs text-sky-400" />
                     </span>
                     <span className="leading-tight">{t("reports.focusLabel")}</span>
                   </div>
@@ -203,7 +203,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                 <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-indigo-500/15 p-1 shrink-0">
-                      <Timer className="h-3 w-3 text-indigo-400" />
+                      <Timer className="aura-icon-xs text-indigo-400" />
                     </span>
                     <span className="leading-tight">{t("reports.breakLabel")}</span>
                   </div>
@@ -214,7 +214,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                 <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-emerald-500/15 p-1 shrink-0">
-                      <Droplets className="h-3 w-3 text-emerald-400" />
+                      <Droplets className="aura-icon-xs text-emerald-400" />
                     </span>
                     <span className="leading-tight">{t("reports.waterLabel")}</span>
                   </div>
@@ -225,7 +225,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                 <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-amber-500/15 p-1 shrink-0">
-                      <CheckCircle2 className="h-3 w-3 text-amber-400" />
+                      <CheckCircle2 className="aura-icon-xs text-amber-400" />
                     </span>
                     <span className="leading-tight">{t("reports.tasksLabel")}</span>
                   </div>
@@ -263,7 +263,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
           <h3 className="text-sm font-semibold text-slate-100">
             {t("reports.dailyChartTitle")}
           </h3>
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+          <div className="flex flex-wrap items-center gap-3 text-aura-xs text-slate-300">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
               {t("reports.focusLabel")}
@@ -358,7 +358,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                         x={xBase + 13}
                         y={156}
                         textAnchor="middle"
-                        className="fill-slate-400 text-[10px] tabular-nums"
+                        className="fill-slate-400 text-aura-2xs tabular-nums"
                       >
                         {label}
                       </text>
@@ -367,7 +367,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                           x={xBase + 6}
                           y={171}
                           textAnchor="middle"
-                          className="fill-emerald-400 text-[9px] font-semibold tabular-nums"
+                          className="fill-emerald-400 text-aura-3xs font-semibold tabular-nums"
                         >
                           {d.waterCount}
                         </text>
@@ -379,7 +379,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                           x={xBase + 21}
                           y={171}
                           textAnchor="middle"
-                          className="fill-amber-400 text-[9px] font-semibold tabular-nums"
+                          className="fill-amber-400 text-aura-3xs font-semibold tabular-nums"
                         >
                           {d.tasksDone}
                         </text>

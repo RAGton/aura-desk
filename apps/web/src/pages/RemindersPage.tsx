@@ -214,20 +214,20 @@ export function RemindersPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={<BellRing className="h-5 w-5" aria-hidden="true" />}
+        icon={<BellRing className="aura-icon-lg" aria-hidden="true" />}
         title={t("reminders.title")}
         subtitle={t("reminders.subtitle")}
         badges={
           <>
             {alerts.length > 0 && (
-              <Badge variant="warning" className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
-                <BellRing className="h-3 w-3" />
+              <Badge variant="warning" className="rounded-full px-2.5 py-0.5 text-aura-xs font-semibold">
+                <BellRing className="aura-icon-xs" />
                 {t("reminders.queueBadge", { count: alerts.length })}
               </Badge>
             )}
             {dndActive && dndUntil && (
-              <Badge variant="warning" className="rounded-full px-2.5 py-0.5 text-[11px] font-medium">
-                <BellOff className="h-3 w-3" aria-hidden="true" />
+              <Badge variant="warning" className="rounded-full px-2.5 py-0.5 text-aura-xs font-medium">
+                <BellOff className="aura-icon-xs" aria-hidden="true" />
                 {t("reminders.dndActiveUntil", {
                   time: new Date(dndUntil).toLocaleTimeString(i18n.language, {
                     hour: "2-digit",
@@ -248,7 +248,7 @@ export function RemindersPage({
                 dndActive ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : ""
               }`}
             >
-              <BellOff className="h-3.5 w-3.5" />
+              <BellOff className="aura-icon-sm" />
               {dndActive ? t("reminders.dndDisable") : t("reminders.dndEnable")}
             </Button>
           ) : undefined
@@ -306,7 +306,7 @@ export function RemindersPage({
               onClick={() => void submitWithOptions(0)}
               className="rounded-xl border-amber-500/40 text-amber-300 hover:bg-amber-500/15 text-xs font-semibold"
             >
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              <Zap className="aura-icon-sm" aria-hidden="true" />
               {t("reminders.addNow")}
             </Button>
           </div>
@@ -370,7 +370,7 @@ export function RemindersPage({
                 }}
                 className="rounded-xl bg-sky-500/20 text-xs font-semibold text-sky-300 border-sky-500/40 hover:bg-sky-500/30"
               >
-                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                <CalendarClock className="aura-icon-sm" aria-hidden="true" />
                 {t("reminders.scheduleCustom")}
               </Button>
             )}
@@ -379,7 +379,7 @@ export function RemindersPage({
 
         {/* Quick Template Pills */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-aura-border/35">
-          <span className="text-[11px] font-medium text-aura-text-muted">
+          <span className="text-aura-xs font-medium text-aura-text-muted">
             {t("reminders.quickTemplates")}
           </span>
           {templates.map((tpl) => {
@@ -393,9 +393,9 @@ export function RemindersPage({
                   onChangeTitle(tpl.label);
                   setSound(tpl.sound);
                 }}
-                className="min-h-7 h-7 rounded-full aura-glass-pill px-2.5 text-[11px] font-medium text-aura-secondary hover:text-aura-accent"
+                className="min-h-7 h-7 rounded-full aura-glass-pill px-2.5 text-aura-xs font-medium text-aura-secondary hover:text-aura-accent"
               >
-                <Icon className="h-3 w-3 text-aura-accent" aria-hidden="true" />
+                <Icon className="aura-icon-xs text-aura-accent" aria-hidden="true" />
                 {tpl.label}
               </Button>
             );
@@ -407,9 +407,9 @@ export function RemindersPage({
       <div className="rounded-2xl aura-glass p-5 space-y-3">
         <section className="flex flex-wrap items-center justify-between gap-2">
           <section className="flex items-center gap-2">
-            <BellRing className="h-4 w-4 text-amber-400" />
+            <BellRing className="aura-icon-md text-amber-400" />
             <h3 className="text-sm font-semibold text-amber-300">{t("reminders.activeAlerts")}</h3>
-            <Badge variant="warning" className="rounded-full px-2 py-0.5 text-[11px] font-semibold">
+            <Badge variant="warning" className="rounded-full px-2 py-0.5 text-aura-xs font-semibold">
               {alerts.length}
             </Badge>
           </section>
@@ -422,14 +422,14 @@ export function RemindersPage({
               onClick={() => void handleResolveAll()}
               className="rounded-xl bg-emerald-500/20 text-xs font-semibold text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
             >
-              <CheckCheck className="h-3.5 w-3.5" />
+              <CheckCheck className="aura-icon-sm" />
               {t("reminders.resolveAll")}
             </Button>
           )}
         </section>
         {alerts.length === 0 ? (
           <EmptyState
-            icon={<BellRing className="h-5 w-5" />}
+            icon={<BellRing className="aura-icon-lg" />}
             title={t("reminders.noAlerts")}
             className="py-6"
           />
@@ -458,10 +458,10 @@ export function RemindersPage({
                         }`}
                       >
                         {water ? (
-                          <Droplets className="h-4 w-4 text-sky-400" />
+                          <Droplets className="aura-icon-md text-sky-400" />
                         ) : (
                           <BellRing
-                            className={`h-4 w-4 animate-pulse ${
+                            className={`aura-icon-md animate-pulse ${
                               isUrgent ? "text-rose-400" : "text-amber-400"
                             }`}
                           />
@@ -472,22 +472,22 @@ export function RemindersPage({
                           <span className="text-sm font-semibold text-slate-100 break-words">
                             {a.title}
                           </span>
-                          <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                          <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-2xs font-semibold">
                             {a.kind === "routine"
                               ? t("reminders.kindRoutine")
                               : t("reminders.kindReminder")}
                           </Badge>
                           <Badge
                             variant={isUrgent ? "danger" : "warning"}
-                            className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                            className="rounded-full px-2 py-0.5 text-aura-2xs font-semibold"
                           >
                             {isUrgent
                               ? t("reminders.severityUrgent")
                               : t("reminders.severityNormal")}
                           </Badge>
                           {createdTime && (
-                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                              <Clock className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1 text-aura-xs text-slate-400">
+                              <Clock className="aura-icon-xs" />
                               {createdTime}
                             </span>
                           )}
@@ -510,7 +510,7 @@ export function RemindersPage({
                         onClick={() => void onSnoozeAlert(a.id)}
                         className="rounded-xl text-xs font-medium"
                       >
-                        <AlarmClock className="h-3 w-3 text-sky-400" />
+                        <AlarmClock className="aura-icon-xs text-sky-400" />
                         {t("reminders.snooze")}
                       </Button>
                       <Button
@@ -580,15 +580,15 @@ export function RemindersPage({
       {/* Reminders List */}
       <div className="rounded-2xl aura-glass p-5 space-y-3">
         <section className="flex items-center gap-2">
-          <CalendarClock className="h-4 w-4 text-sky-400" />
+          <CalendarClock className="aura-icon-md text-sky-400" />
           <h3 className="text-sm font-semibold text-slate-200">{t("reminders.upcoming")}</h3>
-          <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[11px] font-semibold">
+          <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-xs font-semibold">
             {reminders.length}
           </Badge>
         </section>
         {reminders.length === 0 ? (
           <EmptyState
-            icon={<AlarmClock className="h-5 w-5" />}
+            icon={<AlarmClock className="aura-icon-lg" />}
             title={t("reminders.noReminders")}
             className="py-6"
           />
@@ -693,24 +693,24 @@ export function RemindersPage({
                           </span>
                           <Badge
                             variant={r.status === "snoozed" ? "warning" : "info"}
-                            className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                            className="rounded-full px-2 py-0.5 text-aura-2xs font-semibold"
                           >
                             {statusLabel}
                           </Badge>
                         </div>
                         {r.body && <div className="text-xs text-aura-text-muted truncate">{r.body}</div>}
-                        <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-aura-text-muted">
+                        <div className="flex flex-wrap items-center gap-2.5 text-aura-xs text-aura-text-muted">
                           <span className="inline-flex items-center gap-1 tabular-nums">
-                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            <Clock className="aura-icon-xs" aria-hidden="true" />
                             {new Date(r.fire_at).toLocaleString(i18n.language)}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <Volume2 className="h-3 w-3" aria-hidden="true" />
+                            <Volume2 className="aura-icon-xs" aria-hidden="true" />
                             {t(`reminders.sounds.${soundKey}`)}
                           </span>
                           {r.repeat_kind !== "none" && (
                             <span className="inline-flex items-center gap-1 text-aura-accent">
-                              <Repeat className="h-3 w-3" aria-hidden="true" />
+                              <Repeat className="aura-icon-xs" aria-hidden="true" />
                               {t(`reminders.repeats.${r.repeat_kind}`)}
                             </span>
                           )}
@@ -726,7 +726,7 @@ export function RemindersPage({
                             onClick={() => openEditReminder(r)}
                             className="h-8 w-8 rounded-xl text-aura-secondary hover:text-aura-accent"
                           >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Pencil className="aura-icon-sm" aria-hidden="true" />
                           </Button>
                         )}
                         <Button
@@ -735,7 +735,7 @@ export function RemindersPage({
                           onClick={() => void onSnoozeReminder(r.id)}
                           className="rounded-xl text-xs"
                         >
-                          <AlarmClock className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                          <AlarmClock className="aura-icon-xs text-sky-400" aria-hidden="true" />
                           {t("reminders.snooze")}
                         </Button>
                         <Button
@@ -767,7 +767,7 @@ export function RemindersPage({
                             onClick={() => setConfirmDeleteId(r.id)}
                             className="h-8 w-8 rounded-xl text-aura-text-muted hover:text-red-400"
                           >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Trash2 className="aura-icon-sm" aria-hidden="true" />
                           </Button>
                         )}
                       </div>

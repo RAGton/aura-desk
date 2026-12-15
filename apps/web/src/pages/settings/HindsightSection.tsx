@@ -117,7 +117,7 @@ export function HindsightSection({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-400">
           <span className="rounded-lg bg-violet-500/15 p-1.5">
-            <Brain className="h-3.5 w-3.5 text-violet-400" />
+            <Brain className="aura-icon-sm text-violet-400" />
           </span>
           {t("settings.hindsight.title")}
         </h3>
@@ -147,9 +147,9 @@ export function HindsightSection({
             variant="ghost"
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="rounded-lg text-[11px]"
+            className="rounded-lg text-aura-xs"
           >
-            <HelpCircle className="h-3.5 w-3.5" />
+            <HelpCircle className="aura-icon-sm" />
             {t("settings.hindsight.guideTitle")}
           </Button>
         </div>
@@ -171,7 +171,7 @@ export function HindsightSection({
             <div className="text-xs font-medium text-aura-primary">
               {t("settings.hindsight.enableLabel")}
             </div>
-            <div className="text-[11px] text-aura-text-muted">
+            <div className="text-aura-xs text-aura-text-muted">
               {t("settings.hindsight.enableDescription")}
             </div>
           </div>
@@ -191,7 +191,7 @@ export function HindsightSection({
             <div className="text-xs font-medium text-aura-primary">
               {t("settings.hindsight.autoBanksLabel")}
             </div>
-            <div className="text-[11px] text-aura-text-muted">
+            <div className="text-aura-xs text-aura-text-muted">
               {t("settings.hindsight.autoBanksDescription")}
             </div>
           </div>
@@ -211,7 +211,7 @@ export function HindsightSection({
             <div className="text-xs font-medium text-aura-primary">
               {t("settings.hindsight.dailyMaintenanceLabel")}
             </div>
-            <div className="text-[11px] text-aura-text-muted">
+            <div className="text-aura-xs text-aura-text-muted">
               {t("settings.hindsight.dailyMaintenanceDescription")}
             </div>
           </div>
@@ -284,7 +284,7 @@ export function HindsightSection({
             onClick={() => void handleRunMaintenance()}
             className="rounded-xl text-xs font-semibold"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Sparkles className="aura-icon-sm" />
             {busy === "maintenance"
               ? t("settings.hindsight.runningMaintenance")
               : t("settings.hindsight.runMaintenanceButton")}
@@ -297,12 +297,12 @@ export function HindsightSection({
             onClick={() => void refreshStatus()}
             className="rounded-xl text-xs font-semibold"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="aura-icon-sm" />
             {t("settings.raglight.refreshButton")}
           </Button>
         </div>
 
-        <span className="text-[11px] text-aura-text-muted">
+        <span className="text-aura-xs text-aura-text-muted">
           {status?.lastMaintenanceDate
             ? t("settings.hindsight.lastMaintenance", { date: status.lastMaintenanceDate })
             : t("settings.hindsight.neverMaintained")}
@@ -312,7 +312,7 @@ export function HindsightSection({
       {/* Retrieval and graph limits */}
       <div className="grid gap-3 pt-3 border-t border-aura-border/35 sm:grid-cols-2">
         <label className="space-y-1">
-          <span className="flex items-center justify-between text-[11px] text-aura-text-muted">
+          <span className="flex items-center justify-between text-aura-xs text-aura-text-muted">
             {t("settings.hindsight.recallTopK")}
             <span className="font-semibold text-aura-primary tabular-nums">
               {recallTopK}
@@ -349,7 +349,7 @@ export function HindsightSection({
         </label>
 
         <label className="space-y-1">
-          <span className="flex items-center justify-between text-[11px] text-aura-text-muted">
+          <span className="flex items-center justify-between text-aura-xs text-aura-text-muted">
             {t("settings.hindsight.graphNodeLimit")}
             <span className="font-semibold text-aura-primary tabular-nums">
               {graphNodeLimit}
@@ -399,7 +399,7 @@ export function HindsightSection({
           disabled={isWorking || !recallQuery.trim()}
           onClick={() => void handleRecall()}
         >
-          <Search className="h-3.5 w-3.5" />
+          <Search className="aura-icon-sm" />
           {t("settings.hindsight.testRecallButton")}
         </Button>
       </div>
@@ -416,7 +416,7 @@ export function HindsightSection({
             recallResults.map((item) => (
               <div key={item.id} className="flex items-start justify-between gap-2 border-b border-aura-border/30 pb-1.5 last:border-0 last:pb-0">
                 <span>{item.content}</span>
-                <Badge variant="neutral" className="shrink-0 text-[10px]">
+                <Badge variant="neutral" className="shrink-0 text-aura-2xs">
                   {item.bank} ({item.source})
                 </Badge>
               </div>

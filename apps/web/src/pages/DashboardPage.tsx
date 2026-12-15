@@ -226,8 +226,8 @@ export function DashboardPage({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h2 className="text-xl sm:text-2xl font-bold text-aura-primary">{t("dashboard.welcome")}</h2>
-                  <Badge variant="neutral" className="rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize">
-                    <CalendarDays className="h-3 w-3 text-sky-400" />
+                  <Badge variant="neutral" className="rounded-full px-2.5 py-0.5 text-aura-xs font-medium capitalize">
+                    <CalendarDays className="aura-icon-xs text-sky-400" />
                     {formattedToday}
                   </Badge>
                 </div>
@@ -239,7 +239,7 @@ export function DashboardPage({
                     onClick={() => onNavigateTab("pomodoro")}
                     className="rounded-full bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25 text-xs font-semibold"
                   >
-                    <Flame className="h-3.5 w-3.5" />
+                    <Flame className="aura-icon-sm" />
                     {t("dashboard.focusActive")} • {formatClock(timerSecondsLeft)}
                   </Button>
                 ) : (
@@ -249,7 +249,7 @@ export function DashboardPage({
                     onClick={() => void onStartQuickFocus(null)}
                     className="rounded-xl text-xs font-semibold shadow-sm shadow-sky-500/25"
                   >
-                    <Timer className="h-3.5 w-3.5" />
+                    <Timer className="aura-icon-sm" />
                     {t("pomodoro.startFocusCustom", { min: focusMin })}
                   </Button>
                 )}
@@ -262,7 +262,7 @@ export function DashboardPage({
                   {t("dashboard.dailyPlan")}
                 </span>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${planStatusBadgeClass(dailyPlan?.state)}`}
+                  className={`rounded-full px-2.5 py-0.5 text-aura-xs font-medium ${planStatusBadgeClass(dailyPlan?.state)}`}
                 >
                   {dailyPlan
                     ? t(`dashboard.planStatus.${dailyPlan.state}`)
@@ -349,7 +349,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.pendingTasks")}</span>
                 <span className="rounded-lg bg-sky-500/15 p-1.5 text-sky-400">
-                  <ListTodo className="h-3.5 w-3.5" />
+                  <ListTodo className="aura-icon-sm" />
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -357,7 +357,7 @@ export function DashboardPage({
                   {summary?.pendingCount ?? tasks.filter((x) => x.status !== "done").length}
                 </span>
                 {overdueCount > 0 && (
-                  <Badge variant="danger" className="rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                  <Badge variant="danger" className="rounded-full px-2 py-0.5 text-aura-2xs font-semibold">
                     {t("dashboard.overdueBadge", { count: overdueCount })}
                   </Badge>
                 )}
@@ -371,7 +371,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.completedToday")}</span>
                 <span className="rounded-lg bg-emerald-500/15 p-1.5 text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <CheckCircle2 className="aura-icon-sm" />
                 </span>
               </div>
               <div className="text-3xl font-bold text-emerald-400 tabular-nums">
@@ -386,7 +386,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.focusMinutes")}</span>
                 <span className="rounded-lg bg-amber-500/15 p-1.5 text-amber-400">
-                  <Flame className="h-3.5 w-3.5" />
+                  <Flame className="aura-icon-sm" />
                 </span>
               </div>
               <div className="text-3xl font-bold text-amber-400 tabular-nums">
@@ -401,7 +401,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-slate-400">{t("dashboard.pendingReminders")}</span>
                 <span className="rounded-lg bg-indigo-500/15 p-1.5 text-indigo-400">
-                  <Bell className="h-3.5 w-3.5" />
+                  <Bell className="aura-icon-sm" />
                 </span>
               </div>
               <div className="text-3xl font-bold text-indigo-400 tabular-nums">
@@ -419,7 +419,7 @@ export function DashboardPage({
             className={`${colClass} rounded-2xl aura-glass ${padClass} space-y-4`}
           >
             <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-sky-400" />
+              <CheckCircle2 className="aura-icon-md text-sky-400" />
               {t("dashboard.nextTask")}
             </h3>
 
@@ -431,7 +431,7 @@ export function DashboardPage({
                   <div className="font-semibold text-slate-100 break-words">
                     {summary.nextTask.title}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-aura-xs">
                     <Badge
                       variant={
                         summary.nextTask.priority === "urgent"
@@ -440,11 +440,11 @@ export function DashboardPage({
                             ? "warning"
                             : "info"
                       }
-                      className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                      className="rounded-full px-2 py-0.5 text-aura-xs font-semibold"
                     >
                       {t(`kanban.priority.${summary.nextTask.priority}`)}
                     </Badge>
-                    <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[11px]">
+                    <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-xs">
                       {t(`kanban.columns.${summary.nextTask.status}`)}
                     </Badge>
                     {summary.nextTask.actual_min ? (
@@ -518,7 +518,7 @@ export function DashboardPage({
                   loading={creatingTask}
                   className="text-xs font-semibold shrink-0"
                 >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <Plus className="aura-icon-md" aria-hidden="true" />
                   {t("dashboard.addTask")}
                 </Button>
               </div>
@@ -534,7 +534,7 @@ export function DashboardPage({
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-aura-primary flex items-center gap-2">
-                <Droplets className="h-4 w-4 text-sky-400" />
+                <Droplets className="aura-icon-md text-sky-400" />
                 {t("dashboard.routinesTitle")}
               </h3>
               <button
@@ -567,13 +567,13 @@ export function DashboardPage({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className={`rounded-lg p-1.5 shrink-0 ${iconColor}`}>
-                          <RoutineIcon className="h-3.5 w-3.5" />
+                          <RoutineIcon className="aura-icon-sm" />
                         </span>
                         <div className="min-w-0">
                           <div className="font-medium text-slate-100 truncate">
                             {formatRoutineTitle(r, t)}
                           </div>
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                          <div className="flex items-center gap-1.5 text-aura-xs text-slate-400">
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${
                                 r.enabled ? "bg-emerald-400" : "bg-slate-500"
@@ -608,7 +608,7 @@ export function DashboardPage({
               <div className="space-y-2 text-xs text-slate-300">
                 <div className="flex justify-between rounded-xl aura-glass-pill p-2.5">
                   <span className="inline-flex items-center gap-2">
-                    <Droplets className="h-3.5 w-3.5 text-sky-400" />
+                    <Droplets className="aura-icon-sm text-sky-400" />
                     {t("dashboard.waterEvery")}
                   </span>
                   <span className="font-semibold text-sky-300">
@@ -617,7 +617,7 @@ export function DashboardPage({
                 </div>
                 <div className="flex justify-between rounded-xl aura-glass-pill p-2.5">
                   <span className="inline-flex items-center gap-2">
-                    <Coffee className="h-3.5 w-3.5 text-indigo-400" />
+                    <Coffee className="aura-icon-sm text-indigo-400" />
                     {t("dashboard.breakEvery")}
                   </span>
                   <span className="font-semibold text-indigo-300">
@@ -626,7 +626,7 @@ export function DashboardPage({
                 </div>
                 <div className="flex justify-between rounded-xl aura-glass-pill p-2.5">
                   <span className="inline-flex items-center gap-2">
-                    <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                    <Sparkles className="aura-icon-sm text-amber-400" />
                     {t("dashboard.planningAt")}
                   </span>
                   <span className="font-semibold text-amber-300">
@@ -646,10 +646,10 @@ export function DashboardPage({
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-                <Bell className="h-4 w-4 text-amber-400" />
+                <Bell className="aura-icon-md text-amber-400" />
                 {t("dashboard.widgets.mini_alerts")}
                 {alerts.length > 0 && (
-                  <Badge variant="warning" className="rounded-full px-2 py-0.5 text-[11px] font-semibold">
+                  <Badge variant="warning" className="rounded-full px-2 py-0.5 text-aura-xs font-semibold">
                     {alerts.length}
                   </Badge>
                 )}
@@ -673,12 +673,12 @@ export function DashboardPage({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="rounded-lg bg-amber-500/15 p-1.5 text-amber-400 shrink-0">
-                        <BellRing className="h-3.5 w-3.5" />
+                        <BellRing className="aura-icon-sm" />
                       </span>
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-amber-200 truncate">{a.title}</div>
                         {a.body && (
-                          <div className="text-[11px] text-slate-400 truncate">{a.body}</div>
+                          <div className="text-aura-xs text-slate-400 truncate">{a.body}</div>
                         )}
                       </div>
                     </div>
@@ -686,7 +686,7 @@ export function DashboardPage({
                       size="sm"
                       variant="primary"
                       onClick={() => void onResolveAlert(a.id)}
-                      className="h-7 px-2.5 bg-aura-success text-[11px] font-bold text-aura-inverse hover:bg-aura-success/90 shrink-0"
+                      className="h-7 px-2.5 bg-aura-success text-aura-xs font-bold text-aura-inverse hover:bg-aura-success/90 shrink-0"
                     >
                       ✓ {t("reminders.resolve")}
                     </Button>
@@ -705,7 +705,7 @@ export function DashboardPage({
         <div className="rounded-2xl aura-glass-elevated p-5 ring-1 ring-aura-accent/40 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-aura-border/40 pb-3">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-aura-accent" />
+              <SlidersHorizontal className="aura-icon-md text-aura-accent" />
               <h3 className="text-sm font-bold text-aura-primary">
                 {t("dashboard.customizeLayout")}
               </h3>
@@ -740,7 +740,7 @@ export function DashboardPage({
                 onClick={() => onUpdateLayout(DEFAULT_LAYOUT)}
                 className="inline-flex items-center gap-1 rounded-lg bg-aura-elevated hover:bg-aura-muted/70 px-3 py-1.5 text-xs font-medium text-aura-secondary cursor-pointer"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="aura-icon-sm" />
                 {t("dashboard.resetLayout")}
               </button>
             </div>
@@ -759,7 +759,7 @@ export function DashboardPage({
                   <button
                     type="button"
                     onClick={() => toggleWidgetSpan(w.id)}
-                    className="rounded bg-aura-elevated px-2 py-1 text-[11px] font-semibold text-aura-accent hover:bg-aura-muted/70 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+                    className="rounded bg-aura-elevated px-2 py-1 text-aura-xs font-semibold text-aura-accent hover:bg-aura-muted/70 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
                     title={t("dashboard.widgetWidth")}
                   >
                     {w.span === "full" ? t("dashboard.widthFull") : t("dashboard.widthHalf")}
@@ -771,7 +771,7 @@ export function DashboardPage({
                     disabled={idx === 0}
                     className="p-1.5 rounded bg-aura-elevated text-aura-secondary hover:bg-aura-muted/70 disabled:opacity-30 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
                   >
-                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowUp className="aura-icon-sm" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -780,7 +780,7 @@ export function DashboardPage({
                     disabled={idx === layout.widgets.length - 1}
                     className="p-1.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 disabled:opacity-30 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowDown className="aura-icon-sm" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -793,9 +793,9 @@ export function DashboardPage({
                     }`}
                   >
                     {w.visible ? (
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Eye className="aura-icon-sm" aria-hidden="true" />
                     ) : (
-                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      <EyeOff className="aura-icon-sm" aria-hidden="true" />
                     )}
                   </button>
                 </div>
@@ -812,7 +812,7 @@ export function DashboardPage({
       {safeProposals.length > 0 && (
         <div className="rounded-2xl aura-glass p-5 space-y-3">
           <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-sky-400" />
+            <Sparkles className="aura-icon-md text-sky-400" />
             {t("dashboard.proposalsTitle")}
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -823,7 +823,7 @@ export function DashboardPage({
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-slate-100">{p.summary}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">{p.kind}</div>
+                  <div className="text-aura-xs text-slate-400 mt-0.5">{p.kind}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   {onApproveProposal && (

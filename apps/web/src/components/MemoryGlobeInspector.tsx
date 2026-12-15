@@ -156,8 +156,8 @@ export function MemoryGlobeInspector({
     >
       <div className="flex items-start justify-between gap-2 border-b border-sky-400/20 pb-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-sky-300 font-semibold">
-            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs uppercase tracking-wider text-sky-300 font-semibold">
+            <Sparkles className="aura-icon-sm shrink-0" aria-hidden="true" />
             <span>{t("hermes.galaxy.inspectorTitle")}</span>
           </div>
           <h3 className="text-sm font-semibold text-white truncate mt-0.5">
@@ -171,16 +171,16 @@ export function MemoryGlobeInspector({
           variant="outline"
           data-testid="back-to-galaxy-btn"
           onClick={onBackToGalaxy}
-          className="h-7 shrink-0 rounded-full border-sky-400/40 bg-slate-900/90 text-sky-200 hover:bg-sky-500/20 text-[11px] px-2.5"
+          className="h-7 shrink-0 rounded-full border-sky-400/40 bg-slate-900/90 text-sky-200 hover:bg-sky-500/20 text-aura-xs px-2.5"
         >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <ArrowLeft className="aura-icon-sm" aria-hidden="true" />
           {t("hermes.galaxy.backToGalaxy")}
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-1.5 text-aura-xs">
         <Badge variant="info" className="rounded-full">
-          <FolderOpen className="h-3 w-3" aria-hidden="true" />
+          <FolderOpen className="aura-icon-xs" aria-hidden="true" />
           {t("hermes.galaxy.bankLabel")}: {globe.bankName || globe.bankId}
         </Badge>
         <Badge variant="neutral" className="rounded-full">
@@ -188,14 +188,14 @@ export function MemoryGlobeInspector({
         </Badge>
         {effectiveDate && (
           <Badge variant="neutral" className="rounded-full">
-            <Calendar className="h-3 w-3" aria-hidden="true" />
+            <Calendar className="aura-icon-xs" aria-hidden="true" />
             {formatDateLabel(effectiveDate)}
           </Badge>
         )}
       </div>
 
       {effectiveContext && (
-        <div className="text-[11px] text-slate-300">
+        <div className="text-aura-xs text-slate-300">
           <span className="font-semibold text-sky-300">{t("hermes.galaxy.contextLabel")}: </span>
           <span className="font-mono break-all">{effectiveContext}</span>
         </div>
@@ -206,8 +206,8 @@ export function MemoryGlobeInspector({
       </div>
 
       {loadingDetail && (
-        <div className="flex items-center gap-2 text-[11px] text-sky-300">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+        <div className="flex items-center gap-2 text-aura-xs text-sky-300">
+          <Loader2 className="aura-icon-sm animate-spin" aria-hidden="true" />
           <span>{t("hermes.galaxy.loadingDetail")}</span>
         </div>
       )}
@@ -216,7 +216,7 @@ export function MemoryGlobeInspector({
         <p
           role="status"
           data-testid="memory-globe-detail-error"
-          className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200"
+          className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-aura-xs text-amber-200"
         >
           {t("hermes.galaxy.detailError", { message: detailError })}
         </p>
@@ -224,14 +224,14 @@ export function MemoryGlobeInspector({
 
       {effectiveEntities.length > 0 && (
         <div className="space-y-1">
-          <div className="text-[11px] font-semibold text-slate-300">
+          <div className="text-aura-xs font-semibold text-slate-300">
             {t("hermes.galaxy.entitiesLabel")}
           </div>
           <div className="flex flex-wrap gap-1">
             {effectiveEntities.map((entity) => (
               <span
                 key={entity}
-                className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 text-[10px] text-indigo-200"
+                className="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 text-aura-2xs text-indigo-200"
               >
                 {entity}
               </span>
@@ -242,11 +242,11 @@ export function MemoryGlobeInspector({
 
       {effectiveTags.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
-          <Tag className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+          <Tag className="aura-icon-xs text-emerald-300" aria-hidden="true" />
           {effectiveTags.map((tag) => (
             <span
               key={tag}
-              className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-200"
+              className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-aura-2xs text-emerald-200"
             >
               {tag}
             </span>
@@ -255,12 +255,12 @@ export function MemoryGlobeInspector({
       )}
 
       <div className="space-y-1.5 border-t border-slate-800 pt-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
-          <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-sky-300">
+          <GitBranch className="aura-icon-sm" aria-hidden="true" />
           <span>{t("hermes.galaxy.connectedLabel", { count: connectedGlobes.length })}</span>
         </div>
         {connectedGlobes.length === 0 ? (
-          <p className="text-[11px] text-slate-400">{t("hermes.galaxy.noConnected")}</p>
+          <p className="text-aura-xs text-slate-400">{t("hermes.galaxy.noConnected")}</p>
         ) : (
           <div className="flex flex-col gap-1 max-h-32 overflow-y-auto pr-1">
             {connectedGlobes.map((conn) => (
@@ -268,10 +268,10 @@ export function MemoryGlobeInspector({
                 key={`${conn.bankId}:${conn.id}`}
                 type="button"
                 onClick={() => onSelectGlobe(conn.id, conn.bankId)}
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                className="flex items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
               >
                 <span className="truncate font-medium">{conn.title}</span>
-                <span className="shrink-0 text-[10px] text-sky-300">
+                <span className="shrink-0 text-aura-2xs text-sky-300">
                   {conn.entityName || conn.linkType || conn.bankId}
                 </span>
               </button>
@@ -282,15 +282,15 @@ export function MemoryGlobeInspector({
 
       {detail && detail.history.length > 0 && (
         <div className="space-y-1 border-t border-slate-800 pt-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
-            <History className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-amber-300">
+            <History className="aura-icon-sm" aria-hidden="true" />
             <span>{t("hermes.galaxy.historyLabel")}</span>
           </div>
           <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
             {detail.history.slice(0, 5).map((entry, idx) => (
               <div
                 key={entry.id ?? idx}
-                className="rounded-md bg-slate-900/80 border border-slate-800 px-2 py-1 text-[10px] text-slate-300"
+                className="rounded-md bg-slate-900/80 border border-slate-800 px-2 py-1 text-aura-2xs text-slate-300"
               >
                 <span className="text-amber-300 font-semibold mr-1.5">
                   {entry.action || "rev"}
@@ -307,15 +307,15 @@ export function MemoryGlobeInspector({
           className="space-y-1 border-t border-slate-800 pt-2"
           data-testid="memory-inspector-history"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
-            <History className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-amber-300">
+            <History className="aura-icon-sm" aria-hidden="true" />
             <span>{t("hermes.galaxy.changeHistoryLabel")}</span>
           </div>
           <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
             {richHistory.slice(0, 8).map((entry, idx) => (
               <div
                 key={`${entry.timestamp}-${idx}`}
-                className="rounded-md bg-slate-900/80 border border-slate-800 px-2 py-1 text-[10px] text-slate-300"
+                className="rounded-md bg-slate-900/80 border border-slate-800 px-2 py-1 text-aura-2xs text-slate-300"
               >
                 <span className="text-amber-300 font-semibold mr-1.5">
                   {entry.kind}
@@ -332,15 +332,15 @@ export function MemoryGlobeInspector({
           className="space-y-1.5 border-t border-slate-800 pt-2"
           data-testid="memory-inspector-documents"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-sky-300">
+            <FileText className="aura-icon-sm" aria-hidden="true" />
             <span>{t("hermes.galaxy.documentsLabel")}</span>
           </div>
           <div className="space-y-1">
             {documents.map((doc) => (
               <div
                 key={doc.id}
-                className="rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-[10px] text-slate-300"
+                className="rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1.5 text-aura-2xs text-slate-300"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-medium text-slate-100">{doc.title}</span>
@@ -360,8 +360,8 @@ export function MemoryGlobeInspector({
           className="space-y-1.5 border-t border-slate-800 pt-2"
           data-testid="memory-inspector-relations"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
-            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-emerald-300">
+            <GitBranch className="aura-icon-sm" aria-hidden="true" />
             <span>{t("hermes.galaxy.relationsLabel")}</span>
           </div>
           <div className="space-y-1">
@@ -370,10 +370,10 @@ export function MemoryGlobeInspector({
                 key={`${relation.source}:${relation.id}`}
                 type="button"
                 onClick={() => onSelectGlobe(relation.id, relation.bankId)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
               >
                 <span className="truncate font-medium">{relation.title}</span>
-                <span className="shrink-0 text-[10px] text-emerald-300">
+                <span className="shrink-0 text-aura-2xs text-emerald-300">
                   {relation.relationKind ?? relation.category ?? relation.source}
                 </span>
               </button>
@@ -387,8 +387,8 @@ export function MemoryGlobeInspector({
           className="space-y-1.5 border-t border-slate-800 pt-2"
           data-testid="memory-inspector-neighbors"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-300">
-            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-indigo-300">
+            <Link2 className="aura-icon-sm" aria-hidden="true" />
             <span>{t("hermes.galaxy.neighborsLabel")}</span>
           </div>
           <div className="space-y-1">
@@ -397,10 +397,10 @@ export function MemoryGlobeInspector({
                 key={`${neighbor.source}:${neighbor.id}`}
                 type="button"
                 onClick={() => onSelectGlobe(neighbor.id, neighbor.bankId)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
               >
                 <span className="truncate font-medium">{neighbor.title}</span>
-                <span className="shrink-0 text-[10px] text-indigo-300">
+                <span className="shrink-0 text-aura-2xs text-indigo-300">
                   {neighbor.relationKind ?? neighbor.category ?? neighbor.source}
                 </span>
               </button>
@@ -414,15 +414,15 @@ export function MemoryGlobeInspector({
           className="space-y-1.5 border-t border-slate-800 pt-2"
           data-testid="memory-inspector-database-refs"
         >
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-cyan-300">
-            <Database className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1.5 text-aura-xs font-semibold text-cyan-300">
+            <Database className="aura-icon-sm" aria-hidden="true" />
             <span>{t("hermes.galaxy.databaseRefsLabel")}</span>
           </div>
           <div className="space-y-1">
             {databaseRefs.map((ref) => (
               <div
                 key={`${ref.table}:${ref.id}`}
-                className="flex items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300"
+                className="flex items-center justify-between gap-2 rounded-md border border-slate-800 bg-slate-900/70 px-2 py-1 text-aura-2xs text-slate-300"
               >
                 <span className="font-mono truncate">{ref.table}</span>
                 <span className="font-mono truncate text-cyan-300">{ref.id}</span>
@@ -440,9 +440,9 @@ export function MemoryGlobeInspector({
             size="sm"
             variant="ghost"
             onClick={() => onOpenHindsightBank(globe.bankId)}
-            className="h-7 rounded-full text-[11px] text-sky-300 hover:bg-sky-500/15"
+            className="h-7 rounded-full text-aura-xs text-sky-300 hover:bg-sky-500/15"
           >
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            <ExternalLink className="aura-icon-xs" aria-hidden="true" />
             {t("hermes.galaxy.openInPanel")}
           </Button>
         </div>

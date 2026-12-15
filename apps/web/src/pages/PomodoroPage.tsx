@@ -115,11 +115,11 @@ export function PomodoroPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={<Timer className="h-5 w-5" aria-hidden="true" />}
+        icon={<Timer className="aura-icon-lg" aria-hidden="true" />}
         title={t("pomodoro.title")}
         subtitle={t("pomodoro.subtitle")}
         badges={
-          <Badge variant="info" className="rounded-full px-3 py-0.5 text-[11px] font-medium">
+          <Badge variant="info" className="rounded-full px-3 py-0.5 text-aura-xs font-medium">
             {t("pomodoro.cycleProgress", { current: cycleCurrent, total: safeCyclesTotal })}
           </Badge>
         }
@@ -193,7 +193,7 @@ export function PomodoroPage({
             </div>
             {activePomo.task_id && (
               <div className="inline-flex items-center gap-1.5 text-xs text-slate-300 aura-glass-pill px-3.5 py-1.5 rounded-xl">
-                <Target className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                <Target className="aura-icon-sm text-sky-400 shrink-0" />
                 <span>{tasks.find((x) => x.id === activePomo.task_id)?.title ?? activePomo.task_id}</span>
               </div>
             )}
@@ -206,11 +206,11 @@ export function PomodoroPage({
               >
                 {timerPaused ? (
                   <>
-                    <Play className="h-4 w-4" /> {t("pomodoro.resumeTimer")}
+                    <Play className="aura-icon-md" /> {t("pomodoro.resumeTimer")}
                   </>
                 ) : (
                   <>
-                    <Pause className="h-4 w-4" /> {t("pomodoro.pauseTimer")}
+                    <Pause className="aura-icon-md" /> {t("pomodoro.pauseTimer")}
                   </>
                 )}
               </Button>
@@ -289,7 +289,7 @@ export function PomodoroPage({
                 onClick={() => void onStart("focus", focusMin, selectedTaskId || null)}
                 className="min-h-[44px] rounded-xl font-bold text-xs shadow-sm shadow-sky-500/25 w-full"
               >
-                <Flame className="h-4 w-4 shrink-0" />
+                <Flame className="aura-icon-md shrink-0" />
                 <span>{t("pomodoro.startFocusCustom", { min: focusMin })}</span>
               </Button>
               <Button
@@ -298,7 +298,7 @@ export function PomodoroPage({
                 onClick={() => void onStart("short_break", shortMin, null)}
                 className="min-h-[44px] rounded-xl font-semibold text-xs w-full"
               >
-                <Coffee className="h-4 w-4 shrink-0" />
+                <Coffee className="aura-icon-md shrink-0" />
                 <span>{t("pomodoro.startShortBreakCustom", { min: shortMin })}</span>
               </Button>
               <Button
@@ -307,7 +307,7 @@ export function PomodoroPage({
                 onClick={() => void onStart("long_break", longMin, null)}
                 className="min-h-[44px] rounded-xl font-semibold text-xs w-full"
               >
-                <Leaf className="h-4 w-4 shrink-0" />
+                <Leaf className="aura-icon-md shrink-0" />
                 <span>{t("pomodoro.startLongBreakCustom", { min: longMin })}</span>
               </Button>
             </div>
@@ -341,7 +341,7 @@ export function PomodoroPage({
           <div className="rounded-2xl aura-glass p-4 border-t-2 border-t-emerald-400/70">
             <div className="flex items-center justify-between text-xs text-aura-text-muted">
               <span>{t("pomodoro.completedSessions")}</span>
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <CheckCircle2 className="aura-icon-sm text-emerald-400" />
             </div>
             <div className="mt-1.5 text-2xl font-bold text-emerald-300 tabular-nums">
               {completedFocusCount}
@@ -350,7 +350,7 @@ export function PomodoroPage({
           <div className="rounded-2xl aura-glass p-4 border-t-2 border-t-sky-400/70">
             <div className="flex items-center justify-between text-xs text-aura-text-muted">
               <span>{t("pomodoro.loggedFocus")}</span>
-              <Flame className="h-3.5 w-3.5 text-sky-400" />
+              <Flame className="aura-icon-sm text-sky-400" />
             </div>
             <div className="mt-1.5 text-2xl font-bold text-sky-300 tabular-nums">
               {totalLoggedFocusMin}m
@@ -361,10 +361,10 @@ export function PomodoroPage({
         <div className="rounded-2xl aura-glass p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-aura-primary flex items-center gap-2">
-              <Clock className="h-4 w-4 text-sky-400" />
+              <Clock className="aura-icon-md text-sky-400" />
               {t("pomodoro.history")}
             </h3>
-            <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+            <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-xs font-semibold tabular-nums">
               {pomoHistory.length}
             </Badge>
           </div>
@@ -395,18 +395,18 @@ export function PomodoroPage({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className={`rounded-lg p-1.5 shrink-0 ${kindTone}`} aria-hidden="true">
-                        <KindIcon className="h-3.5 w-3.5" />
+                        <KindIcon className="aura-icon-sm" />
                       </span>
                       <div className="min-w-0">
                         <div className="font-medium text-aura-primary truncate">
                           {t(`pomodoro.kinds.${s.kind}`)} • {s.actual_min ?? s.planned_min} min
                         </div>
                         {startedAt && (
-                          <div className="text-[11px] text-aura-text-muted tabular-nums">{startedAt}</div>
+                          <div className="text-aura-xs text-aura-text-muted tabular-nums">{startedAt}</div>
                         )}
                       </div>
                     </div>
-                    <Badge variant={statusVariant} className="rounded-full px-2 py-0.5 text-[11px] font-semibold shrink-0">
+                    <Badge variant={statusVariant} className="rounded-full px-2 py-0.5 text-aura-xs font-semibold shrink-0">
                       {t(`pomodoro.statuses.${s.status}`)}
                     </Badge>
                   </div>

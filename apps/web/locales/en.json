@@ -51,7 +51,20 @@
       "system": "System"
     },
     "more": "More",
-    "moreTitle": "More destinations"
+    "moreTitle": "More destinations",
+    "short": {
+      "hermes": "Aura",
+      "sessions": "Chats",
+      "hindsight": "Memory",
+      "knowledge": "Files",
+      "agents": "Agents",
+      "dashboard": "Board",
+      "kanban": "Tasks",
+      "pomodoro": "Focus",
+      "reminders": "Alerts",
+      "reports": "Reports",
+      "settings": "Settings"
+    }
   },
   "dashboard": {
     "welcome": "Today's Overview",
@@ -124,8 +137,9 @@
     }
   },
   "kanban": {
-    "title": "Kanban Board (Drag & Drop or Click to Move)",
-    "subtitle": "Organize tasks by column, filter by project, and sync with GitHub.",
+    "title": "Kanban Board",
+    "hint": "Drag the cards or click to move them between columns.",
+    "subtitle": "Drag the cards or click to move them between columns, filter by project, and sync with GitHub.",
     "clearFilters": "Clear filters",
     "showingCount": "Showing {{shown}} of {{total}} tasks",
     "newTaskPlaceholder": "New task title...",

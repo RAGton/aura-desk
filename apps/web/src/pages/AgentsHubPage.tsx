@@ -135,7 +135,7 @@ function isRunFinished(status: string): boolean {
 }
 
 function renderAgentIcon(role: string) {
-  const iconClass = "h-4 w-4 shrink-0";
+  const iconClass = "aura-icon-md shrink-0";
   switch (role) {
     case "orchestrator":
       return <Network className={iconClass} aria-hidden="true" />;
@@ -807,7 +807,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
   return (
     <div className="space-y-6" data-testid="agents-hub-page">
       <PageHeader
-        icon={<Bot className="h-5 w-5" aria-hidden="true" />}
+        icon={<Bot className="aura-icon-lg" aria-hidden="true" />}
         title={t("agentsHub.title")}
         subtitle={t("agentsHub.subtitle")}
         actions={
@@ -832,7 +832,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
               onClick={() => void loadOverview(true)}
               data-testid="agents-refresh-btn"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw className="aura-icon-sm" aria-hidden="true" />
               {t("hindsightPanel.refresh")}
             </Button>
           </>
@@ -854,7 +854,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           onClick={() => setActiveSubTab("overview")}
           data-testid="agents-tab-overview"
         >
-          <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+          <Cpu className="aura-icon-sm" aria-hidden="true" />
           <span>{t("agentsHub.tabs.overview")}</span>
         </Button>
 
@@ -867,10 +867,10 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           onClick={() => setActiveSubTab("bots")}
           data-testid="agents-tab-bots"
         >
-          <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+          <Bot className="aura-icon-sm" aria-hidden="true" />
           <span>{t("agentsHub.tabs.bots")}</span>
           {bots.length > 0 && (
-            <Badge variant="info" className="ml-1 px-1.5 py-0 text-[10px]">
+            <Badge variant="info" className="ml-1 px-1.5 py-0 text-aura-2xs">
               {bots.length}
             </Badge>
           )}
@@ -885,10 +885,10 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           onClick={() => setActiveSubTab("skills")}
           data-testid="agents-tab-skills"
         >
-          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          <BookOpen className="aura-icon-sm" aria-hidden="true" />
           <span>{t("agentsHub.tabs.skills")}</span>
           {skills.length > 0 && (
-            <Badge variant="info" className="ml-1 px-1.5 py-0 text-[10px]">
+            <Badge variant="info" className="ml-1 px-1.5 py-0 text-aura-2xs">
               {skills.length}
             </Badge>
           )}
@@ -903,10 +903,10 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           onClick={() => setActiveSubTab("mcp")}
           data-testid="agents-tab-mcp"
         >
-          <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+          <Plug className="aura-icon-sm" aria-hidden="true" />
           <span>{t("agentsHub.tabs.mcp")}</span>
           {mcpPlugins.length > 0 && (
-            <Badge variant="info" className="ml-1 px-1.5 py-0 text-[10px]">
+            <Badge variant="info" className="ml-1 px-1.5 py-0 text-aura-2xs">
               {mcpPlugins.length}
             </Badge>
           )}
@@ -919,7 +919,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           data-testid="agents-load-error"
           className="flex items-center gap-2 rounded-aura-md border border-aura-danger/40 bg-aura-danger/10 px-3.5 py-2.5 text-xs text-aura-danger"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertTriangle className="aura-icon-md shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">{loadError}</span>
         </div>
       )}
@@ -930,7 +930,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           data-testid="agents-hub-action-error"
           className="flex items-center gap-2 rounded-aura-md border border-aura-danger/40 bg-aura-danger/10 px-3.5 py-2.5 text-xs text-aura-danger"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertTriangle className="aura-icon-md shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">{hubActionError}</span>
         </div>
       )}
@@ -954,7 +954,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
         </div>
       ) : loadError && !overview ? (
         <EmptyState
-          icon={<AlertTriangle className="h-5 w-5 text-aura-danger" />}
+          icon={<AlertTriangle className="aura-icon-lg text-aura-danger" />}
           title={loadError}
           action={
             <Button
@@ -974,7 +974,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-aura-primary">
-                  <Sparkles className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+                  <Sparkles className="aura-icon-md text-aura-accent" aria-hidden="true" />
                   <span>{t("agentsHub.bots.title")}</span>
                 </h3>
                 <p className="mt-1 text-xs text-aura-text-muted">
@@ -984,7 +984,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
             </div>
 
             <div className="space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-aura-text-muted">
+              <div className="text-aura-xs font-semibold uppercase tracking-wider text-aura-text-muted">
                 {t("agentsHub.bots.presetsTitle")}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1135,7 +1135,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                 : [...prev, sk.id],
                             )
                           }
-                          className={`rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
+                          className={`rounded-full border px-2.5 py-1 font-mono text-aura-xs transition-colors cursor-pointer ${
                             selected
                               ? "border-aura-accent bg-aura-accent/15 text-aura-accent"
                               : "border-aura-border/40 bg-aura-canvas/50 text-aura-secondary hover:border-aura-accent/40"
@@ -1158,7 +1158,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                   disabled={savingBot || !botName.trim()}
                   data-testid="bot-save-btn"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="aura-icon-sm" aria-hidden="true" />
                   {t("agentsHub.bots.createAction")}
                 </Button>
               </div>
@@ -1168,7 +1168,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           {/* Bots Grid */}
           {bots.length === 0 ? (
             <EmptyState
-              icon={<Bot className="h-5 w-5" />}
+              icon={<Bot className="aura-icon-lg" />}
               title={t("agentsHub.bots.empty")}
             />
           ) : (
@@ -1189,7 +1189,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                           <h4 className="truncate text-sm font-bold text-aura-primary">
                             {t(bot.name, { defaultValue: bot.name })}
                           </h4>
-                          <p className="truncate font-mono text-[11px] text-aura-text-muted">
+                          <p className="truncate font-mono text-aura-xs text-aura-text-muted">
                             {bot.slug}
                           </p>
                         </div>
@@ -1230,7 +1230,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                     </div>
 
                     {bot.systemPrompt && (
-                      <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/50 p-2.5 font-mono text-[11px] text-aura-secondary">
+                      <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/50 p-2.5 font-mono text-aura-xs text-aura-secondary">
                         {t(bot.systemPrompt, { defaultValue: bot.systemPrompt })}
                       </div>
                     )}
@@ -1259,7 +1259,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       }}
                       className="text-aura-danger hover:text-aura-danger"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 className="aura-icon-sm" aria-hidden="true" />
                       {pendingBotDeleteId === bot.id
                         ? t("agentsHub.bots.deleteConfirm")
                         : t("agentsHub.bots.deleteAction")}
@@ -1277,7 +1277,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-aura-primary">
-                  <BookOpen className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+                  <BookOpen className="aura-icon-md text-aura-accent" aria-hidden="true" />
                   <span>{t("agentsHub.skills.title")}</span>
                 </h3>
                 <p className="mt-1 text-xs text-aura-text-muted">
@@ -1294,13 +1294,13 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                 data-testid="skills-import-local-btn"
                 onClick={() => void handleImportLocalSkills()}
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                <Download className="aura-icon-sm" aria-hidden="true" />
                 {t("agentsHub.skills.importLocalAction")}
               </Button>
             </div>
 
             <div className="space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-aura-text-muted">
+              <div className="text-aura-xs font-semibold uppercase tracking-wider text-aura-text-muted">
                 {t("agentsHub.skills.catalogTitle")}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1417,7 +1417,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                   disabled={installingSkill || !skillName.trim()}
                   data-testid="skill-install-btn"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="aura-icon-sm" aria-hidden="true" />
                   {t("agentsHub.skills.installAction")}
                 </Button>
               </div>
@@ -1427,7 +1427,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           {/* Installed Skills List */}
           {skills.length === 0 ? (
             <EmptyState
-              icon={<BookOpen className="h-5 w-5" />}
+              icon={<BookOpen className="aura-icon-lg" />}
               title={t("agentsHub.skills.empty")}
             />
           ) : (
@@ -1453,7 +1453,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                             <Badge variant="info">{sourceLabel}</Badge>
                             <Badge variant="neutral">v{skill.version}</Badge>
                           </div>
-                          <p className="mt-0.5 truncate font-mono text-[11px] text-aura-text-muted">
+                          <p className="mt-0.5 truncate font-mono text-aura-xs text-aura-text-muted">
                             {skill.installPath || skill.sourceUri}
                           </p>
                         </div>
@@ -1474,7 +1474,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       {isInspected && (
                         <pre
                           data-testid={`skill-markdown-preview-${skill.slug}`}
-                          className="max-h-48 overflow-auto rounded-aura-md border border-aura-border/40 bg-aura-canvas/60 p-3 font-mono text-[11px] leading-relaxed text-aura-secondary whitespace-pre-wrap"
+                          className="max-h-48 overflow-auto rounded-aura-md border border-aura-border/40 bg-aura-canvas/60 p-3 font-mono text-aura-xs leading-relaxed text-aura-secondary whitespace-pre-wrap"
                         >
                           {skill.skillMarkdown}
                         </pre>
@@ -1492,9 +1492,9 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                         }
                       >
                         {isInspected ? (
-                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                          <EyeOff className="aura-icon-sm" aria-hidden="true" />
                         ) : (
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Eye className="aura-icon-sm" aria-hidden="true" />
                         )}
                         {isInspected
                           ? t("agentsHub.skills.hideInspectAction")
@@ -1509,7 +1509,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                         onClick={() => void handleDeleteSkill(skill.id)}
                         className="text-aura-danger hover:text-aura-danger"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Trash2 className="aura-icon-sm" aria-hidden="true" />
                         {t("agentsHub.skills.deleteAction")}
                       </Button>
                     </div>
@@ -1525,7 +1525,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           <section className="space-y-4 rounded-aura-lg border border-aura-border/40 bg-aura-surface/80 p-5 shadow-aura-surface backdrop-blur-md">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-semibold text-aura-primary">
-                <Plug className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+                <Plug className="aura-icon-md text-aura-accent" aria-hidden="true" />
                 <span>{t("agentsHub.mcp.title")}</span>
               </h3>
               <p className="mt-1 text-xs text-aura-text-muted">
@@ -1534,7 +1534,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
             </div>
 
             <div className="space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-aura-text-muted">
+              <div className="text-aura-xs font-semibold uppercase tracking-wider text-aura-text-muted">
                 {t("agentsHub.mcp.presetsTitle")}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1656,7 +1656,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                   disabled={savingMcp || !mcpName.trim() || !mcpCommandOrUrl.trim()}
                   data-testid="mcp-save-btn"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="aura-icon-sm" aria-hidden="true" />
                   {t("agentsHub.mcp.addAction")}
                 </Button>
               </div>
@@ -1666,7 +1666,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           {/* Registered MCP Plugins List */}
           {mcpPlugins.length === 0 ? (
             <EmptyState
-              icon={<Plug className="h-5 w-5" />}
+              icon={<Plug className="aura-icon-lg" />}
               title={t("agentsHub.mcp.empty")}
             />
           ) : (
@@ -1702,7 +1702,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       </div>
 
                       <div className="space-y-1.5">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-aura-text-muted">
+                        <div className="text-aura-xs font-semibold uppercase tracking-wider text-aura-text-muted">
                           {t("agentsHub.mcp.discoveredToolsLabel")} ({discovered.length})
                         </div>
                         {discovered.length === 0 ? (
@@ -1714,7 +1714,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                             {discovered.map((toolName) => (
                               <span
                                 key={toolName}
-                                className="rounded-aura-sm border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-[11px] text-aura-secondary"
+                                className="rounded-aura-sm border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-aura-xs text-aura-secondary"
                               >
                                 {toolName}
                               </span>
@@ -1734,7 +1734,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                         data-testid={`mcp-test-${plugin.slug}`}
                         onClick={() => void handleTestMcpPlugin(plugin)}
                       >
-                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <RefreshCw className="aura-icon-sm" aria-hidden="true" />
                         {t("agentsHub.mcp.testAction")}
                       </Button>
 
@@ -1746,7 +1746,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                         onClick={() => void handleDeleteMcpPlugin(plugin.id)}
                         className="text-aura-danger hover:text-aura-danger"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Trash2 className="aura-icon-sm" aria-hidden="true" />
                         {t("agentsHub.mcp.deleteAction")}
                       </Button>
                     </div>
@@ -1764,7 +1764,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
               id="agents-section-heading"
               className="inline-flex items-center gap-2 rounded-xl aura-glass-pill px-3.5 py-2 text-sm font-semibold text-aura-primary"
             >
-              <Cpu className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+              <Cpu className="aura-icon-md text-aura-accent" aria-hidden="true" />
               <span>{t("agentsHub.agentsSection")}</span>
             </h3>
 
@@ -1792,7 +1792,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                               <h4 className="text-sm font-semibold leading-snug text-aura-primary">
                                 {t(agent.name, { defaultValue: agent.name })}
                               </h4>
-                              <p className="truncate font-mono text-[11px] text-aura-text-muted">
+                              <p className="truncate font-mono text-aura-xs text-aura-text-muted">
                                 {agent.role}
                               </p>
                             </div>
@@ -1813,14 +1813,14 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                         </p>
 
                         <div className="space-y-1.5">
-                          <div className="text-[11px] font-medium uppercase tracking-wider text-aura-text-muted">
+                          <div className="text-aura-xs font-medium uppercase tracking-wider text-aura-text-muted">
                             {t("agentsHub.capabilities")}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {capabilities.map((cap) => (
                               <span
                                 key={cap}
-                                className="rounded-aura-sm border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-[11px] text-aura-secondary"
+                                className="rounded-aura-sm border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-aura-xs text-aura-secondary"
                               >
                                 {cap}
                               </span>
@@ -1836,15 +1836,15 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                             : "rounded-aura-md border border-aura-border/40 bg-aura-canvas/50 px-3 py-2 text-xs"
                         }
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-aura-text-muted">
+                        <div className="flex items-center gap-1.5 text-aura-xs font-semibold uppercase tracking-wider text-aura-text-muted">
                           {isGuarded ? (
                             <ShieldAlert
-                              className="h-3.5 w-3.5 text-aura-warning"
+                              className="aura-icon-sm text-aura-warning"
                               aria-hidden="true"
                             />
                           ) : (
                             <ShieldCheck
-                              className="h-3.5 w-3.5 text-aura-success"
+                              className="aura-icon-sm text-aura-success"
                               aria-hidden="true"
                             />
                           )}
@@ -1874,18 +1874,18 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                   id="registry-section-heading"
                   className="flex items-center gap-2 text-sm font-semibold text-aura-primary"
                 >
-                  <Wrench className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+                  <Wrench className="aura-icon-md text-aura-accent" aria-hidden="true" />
                   <span>{t("agentsHub.registrySection")}</span>
                 </h3>
                 <p className="mt-1 flex items-center gap-1.5 text-xs text-aura-text-muted">
-                  <Lock className="h-3.5 w-3.5 shrink-0 text-aura-warning" aria-hidden="true" />
+                  <Lock className="aura-icon-sm shrink-0 text-aura-warning" aria-hidden="true" />
                   <span>{t("agentsHub.registryHint")}</span>
                 </p>
               </div>
               {tools.length > 0 && (
                 <div className="relative w-full sm:w-72">
                   <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-aura-text-muted"
+                    className="pointer-events-none absolute left-3 top-1/2 aura-icon-sm -translate-y-1/2 text-aura-text-muted"
                     aria-hidden="true"
                   />
                   <Input
@@ -1905,7 +1905,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                 data-testid="agents-policy-error"
                 className="flex items-center gap-2 rounded-aura-md border border-aura-danger/40 bg-aura-danger/10 px-3.5 py-2.5 text-xs text-aura-danger"
               >
-                <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <ShieldAlert className="aura-icon-md shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words">{policyError}</span>
               </div>
             )}
@@ -1916,7 +1916,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
               <div className="overflow-x-auto rounded-aura-md border border-aura-border/40 bg-aura-canvas/40">
                 <table className="w-full min-w-[740px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-aura-border/40 bg-aura-surface/70 text-[11px] uppercase tracking-wider text-aura-text-muted">
+                    <tr className="border-b border-aura-border/40 bg-aura-surface/70 text-aura-xs uppercase tracking-wider text-aura-text-muted">
                       <th scope="col" className="px-4 py-2.5 font-semibold">
                         {t("agentsHub.columns.tool")}
                       </th>
@@ -1954,7 +1954,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                 {tool.toolName}
                               </span>
                               {tool.source && (
-                                <span className="rounded-aura-sm border border-aura-border/35 bg-aura-surface/70 px-1.5 py-0.5 font-mono text-[10px] text-aura-text-muted">
+                                <span className="rounded-aura-sm border border-aura-border/35 bg-aura-surface/70 px-1.5 py-0.5 font-mono text-aura-2xs text-aura-text-muted">
                                   {tool.source}
                                 </span>
                               )}
@@ -2037,7 +2037,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
               id="planner-section-heading"
               className="flex items-center gap-2 text-sm font-semibold text-aura-primary"
             >
-              <Play className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+              <Play className="aura-icon-md text-aura-accent" aria-hidden="true" />
               <span>{t("agentsHub.plannerSection")}</span>
             </h3>
 
@@ -2073,7 +2073,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                 data-testid="agents-plan-error"
                 className="flex items-center gap-2 rounded-aura-md border border-aura-danger/40 bg-aura-danger/10 px-3.5 py-2.5 text-xs text-aura-danger"
               >
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="aura-icon-md shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words">{planError}</span>
               </div>
             )}
@@ -2085,7 +2085,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
 
               {runs.length === 0 ? (
                 <EmptyState
-                  icon={<Network className="h-5 w-5" />}
+                  icon={<Network className="aura-icon-lg" />}
                   title={t("agentsHub.noRuns")}
                 />
               ) : (
@@ -2116,7 +2116,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                             <div className="text-xs text-aura-secondary">
                               {formatRunSummary(run)}
                             </div>
-                            <div className="text-[11px] text-aura-text-muted">
+                            <div className="text-aura-xs text-aura-text-muted">
                               {formatTimestamp(run.createdAt)}
                             </div>
                           </div>
@@ -2133,7 +2133,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                 data-testid={`agent-exec-run-${run.id}`}
                                 className="text-xs font-semibold"
                               >
-                                <Play className="h-3 w-3" aria-hidden="true" />
+                                <Play className="aura-icon-xs" aria-hidden="true" />
                                 {isRunningThis
                                   ? t("agentsHub.runningPlan")
                                   : canResume
@@ -2152,7 +2152,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                 data-testid={`agent-cancel-run-${run.id}`}
                                 className="text-xs font-semibold"
                               >
-                                <Ban className="h-3 w-3" aria-hidden="true" />
+                                <Ban className="aura-icon-xs" aria-hidden="true" />
                                 {t("agentsHub.cancelRun")}
                               </Button>
                             )}
@@ -2176,14 +2176,14 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                   className="flex flex-wrap items-center justify-between gap-2 rounded-aura-sm border border-aura-border/30 bg-aura-surface/70 px-3 py-2 text-xs"
                                 >
                                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-aura-accent/15 font-mono text-[11px] font-semibold text-aura-accent">
+                                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-aura-accent/15 font-mono text-aura-xs font-semibold text-aura-accent">
                                       {step.step}
                                     </span>
                                     <Badge variant="neutral">{stepRoleLabel}</Badge>
                                     <span className="font-medium text-aura-primary">
                                       {t(step.action, { defaultValue: step.action })}
                                     </span>
-                                    <span className="font-mono text-[11px] text-aura-text-muted">
+                                    <span className="font-mono text-aura-xs text-aura-text-muted">
                                       {step.toolName}
                                     </span>
                                   </div>
@@ -2194,12 +2194,12 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                     >
                                       {step.requiresApproval ? (
                                         <ShieldAlert
-                                          className="h-3 w-3"
+                                          className="aura-icon-xs"
                                           aria-hidden="true"
                                         />
                                       ) : (
                                         <CheckCircle2
-                                          className="h-3 w-3"
+                                          className="aura-icon-xs"
                                           aria-hidden="true"
                                         />
                                       )}
@@ -2222,9 +2222,9 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                             void handleStepDecision(run, step, true)
                                           }
                                           data-testid={`agent-step-approve-${run.id}-${step.step}`}
-                                          className="h-6 px-2 text-[11px]"
+                                          className="h-6 px-2 text-aura-xs"
                                         >
-                                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                          <CheckCircle2 className="aura-icon-xs" aria-hidden="true" />
                                           {t("agentsHub.approveStep")}
                                         </Button>
                                         <Button
@@ -2236,9 +2236,9 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                                             void handleStepDecision(run, step, false)
                                           }
                                           data-testid={`agent-step-reject-${run.id}-${step.step}`}
-                                          className="h-6 px-2 text-[11px]"
+                                          className="h-6 px-2 text-aura-xs"
                                         >
-                                          <Ban className="h-3 w-3" aria-hidden="true" />
+                                          <Ban className="aura-icon-xs" aria-hidden="true" />
                                           {t("agentsHub.rejectStep")}
                                         </Button>
                                       </>
@@ -2271,7 +2271,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                 </div>
               ) : runEvents.length === 0 ? (
                 <EmptyState
-                  icon={<History className="h-5 w-5" />}
+                  icon={<History className="aura-icon-lg" />}
                   title={t("agentsHub.noEvents")}
                 />
               ) : (
@@ -2285,12 +2285,12 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <Badge variant="neutral">{event.eventType}</Badge>
                         {event.agentRole && (
-                          <span className="text-[11px] text-aura-secondary">
+                          <span className="text-aura-xs text-aura-secondary">
                             {event.agentRole}
                           </span>
                         )}
                         {event.toolName && (
-                          <span className="font-mono text-[11px] text-aura-text-muted">
+                          <span className="font-mono text-aura-xs text-aura-text-muted">
                             {event.toolName}
                           </span>
                         )}
@@ -2298,7 +2298,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
                           {formatEventDetail(event.detail)}
                         </span>
                       </div>
-                      <time className="text-[11px] text-aura-text-muted tabular-nums shrink-0">
+                      <time className="text-aura-xs text-aura-text-muted tabular-nums shrink-0">
                         {formatTimestamp(event.createdAt)}
                       </time>
                     </article>

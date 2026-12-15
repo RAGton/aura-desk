@@ -124,7 +124,7 @@ export function Dialog({
             aria-label={t("ui.closeDialog")}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-aura-sm text-aura-text-muted transition-colors touch-manipulation hover:bg-aura-muted/40 hover:text-aura-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="aura-icon-md" aria-hidden="true" />
           </button>
         </div>
 

@@ -216,7 +216,7 @@ export function PluginsSection() {
               : t("settings.plugins.installFromGithub")}
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-aura-xs text-muted-foreground">
           {t("settings.plugins.gitHint")}
         </p>
       </div>
@@ -238,10 +238,10 @@ export function PluginsSection() {
                   <div>
                     <div className="font-medium text-foreground flex items-center gap-2">
                       {d.name}
-                      <Badge variant="neutral" className="text-[10px]">
+                      <Badge variant="neutral" className="text-aura-2xs">
                         v{d.version}
                       </Badge>
-                      <Badge variant="neutral" className="text-[10px]">
+                      <Badge variant="neutral" className="text-aura-2xs">
                         {t("settings.plugins.contractLabel")} {d.contract_version}
                       </Badge>
                     </div>
@@ -344,7 +344,7 @@ export function PluginsSection() {
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                     {pendingUninstallId === plugin.id && (
-                      <span className="text-[10px]">
+                      <span className="text-aura-2xs">
                         {t("settings.plugins.uninstallConfirm")}
                       </span>
                     )}
@@ -479,7 +479,7 @@ export function PluginsSection() {
                 <div className="flex items-center gap-2">
                   <Badge
                     variant={a.status.startsWith("denied") ? "danger" : "success"}
-                    className="text-[10px]"
+                    className="text-aura-2xs"
                   >
                     {a.status}
                   </Badge>
@@ -487,12 +487,12 @@ export function PluginsSection() {
                   <span className="text-muted-foreground">&rarr;</span>
                   <span className="text-foreground">{a.action}</span>
                   {a.user_confirmed && (
-                    <Badge variant="neutral" className="text-[9px]">
+                    <Badge variant="neutral" className="text-aura-3xs">
                       {t("settings.plugins.userApproved")}
                     </Badge>
                   )}
                 </div>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-aura-2xs text-muted-foreground">
                   {new Date(a.created_at).toLocaleTimeString()}
                 </span>
               </div>

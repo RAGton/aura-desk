@@ -204,7 +204,7 @@ export function AuraChatSidebar({
             aria-label={t("hermes.newSession")}
             className="flex-1 justify-start h-8 rounded-lg px-2.5 text-xs text-slate-100 hover:bg-sky-500/15 hover:text-sky-100 border border-sky-400/20"
           >
-            <SquarePen className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+            <SquarePen className="aura-icon-sm text-sky-400 shrink-0" aria-hidden="true" />
             <span className="truncate">{t("hermes.sidebar.newChat")}</span>
           </Button>
 
@@ -217,14 +217,14 @@ export function AuraChatSidebar({
               aria-label={t("compact.close", { defaultValue: "Close" })}
               className="h-8 w-8 p-0 shrink-0 rounded-lg text-slate-400 hover:text-white lg:hidden"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="aura-icon-sm" aria-hidden="true" />
             </Button>
           )}
         </div>
 
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400"
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 aura-icon-xs text-slate-400"
             aria-hidden="true"
           />
           <input
@@ -234,7 +234,7 @@ export function AuraChatSidebar({
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t("hermes.sidebar.searchPlaceholder")}
             aria-label={t("hermes.sidebar.searchPlaceholder")}
-            className="w-full h-7 rounded-lg border border-sky-400/15 bg-slate-900/70 pl-7 pr-2 text-[11px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400/50"
+            className="w-full h-7 rounded-lg border border-sky-400/15 bg-slate-900/70 pl-7 pr-2 text-aura-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-400/50"
           />
         </div>
       </div>
@@ -247,17 +247,17 @@ export function AuraChatSidebar({
             type="button"
             data-testid="aura-project-all"
             onClick={() => onSelectProjectFilter(null)}
-            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition-colors ${
+            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-aura-xs transition-colors ${
               selectedProjectFilter === null
                 ? "bg-sky-500/20 text-sky-100"
                 : "text-slate-300 hover:bg-slate-800/60"
             }`}
           >
             <span className="inline-flex items-center gap-1.5 min-w-0">
-              <MessageSquare className="h-3.5 w-3.5 text-sky-400 shrink-0" aria-hidden="true" />
+              <MessageSquare className="aura-icon-sm text-sky-400 shrink-0" aria-hidden="true" />
               <span className="truncate">{t("hermes.sidebar.allChats")}</span>
             </span>
-            <span className="text-[10px] text-slate-400 tabular-nums">{sessions.length}</span>
+            <span className="text-aura-2xs text-slate-400 tabular-nums">{sessions.length}</span>
           </button>
 
           <button
@@ -266,17 +266,17 @@ export function AuraChatSidebar({
             onClick={() =>
               onSelectProjectFilter(selectedProjectFilter === "general" ? null : "general")
             }
-            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition-colors ${
+            className={`w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-aura-xs transition-colors ${
               selectedProjectFilter === "general"
                 ? "bg-sky-500/20 text-sky-100"
                 : "text-slate-300 hover:bg-slate-800/60"
             }`}
           >
             <span className="inline-flex items-center gap-1.5 min-w-0">
-              <Globe className="h-3.5 w-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+              <Globe className="aura-icon-sm text-emerald-400 shrink-0" aria-hidden="true" />
               <span className="truncate">{t("hermes.sidebar.generalContext")}</span>
             </span>
-            <span className="text-[10px] text-slate-400 tabular-nums">
+            <span className="text-aura-2xs text-slate-400 tabular-nums">
               {countsByProject.generalCount}
             </span>
           </button>
@@ -285,16 +285,16 @@ export function AuraChatSidebar({
         {/* Projects / Folders Section */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <span className="text-aura-2xs font-semibold uppercase tracking-wide text-slate-500">
               {t("hermes.sidebar.projectsTitle")}
             </span>
             <button
               type="button"
               data-testid="aura-new-project-btn"
               onClick={() => setNewProjOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/15 transition-colors"
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-aura-2xs text-sky-300 hover:bg-sky-500/15 transition-colors"
             >
-              <FolderPlus className="h-3 w-3" aria-hidden="true" />
+              <FolderPlus className="aura-icon-xs" aria-hidden="true" />
               <span>{t("hermes.sidebar.newProject")}</span>
             </button>
           </div>
@@ -322,18 +322,18 @@ export function AuraChatSidebar({
                 onChange={(e) => setProjContext(e.target.value)}
                 placeholder={t("hermes.sidebar.projectContextPlaceholder")}
                 aria-label={t("hermes.sidebar.projectContextPlaceholder")}
-                className="h-7 px-2 text-[11px] bg-slate-950/80 border-sky-400/20"
+                className="h-7 px-2 text-aura-xs bg-slate-950/80 border-sky-400/20"
               />
 
               <div className="space-y-1">
-                <label className="block text-[10px] text-slate-400">
+                <label className="block text-aura-2xs text-slate-400">
                   {t("hermes.sidebar.bankLinkLabel")}
                 </label>
                 <select
                   data-testid="aura-project-bank-mode"
                   value={bankMode}
                   onChange={(e) => setBankMode(e.target.value as SidebarBankMode)}
-                  className="w-full h-7 rounded-lg border border-sky-400/25 bg-slate-950/80 px-2 text-[11px] text-slate-100 focus:outline-none"
+                  className="w-full h-7 rounded-lg border border-sky-400/25 bg-slate-950/80 px-2 text-aura-xs text-slate-100 focus:outline-none"
                 >
                   <option value="create">{t("hermes.sidebar.bankModeCreate")}</option>
                   <option value="existing">{t("hermes.sidebar.bankModeExisting")}</option>
@@ -347,7 +347,7 @@ export function AuraChatSidebar({
                   value={selectedExistingBank}
                   onChange={(e) => setSelectedExistingBank(e.target.value)}
                   aria-label={t("hermes.sidebar.bankSelectLabel")}
-                  className="w-full h-7 rounded-lg border border-sky-400/25 bg-slate-950/80 px-2 text-[11px] text-slate-100 focus:outline-none"
+                  className="w-full h-7 rounded-lg border border-sky-400/25 bg-slate-950/80 px-2 text-aura-xs text-slate-100 focus:outline-none"
                 >
                   {(availableBanks.length > 0 ? availableBanks : ["aura-main"]).map((b) => (
                     <option key={b} value={b}>
@@ -368,7 +368,7 @@ export function AuraChatSidebar({
                   }}
                   placeholder={t("hermes.sidebar.bankIdPlaceholder")}
                   aria-label={t("hermes.sidebar.bankIdPlaceholder")}
-                  className="h-7 px-2 text-[11px] font-mono bg-slate-950/80 border-cyan-400/30"
+                  className="h-7 px-2 text-aura-xs font-mono bg-slate-950/80 border-cyan-400/30"
                 />
               )}
 
@@ -378,7 +378,7 @@ export function AuraChatSidebar({
                   size="sm"
                   variant="ghost"
                   onClick={resetProjectForm}
-                  className="h-6 px-2 text-[11px] text-slate-400"
+                  className="h-6 px-2 text-aura-xs text-slate-400"
                 >
                   {t("common.cancel", { defaultValue: "Cancel" })}
                 </Button>
@@ -388,7 +388,7 @@ export function AuraChatSidebar({
                   variant="primary"
                   disabled={!projName.trim() || savingProject}
                   data-testid="aura-project-create-submit"
-                  className="h-6 px-2.5 text-[11px]"
+                  className="h-6 px-2.5 text-aura-xs"
                 >
                   {t("hermes.sidebar.createProject")}
                 </Button>
@@ -397,7 +397,7 @@ export function AuraChatSidebar({
           )}
 
           {projectsState.projects.length === 0 ? (
-            <p className="px-2 py-1 text-[10px] text-slate-500">
+            <p className="px-2 py-1 text-aura-2xs text-slate-500">
               {t("hermes.sidebar.noProjects")}
             </p>
           ) : (
@@ -416,15 +416,15 @@ export function AuraChatSidebar({
                       type="button"
                       data-testid={`aura-project-item-${proj.id}`}
                       onClick={() => onSelectProjectFilter(isSelected ? null : proj.id)}
-                      className="flex-1 min-w-0 flex items-center gap-1.5 text-left text-[11px]"
+                      className="flex-1 min-w-0 flex items-center gap-1.5 text-left text-aura-xs"
                     >
                       {isSelected ? (
-                        <FolderOpen className="h-3.5 w-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+                        <FolderOpen className="aura-icon-sm text-sky-300 shrink-0" aria-hidden="true" />
                       ) : (
-                        <Folder className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                        <Folder className="aura-icon-sm text-slate-400 shrink-0" aria-hidden="true" />
                       )}
                       <span className="truncate flex-1 font-medium">{proj.name}</span>
-                      <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                      <span className="text-aura-2xs text-slate-400 tabular-nums shrink-0">
                         {count}
                       </span>
                     </button>
@@ -435,9 +435,9 @@ export function AuraChatSidebar({
                         onClick={() => onOpenBank?.(proj.bankId!)}
                         title={t("hermes.station.memoryBankTag", { bank: proj.bankId })}
                         aria-label={t("hermes.station.memoryBankTag", { bank: proj.bankId })}
-                        className="inline-flex items-center gap-1 max-w-[78px] rounded-full border border-cyan-400/25 px-1.5 py-0.5 text-[9px] text-cyan-200 bg-cyan-500/10 hover:bg-cyan-500/25 shrink-0"
+                        className="inline-flex items-center gap-1 max-w-[78px] rounded-full border border-cyan-400/25 px-1.5 py-0.5 text-aura-3xs text-cyan-200 bg-cyan-500/10 hover:bg-cyan-500/25 shrink-0"
                       >
-                        <Brain className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                        <Brain className="aura-icon-2xs shrink-0" aria-hidden="true" />
                         <span className="truncate font-mono">{proj.bankId}</span>
                       </button>
                     )}
@@ -449,7 +449,7 @@ export function AuraChatSidebar({
                       aria-label={t("hermes.sidebar.newChatInProject", { name: proj.name })}
                       className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded text-slate-400 hover:text-sky-200 transition-opacity shrink-0"
                     >
-                      <Plus className="h-3 w-3" aria-hidden="true" />
+                      <Plus className="aura-icon-xs" aria-hidden="true" />
                     </button>
 
                     <button
@@ -459,7 +459,7 @@ export function AuraChatSidebar({
                       aria-label={t("hermes.sidebar.deleteProject")}
                       className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-0.5 rounded text-slate-500 hover:text-rose-300 transition-opacity shrink-0"
                     >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      <Trash2 className="aura-icon-xs" aria-hidden="true" />
                     </button>
                   </div>
                 );
@@ -470,12 +470,12 @@ export function AuraChatSidebar({
 
         {/* Recent Conversations */}
         <div className="space-y-1">
-          <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="px-1 text-aura-2xs font-semibold uppercase tracking-wide text-slate-500">
             {t("hermes.sidebar.recentsTitle")}
           </div>
 
           {filteredSessions.length === 0 ? (
-            <p className="px-2 py-2 text-[11px] text-slate-500">
+            <p className="px-2 py-2 text-aura-xs text-slate-500">
               {t("hermes.sidebar.noChats")}
             </p>
           ) : (
@@ -500,9 +500,9 @@ export function AuraChatSidebar({
                       onClick={() => onSelectSession(session.id)}
                       className="flex-1 min-w-0 text-left space-y-0.5"
                     >
-                      <div className="truncate text-[11px] font-medium">{label}</div>
+                      <div className="truncate text-aura-xs font-medium">{label}</div>
                       {(assignedProject || session.lastMessagePreview) && (
-                        <div className="truncate text-[10px] text-slate-400">
+                        <div className="truncate text-aura-2xs text-slate-400">
                           {assignedProject
                             ? `${assignedProject.name}${
                                 assignedProject.bankId ? ` · ${assignedProject.bankId}` : ""
@@ -517,7 +517,7 @@ export function AuraChatSidebar({
                         className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-45 group-hover:opacity-100 focus-within:opacity-100 hover:bg-slate-800/80 text-slate-400 hover:text-sky-300 transition-opacity"
                         title={t("hermes.sidebar.moveToProject")}
                       >
-                        <Folder className="h-3 w-3 pointer-events-none" aria-hidden="true" />
+                        <Folder className="aura-icon-xs pointer-events-none" aria-hidden="true" />
                         <select
                           value={assignedProject ? assignedProject.id : ""}
                           onChange={(e) =>
@@ -555,9 +555,9 @@ export function AuraChatSidebar({
           <button
             type="button"
             onClick={onOpenSessions}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800/70 hover:text-white transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-aura-xs text-slate-300 hover:bg-slate-800/70 hover:text-white transition-colors"
           >
-            <ExternalLink className="h-3 w-3 text-sky-400" aria-hidden="true" />
+            <ExternalLink className="aura-icon-xs text-sky-400" aria-hidden="true" />
             <span>{t("hermes.openSessions")}</span>
           </button>
         </div>

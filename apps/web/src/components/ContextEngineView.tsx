@@ -41,21 +41,21 @@ const LAYER_TITLE_KEYS: Record<string, string> = {
 function renderLayerIcon(kind: string) {
   switch (kind) {
     case "system":
-      return <ShieldCheck className="h-4 w-4 text-aura-accent shrink-0" aria-hidden="true" />;
+      return <ShieldCheck className="aura-icon-md text-aura-accent shrink-0" aria-hidden="true" />;
     case "user":
-      return <Sparkles className="h-4 w-4 text-aura-accent-secondary shrink-0" aria-hidden="true" />;
+      return <Sparkles className="aura-icon-md text-aura-accent-secondary shrink-0" aria-hidden="true" />;
     case "session":
-      return <Brain className="h-4 w-4 text-aura-info shrink-0" aria-hidden="true" />;
+      return <Brain className="aura-icon-md text-aura-info shrink-0" aria-hidden="true" />;
     case "recent":
-      return <MessageSquare className="h-4 w-4 text-aura-success shrink-0" aria-hidden="true" />;
+      return <MessageSquare className="aura-icon-md text-aura-success shrink-0" aria-hidden="true" />;
     case "retrieved":
-      return <Database className="h-4 w-4 text-aura-warning shrink-0" aria-hidden="true" />;
+      return <Database className="aura-icon-md text-aura-warning shrink-0" aria-hidden="true" />;
     case "working":
-      return <Cpu className="h-4 w-4 text-aura-accent shrink-0" aria-hidden="true" />;
+      return <Cpu className="aura-icon-md text-aura-accent shrink-0" aria-hidden="true" />;
     case "tool":
-      return <Wrench className="h-4 w-4 text-aura-secondary shrink-0" aria-hidden="true" />;
+      return <Wrench className="aura-icon-md text-aura-secondary shrink-0" aria-hidden="true" />;
     default:
-      return <Layers className="h-4 w-4 text-aura-secondary shrink-0" aria-hidden="true" />;
+      return <Layers className="aura-icon-md text-aura-secondary shrink-0" aria-hidden="true" />;
   }
 }
 
@@ -264,7 +264,7 @@ export function ContextEngineView({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <Layers className="h-4 w-4 text-aura-accent shrink-0" aria-hidden="true" />
+              <Layers className="aura-icon-md text-aura-accent shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-aura-primary">
                 {t("sessions.context.title")}
               </h3>
@@ -290,7 +290,7 @@ export function ContextEngineView({
               title={t("hindsightPanel.refresh")}
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                className={`aura-icon-sm ${loading ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
               {t("hindsightPanel.refresh")}
@@ -418,7 +418,7 @@ export function ContextEngineView({
               <div
                 key={layer.kind}
                 data-testid={`context-package-layer-${layer.kind}`}
-                className="flex items-center justify-between gap-2 rounded-aura-md border border-aura-border/40 bg-aura-canvas/45 px-2.5 py-1.5 text-[11px]"
+                className="flex items-center justify-between gap-2 rounded-aura-md border border-aura-border/40 bg-aura-canvas/45 px-2.5 py-1.5 text-aura-xs"
               >
                 <span className="truncate text-aura-secondary">
                   {LAYER_TITLE_KEYS[layer.kind]
@@ -436,11 +436,11 @@ export function ContextEngineView({
           </div>
 
           <div className="space-y-1">
-            <div className="text-[11px] font-semibold text-aura-secondary">
+            <div className="text-aura-xs font-semibold text-aura-secondary">
               {t("sessions.context.retrievedMemoriesLabel")}
             </div>
             {contextPackage.retrievedMemories.length === 0 ? (
-              <p className="text-[11px] text-aura-text-muted">
+              <p className="text-aura-xs text-aura-text-muted">
                 {t("sessions.context.noRetrievedMemories")}
               </p>
             ) : (
@@ -451,7 +451,7 @@ export function ContextEngineView({
                 {contextPackage.retrievedMemories.map((memoryId) => (
                   <span
                     key={memoryId}
-                    className="rounded-full border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-[10px] text-aura-secondary"
+                    className="rounded-full border border-aura-border/40 bg-aura-canvas/60 px-2 py-0.5 font-mono text-aura-2xs text-aura-secondary"
                   >
                     {memoryId}
                   </span>
@@ -461,7 +461,7 @@ export function ContextEngineView({
           </div>
 
           {packageError && (
-            <p className="text-[11px] text-aura-text-muted" data-testid="context-package-error">
+            <p className="text-aura-xs text-aura-text-muted" data-testid="context-package-error">
               {packageError}
             </p>
           )}
@@ -469,7 +469,7 @@ export function ContextEngineView({
       )}
 
       {packageError && !contextPackage && (
-        <p className="text-[11px] text-aura-text-muted" data-testid="context-package-error">
+        <p className="text-aura-xs text-aura-text-muted" data-testid="context-package-error">
           {packageError}
         </p>
       )}
@@ -536,7 +536,7 @@ export function ContextEngineView({
       {inspection && (
         <section className="rounded-aura-lg border border-aura-border/40 bg-aura-surface/70 p-4 space-y-3">
           <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-aura-accent shrink-0" aria-hidden="true" />
+            <History className="aura-icon-md text-aura-accent shrink-0" aria-hidden="true" />
             <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-secondary">
               {t("sessions.context.eventsTitle")}
             </h4>
@@ -544,7 +544,7 @@ export function ContextEngineView({
 
           {inspection.events.length === 0 ? (
             <EmptyState
-              icon={<History className="h-5 w-5" />}
+              icon={<History className="aura-icon-lg" />}
               title={t("sessions.context.noEvents")}
             />
           ) : (
@@ -566,7 +566,7 @@ export function ContextEngineView({
                         {formatMachineToken(ev.reason)}
                       </span>
                     </div>
-                    <time className="text-[11px] text-aura-text-muted tabular-nums">
+                    <time className="text-aura-xs text-aura-text-muted tabular-nums">
                       {formatDateTime(ev.createdAt)}
                     </time>
                   </div>
@@ -581,7 +581,7 @@ export function ContextEngineView({
 
                   {(ev.preservedMessageIds.length > 0 ||
                     ev.retrievedMemoryIds.length > 0) && (
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-aura-text-muted">
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-aura-xs text-aura-text-muted">
                       {ev.preservedMessageIds.length > 0 && (
                         <span>
                           {t("sessions.messagesCount", {

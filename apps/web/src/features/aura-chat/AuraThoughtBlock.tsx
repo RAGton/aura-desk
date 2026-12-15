@@ -18,14 +18,14 @@ export function AuraThoughtBlock({ thought, isThinking = false }: AuraThoughtBlo
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between px-3 py-1.5 text-[11px] font-medium text-sky-200/90 hover:bg-sky-500/10 transition-colors"
+        className="flex w-full items-center justify-between px-3 py-1.5 text-aura-xs font-medium text-sky-200/90 hover:bg-sky-500/10 transition-colors"
         aria-expanded={open}
       >
         <div className="flex items-center gap-1.5">
           {isThinking ? (
-            <Sparkles className="h-3.5 w-3.5 text-amber-400 animate-pulse" aria-hidden="true" />
+            <Sparkles className="aura-icon-sm text-amber-400 animate-pulse" aria-hidden="true" />
           ) : (
-            <Brain className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <Brain className="aura-icon-sm text-sky-400" aria-hidden="true" />
           )}
           <span>
             {isThinking
@@ -34,7 +34,7 @@ export function AuraThoughtBlock({ thought, isThinking = false }: AuraThoughtBlo
           </span>
         </div>
         <ChevronDown
-          className={`h-3.5 w-3.5 text-sky-300/70 transition-transform duration-200 ${
+          className={`aura-icon-sm text-sky-300/70 transition-transform duration-200 ${
             open ? "rotate-180" : ""
           }`}
           aria-hidden="true"
@@ -42,7 +42,7 @@ export function AuraThoughtBlock({ thought, isThinking = false }: AuraThoughtBlo
       </button>
 
       {open && (
-        <div className="border-t border-sky-400/15 bg-slate-950/80 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-300 font-mono whitespace-pre-wrap select-text max-h-60 overflow-y-auto">
+        <div className="border-t border-sky-400/15 bg-slate-950/80 px-3.5 py-2.5 text-aura-xs leading-relaxed text-slate-300 font-mono whitespace-pre-wrap select-text max-h-60 overflow-y-auto">
           {thought}
         </div>
       )}

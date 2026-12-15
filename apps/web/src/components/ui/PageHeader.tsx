@@ -26,7 +26,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "rounded-2xl aura-glass p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4",
+        "rounded-aura-xl aura-glass p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4",
         className,
       )}
     >

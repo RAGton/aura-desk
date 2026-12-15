@@ -282,7 +282,7 @@ export function HindsightGraphView({
                     x={(from.x + to.x) / 2}
                     y={(from.y + to.y) / 2 - 5}
                     textAnchor="middle"
-                    className="fill-sky-300 text-[10px] font-medium pointer-events-none"
+                    className="fill-sky-300 text-aura-2xs font-medium pointer-events-none"
                   >
                     {edge.entityName || linkTypeLabel(edge.linkType)}
                   </text>
@@ -352,7 +352,7 @@ export function HindsightGraphView({
                   <text
                     y={radius + 13}
                     textAnchor="middle"
-                    className="fill-slate-200 text-[11px] font-medium pointer-events-none"
+                    className="fill-slate-200 text-aura-xs font-medium pointer-events-none"
                     style={{ paintOrder: "stroke", stroke: "rgba(2, 6, 23, 0.75)", strokeWidth: 3 }}
                   >
                     {truncateGraphLabel(node.label || node.text || node.id, 20)}
@@ -390,7 +390,7 @@ export function HindsightGraphView({
           disabled={!isZoomed}
           aria-label={t("hindsightPanel.graph.resetView")}
           title={t("hindsightPanel.graph.resetView")}
-          className="h-7 w-7 rounded-full border border-sky-400/25 bg-slate-950/80 text-[10px] text-sky-200 backdrop-blur-md hover:bg-sky-500/20 transition-colors disabled:opacity-40"
+          className="h-7 w-7 rounded-full border border-sky-400/25 bg-slate-950/80 text-aura-2xs text-sky-200 backdrop-blur-md hover:bg-sky-500/20 transition-colors disabled:opacity-40"
         >
           ⟲
         </button>

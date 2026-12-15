@@ -432,7 +432,7 @@ export function SessionsCenterPage({
                   loading={isBusy}
                   data-testid={`session-rename-save-${session.id}`}
                 >
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Check className="aura-icon-sm" aria-hidden="true" />
                   {t("sessions.saveRename")}
                 </Button>
                 <Button
@@ -443,7 +443,7 @@ export function SessionsCenterPage({
                   onClick={handleCancelRename}
                   data-testid={`session-rename-cancel-${session.id}`}
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <X className="aura-icon-sm" aria-hidden="true" />
                   {t("sessions.cancel")}
                 </Button>
               </form>
@@ -490,7 +490,7 @@ export function SessionsCenterPage({
                   })}
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  <Clock className="aura-icon-xs" aria-hidden="true" />
                   {formatDateTime(session.lastActivityAt)}
                 </span>
               </div>
@@ -534,7 +534,7 @@ export function SessionsCenterPage({
             data-testid={`session-continue-${session.id}`}
           >
             <span>{t("sessions.continueConversation")}</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRight className="aura-icon-sm" aria-hidden="true" />
           </Button>
 
           {!isRenaming && (
@@ -546,7 +546,7 @@ export function SessionsCenterPage({
               onClick={() => handleStartRename(session)}
               data-testid={`session-rename-${session.id}`}
             >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <Pencil className="aura-icon-sm" aria-hidden="true" />
               {t("sessions.rename")}
             </Button>
           )}
@@ -561,12 +561,12 @@ export function SessionsCenterPage({
           >
             {session.status === "archived" ? (
               <>
-                <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArchiveRestore className="aura-icon-sm" aria-hidden="true" />
                 {t("sessions.reactivate")}
               </>
             ) : (
               <>
-                <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                <Archive className="aura-icon-sm" aria-hidden="true" />
                 {t("sessions.archive")}
               </>
             )}
@@ -593,7 +593,7 @@ export function SessionsCenterPage({
             data-testid={`session-delete-${session.id}`}
             className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
           >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <Trash2 className="aura-icon-sm" aria-hidden="true" />
             {pendingDeleteId === session.id ? t("sessions.deleteConfirm") : t("sessions.delete")}
           </Button>
         </div>
@@ -604,7 +604,7 @@ export function SessionsCenterPage({
   return (
     <div className="space-y-5" data-testid="sessions-center-page">
       <PageHeader
-        icon={<MessageSquare className="h-5 w-5" aria-hidden="true" />}
+        icon={<MessageSquare className="aura-icon-lg" aria-hidden="true" />}
         title={t("sessions.title")}
         subtitle={t("sessions.subtitle")}
         actions={
@@ -617,7 +617,7 @@ export function SessionsCenterPage({
             onClick={() => void handleCreateSession()}
             data-testid="sessions-new-btn"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <Plus className="aura-icon-md" aria-hidden="true" />
             {t("sessions.newSession")}
           </Button>
         }
@@ -638,7 +638,7 @@ export function SessionsCenterPage({
           onClick={() => setSubTab("conversations")}
           data-testid="sessions-tab-conversations"
         >
-          <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          <MessageSquare className="aura-icon-sm" aria-hidden="true" />
           {t("sessions.tabs.conversations")}
         </Button>
 
@@ -651,7 +651,7 @@ export function SessionsCenterPage({
           onClick={() => setSubTab("management")}
           data-testid="sessions-tab-management"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+          <SlidersHorizontal className="aura-icon-sm" aria-hidden="true" />
           {t("sessions.tabs.management")}
         </Button>
 
@@ -664,7 +664,7 @@ export function SessionsCenterPage({
           onClick={() => setSubTab("contextEngine")}
           data-testid="sessions-tab-context"
         >
-          <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+          <Layers className="aura-icon-sm" aria-hidden="true" />
           {t("sessions.tabs.contextEngine")}
         </Button>
       </div>
@@ -676,7 +676,7 @@ export function SessionsCenterPage({
             <div className="md:col-span-5 relative">
               <div className="relative">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-aura-text-muted"
+                  className="pointer-events-none absolute left-3 top-1/2 aura-icon-md -translate-y-1/2 text-aura-text-muted"
                   aria-hidden="true"
                 />
                 <Input
@@ -707,7 +707,7 @@ export function SessionsCenterPage({
             </div>
 
             <div className="md:col-span-2 space-y-1">
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-aura-text-muted">
+              <span className="block text-aura-2xs font-medium uppercase tracking-wider text-aura-text-muted">
                 {t("sessions.dateFrom")}
               </span>
               <Input
@@ -720,7 +720,7 @@ export function SessionsCenterPage({
             </div>
 
             <div className="md:col-span-2 space-y-1">
-              <span className="block text-[10px] font-medium uppercase tracking-wider text-aura-text-muted">
+              <span className="block text-aura-2xs font-medium uppercase tracking-wider text-aura-text-muted">
                 {t("sessions.dateTo")}
               </span>
               <div className="flex items-center gap-2">
@@ -741,7 +741,7 @@ export function SessionsCenterPage({
                     aria-label={t("kanban.clearFilters")}
                     title={t("kanban.clearFilters")}
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <X className="aura-icon-sm" aria-hidden="true" />
                   </Button>
                 )}
               </div>
@@ -774,7 +774,7 @@ export function SessionsCenterPage({
             </div>
           ) : sessions.length === 0 ? (
             <EmptyState
-              icon={<MessageSquare className="h-5 w-5" />}
+              icon={<MessageSquare className="aura-icon-lg" />}
               title={t("sessions.empty")}
               action={
                 hasFilters ? (
@@ -813,7 +813,7 @@ export function SessionsCenterPage({
               </div>
             ) : sessions.length === 0 ? (
               <EmptyState
-                icon={<MessageSquare className="h-5 w-5" />}
+                icon={<MessageSquare className="aura-icon-lg" />}
                 title={t("sessions.empty")}
               />
             ) : (
@@ -827,7 +827,7 @@ export function SessionsCenterPage({
           <div className="lg:col-span-7">
             {!selectedSession ? (
               <EmptyState
-                icon={<SlidersHorizontal className="h-5 w-5" />}
+                icon={<SlidersHorizontal className="aura-icon-lg" />}
                 title={t("sessions.empty")}
               />
             ) : (
@@ -870,7 +870,7 @@ export function SessionsCenterPage({
 
                   <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/40 p-2.5 space-y-1">
                     <dt className="text-aura-text-muted font-medium flex items-center gap-1.5">
-                      <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Cpu className="aura-icon-sm" aria-hidden="true" />
                       {t("sessions.metaProvider")}
                     </dt>
                     <dd
@@ -885,7 +885,7 @@ export function SessionsCenterPage({
 
                   <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/40 p-2.5 space-y-1">
                     <dt className="text-aura-text-muted font-medium flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Calendar className="aura-icon-sm" aria-hidden="true" />
                       {t("sessions.metaCreated")}
                     </dt>
                     <dd
@@ -898,7 +898,7 @@ export function SessionsCenterPage({
 
                   <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/40 p-2.5 space-y-1">
                     <dt className="text-aura-text-muted font-medium flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Clock className="aura-icon-sm" aria-hidden="true" />
                       {t("sessions.metaLastActivity")}
                     </dt>
                     <dd
@@ -951,7 +951,7 @@ export function SessionsCenterPage({
                   <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/40 p-2.5 space-y-1.5">
                     <div className="flex items-center justify-between text-aura-text-muted font-medium">
                       <span className="inline-flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Sparkles className="aura-icon-sm" aria-hidden="true" />
                         {t("sessions.metaMemories")}
                       </span>
                       <span className="tabular-nums">
@@ -974,7 +974,7 @@ export function SessionsCenterPage({
                   <div className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/40 p-2.5 space-y-1.5">
                     <div className="flex items-center justify-between text-aura-text-muted font-medium">
                       <span className="inline-flex items-center gap-1.5">
-                        <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Wrench className="aura-icon-sm" aria-hidden="true" />
                         {t("sessions.metaTools")}
                       </span>
                       <span className="tabular-nums">
@@ -1032,7 +1032,7 @@ export function SessionsCenterPage({
                     <Skeleton lines={3} />
                   ) : history.length === 0 ? (
                     <EmptyState
-                      icon={<MessageSquare className="h-4 w-4" />}
+                      icon={<MessageSquare className="aura-icon-md" />}
                       title={t("hindsightPanel.emptyList")}
                     />
                   ) : (
@@ -1045,7 +1045,7 @@ export function SessionsCenterPage({
                           key={msg.id}
                           className="rounded-aura-md border border-aura-border/30 bg-aura-canvas/45 p-2.5 space-y-1"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-aura-xs">
                             <Badge
                               variant={
                                 msg.role === "user"

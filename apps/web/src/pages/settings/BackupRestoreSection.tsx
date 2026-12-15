@@ -51,7 +51,7 @@ export function BackupRestoreSection({
       <section className={cn("lg:col-span-2 rounded-2xl aura-glass p-5 space-y-3", className)}>
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-400">
           <span className="rounded-lg bg-sky-500/15 p-1.5">
-            <Download className="h-3.5 w-3.5 text-sky-400" />
+            <Download className="aura-icon-sm text-sky-400" />
           </span>
           {t("settings.groups.backup")}
         </h3>
@@ -64,7 +64,7 @@ export function BackupRestoreSection({
             onClick={onExportZip}
             className="rounded-xl text-xs font-semibold shadow-sm shadow-sky-500/25"
           >
-            <Download className="h-3.5 w-3.5" />
+            <Download className="aura-icon-sm" />
             {t("settings.backup.exportButton")}
           </Button>
 
@@ -86,7 +86,7 @@ export function BackupRestoreSection({
             onClick={() => fileInputRef.current?.click()}
             className="rounded-xl text-xs font-semibold"
           >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <Upload className="aura-icon-sm" aria-hidden="true" />
             {t("settings.backup.importButton")}
           </Button>
         </div>

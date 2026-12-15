@@ -191,7 +191,7 @@ export function CompactPage() {
           </span>
           {alerts.length > 0 && (
             <Badge variant="warning" className="px-1.5 py-0 text-aura-2xs gap-1">
-              <BellRing className="h-2.5 w-2.5" aria-hidden="true" />
+              <BellRing className="aura-icon-2xs" aria-hidden="true" />
               {t("compact.alertsBadge", { count: alerts.length })}
             </Badge>
           )}
@@ -223,12 +223,12 @@ export function CompactPage() {
           >
             {activePomo ? (
               paused ? (
-                <Play className="h-3 w-3" aria-hidden="true" />
+                <Play className="aura-icon-xs" aria-hidden="true" />
               ) : (
-                <Pause className="h-3 w-3" aria-hidden="true" />
+                <Pause className="aura-icon-xs" aria-hidden="true" />
               )
             ) : (
-              <Timer className="h-3 w-3 text-aura-accent" aria-hidden="true" />
+              <Timer className="aura-icon-xs text-aura-accent" aria-hidden="true" />
             )}
           </Button>
           {activePomo && (
@@ -240,7 +240,7 @@ export function CompactPage() {
               onClick={() => void handleCompletePomo()}
               className="h-6 w-6 rounded-lg bg-aura-success text-aura-inverse hover:bg-aura-success/90"
             >
-              <Check className="h-3 w-3" aria-hidden="true" />
+              <Check className="aura-icon-xs" aria-hidden="true" />
             </Button>
           )}
           <Button
@@ -251,7 +251,7 @@ export function CompactPage() {
             onClick={() => void handleOpenMain()}
             className="h-6 w-6 rounded-lg"
           >
-            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            <Maximize2 className="aura-icon-xs" aria-hidden="true" />
           </Button>
           <Button
             size="icon"
@@ -261,7 +261,7 @@ export function CompactPage() {
             onClick={() => void handleCloseCompact()}
             className="h-6 w-6 rounded-lg"
           >
-            <X className="h-3 w-3" aria-hidden="true" />
+            <X className="aura-icon-xs" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -280,7 +280,7 @@ export function CompactPage() {
             onClick={() => void handleCompleteNextTask()}
             className="h-5 w-5 shrink-0 rounded-md text-emerald-400 hover:bg-emerald-500/20"
           >
-            <SquareCheckBig className="h-3.5 w-3.5" aria-hidden="true" />
+            <SquareCheckBig className="aura-icon-sm" aria-hidden="true" />
           </Button>
         )}
       </div>

@@ -128,13 +128,17 @@ export function KanbanPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        icon={<FolderKanban className="h-5 w-5" aria-hidden="true" />}
+        icon={<FolderKanban className="aura-icon-lg" aria-hidden="true" />}
         title={t("kanban.title")}
         subtitle={t("kanban.subtitle")}
         badges={
-          <Badge variant="info" className="rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums">
-            {t("kanban.showingCount", { shown: filteredTasks.length, total: tasks.length })}
-          </Badge>
+          // The count is only worth the space when a filter is narrowing the
+          // board. "Showing 0 of 0 tasks" on an empty board is noise.
+          filteredTasks.length !== tasks.length ? (
+            <Badge variant="info" className="rounded-full px-2.5 py-0.5 text-aura-xs font-medium tabular-nums">
+              {t("kanban.showingCount", { shown: filteredTasks.length, total: tasks.length })}
+            </Badge>
+          ) : null
         }
         actions={
           <>
@@ -145,7 +149,7 @@ export function KanbanPage({
                 onClick={() => setShowNewProject((v) => !v)}
                 className="rounded-xl text-xs font-semibold"
               >
-                <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <FolderPlus className="aura-icon-sm" aria-hidden="true" />
                 {t("kanban.newProject")}
               </Button>
             )}
@@ -157,7 +161,7 @@ export function KanbanPage({
               onClick={() => void onImportGithub()}
               className="rounded-xl bg-indigo-500/20 text-indigo-200 border-indigo-500/40 hover:bg-indigo-500/30 text-xs font-semibold"
             >
-              {!importingGithub && <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />}
+              {!importingGithub && <GitPullRequest className="aura-icon-sm" aria-hidden="true" />}
               {importingGithub
                 ? t("kanban.github.importing")
                 : t("kanban.github.importButton")}
@@ -170,7 +174,7 @@ export function KanbanPage({
       <div className="rounded-2xl aura-glass aura-card-interactive p-3.5 flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search
-            className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10 pointer-events-none"
+            className="aura-icon-sm text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10 pointer-events-none"
             aria-hidden="true"
           />
           <Input
@@ -223,7 +227,7 @@ export function KanbanPage({
             }}
             className="h-9 rounded-aura-md text-xs font-medium text-slate-300 hover:text-amber-300"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            <X className="aura-icon-sm" aria-hidden="true" />
             {t("kanban.clearFilters")}
           </Button>
         )}
@@ -295,7 +299,7 @@ export function KanbanPage({
               onClick={() => setShowExtraFields((v) => !v)}
               className="h-9 rounded-aura-md px-3 text-xs text-aura-secondary hover:text-aura-accent"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <SlidersHorizontal className="aura-icon-sm" aria-hidden="true" />
               <span>{extraFieldsExpanded ? t("kanban.lessOptions") : t("kanban.moreOptions")}</span>
             </Button>
           )}
@@ -305,7 +309,7 @@ export function KanbanPage({
             variant="primary"
             className="h-9 rounded-aura-md text-xs font-semibold shadow-sm"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
+            <Plus className="aura-icon-md" aria-hidden="true" />
             {t("kanban.create")}
           </Button>
         </div>

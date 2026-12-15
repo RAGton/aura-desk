@@ -528,7 +528,7 @@ export function SettingsPage({
   return (
     <div className="flex h-full flex-col gap-5 overflow-y-auto aura-scrollbar pr-1">
       <PageHeader
-        icon={<Settings className="h-5 w-5" aria-hidden="true" />}
+        icon={<Settings className="aura-icon-lg" aria-hidden="true" />}
         title={t("settings.title")}
         subtitle={t("settings.subtitle")}
       />
@@ -568,7 +568,7 @@ export function SettingsPage({
                 }`}
               >
                 <span className="inline-flex items-center gap-2 min-w-0">
-                  <SectionIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <SectionIcon className="aura-icon-sm shrink-0" aria-hidden="true" />
                   <span className="truncate">{t(section.labelKey)}</span>
                 </span>
                 {dirty && (
@@ -643,7 +643,7 @@ export function SettingsPage({
                   <div>
                     <h3 className="mb-3.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-400">
                       <span className="rounded-lg bg-sky-500/15 p-1.5">
-                        <GroupIcon className="h-3.5 w-3.5 text-sky-400" />
+                        <GroupIcon className="aura-icon-sm text-sky-400" />
                       </span>
                       {t(GROUP_LABEL_KEYS[group] ?? group)}
                     </h3>
@@ -706,7 +706,7 @@ export function SettingsPage({
                             onClick={() => void handleApplyMonitorPlacement()}
                             className="rounded-xl text-xs font-semibold"
                           >
-                            <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Monitor className="aura-icon-sm" aria-hidden="true" />
                             {t("settings.applyMonitorButton")}
                           </Button>
                         </div>
@@ -729,7 +729,7 @@ export function SettingsPage({
                             onClick={() => void handleTestBlockingModal()}
                             className="rounded-xl bg-rose-500/20 text-xs font-semibold text-rose-200 border-rose-500/40 hover:bg-rose-500/30"
                           >
-                            <ShieldAlert className="h-3.5 w-3.5" />
+                            <ShieldAlert className="aura-icon-sm" />
                             {t("reminders.testBlockButton")}
                           </Button>
                         </div>
@@ -760,7 +760,7 @@ export function SettingsPage({
                             onClick={() => void handleCheckGithubAuth()}
                             className="rounded-xl text-xs font-semibold"
                           >
-                            <GitBranch className="h-3.5 w-3.5" />
+                            <GitBranch className="aura-icon-sm" />
                             {t("settings.githubCheckButton")}
                           </Button>
                         </div>

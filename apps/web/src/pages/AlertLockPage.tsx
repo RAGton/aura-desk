@@ -205,7 +205,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
               data-testid="alert-lock-ipc-error"
               className="mt-2 flex max-w-md items-center gap-2 rounded-xl bg-rose-950/70 px-3 py-2 text-xs text-rose-200 ring-1 ring-rose-500/40"
             >
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
+              <AlertTriangle className="aura-icon-md shrink-0 text-rose-300" />
               <span>{actionError}</span>
             </div>
           )}
@@ -217,10 +217,10 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
               onClick={() => void handleEmergencyUnlock()}
               className="inline-flex items-center gap-2 rounded-xl bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-100 ring-1 ring-rose-400/40 hover:bg-rose-500/30 disabled:opacity-50 cursor-pointer"
             >
-              <Unlock className="h-3.5 w-3.5" />
+              <Unlock className="aura-icon-sm" />
               {t("alertLock.emergencyUnlock")}
             </button>
-            <span className="text-[11px] text-rose-200/60">
+            <span className="text-aura-xs text-rose-200/60">
               {t("alertLock.emergencyUnlockHint")}
             </span>
           </div>
@@ -238,7 +238,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
           className="fixed top-3 left-1/2 z-50 flex w-[92%] max-w-lg -translate-x-1/2 items-center justify-between gap-3 rounded-xl bg-rose-950/90 px-4 py-2.5 text-xs text-rose-100 ring-1 ring-rose-500/50 shadow-lg backdrop-blur"
         >
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
+            <AlertTriangle className="aura-icon-md shrink-0 text-rose-300" />
             <span>{actionError}</span>
           </div>
           <button
@@ -246,9 +246,9 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
             data-testid="emergency-unlock-btn"
             disabled={unlocking}
             onClick={() => void handleEmergencyUnlock()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-aura-danger px-3 py-1.5 text-[11px] font-semibold text-aura-inverse hover:bg-aura-danger/90 disabled:opacity-50 cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-aura-danger px-3 py-1.5 text-aura-xs font-semibold text-aura-inverse hover:bg-aura-danger/90 disabled:opacity-50 cursor-pointer"
           >
-            <Unlock className="h-3 w-3" />
+            <Unlock className="aura-icon-xs" />
             {t("alertLock.emergencyUnlock")}
           </button>
         </div>
@@ -268,7 +268,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
         <div className="flex min-h-screen w-full items-center justify-center p-6">
           <div className="flex flex-col items-center gap-3 rounded-2xl aura-glass-elevated px-6 py-5 text-center ring-1 ring-slate-700/60 shadow-xl">
             <div className="rounded-xl bg-sky-500/15 p-2.5 ring-1 ring-sky-500/30">
-              <Bell className="h-5 w-5 text-sky-400 animate-pulse" />
+              <Bell className="aura-icon-lg text-sky-400 animate-pulse" />
             </div>
             <p className="text-xs font-medium text-slate-300">{t("reminders.syncingAlert")}</p>
             <button
@@ -278,10 +278,10 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
               onClick={() => void handleEmergencyUnlock()}
               className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/35 hover:bg-rose-500/25 disabled:opacity-50 cursor-pointer"
             >
-              <Unlock className="h-3.5 w-3.5" />
+              <Unlock className="aura-icon-sm" />
               {t("alertLock.emergencyUnlock")}
             </button>
-            <p className="max-w-xs text-[11px] text-slate-400">
+            <p className="max-w-xs text-aura-xs text-slate-400">
               {t("alertLock.emergencyUnlockHint")}
             </p>
           </div>

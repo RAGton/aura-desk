@@ -158,7 +158,7 @@ function renderInlineText(text: string) {
       parts.push(
         <code
           key={`code-${keyIndex}`}
-          className="rounded bg-sky-950/70 border border-sky-400/25 px-1.5 py-0.5 font-mono text-[11px] text-sky-200"
+          className="rounded bg-sky-950/70 border border-sky-400/25 px-1.5 py-0.5 font-mono text-aura-xs text-sky-200"
         >
           {codeMatch[1]}
         </code>
@@ -230,7 +230,7 @@ export function AuraMarkdownView({ content }: AuraMarkdownViewProps) {
   };
 
   return (
-    <div className="space-y-2 text-[13px] text-slate-100 leading-relaxed break-words">
+    <div className="space-y-2 text-aura-sm text-slate-100 leading-relaxed break-words">
       {blocks.map((block, idx) => {
         if (block.type === "heading") {
           const HeadingTag =
@@ -239,8 +239,8 @@ export function AuraMarkdownView({ content }: AuraMarkdownViewProps) {
             block.level === 1
               ? "text-sm font-semibold text-sky-100"
               : block.level === 2
-              ? "text-[13px] font-semibold text-sky-100"
-              : "text-[13px] font-medium text-sky-200";
+              ? "text-aura-sm font-semibold text-sky-100"
+              : "text-aura-sm font-medium text-sky-200";
           return (
             <HeadingTag key={`block-${idx}`} className={`${sizeClass} leading-snug pt-0.5`}>
               {renderInlineText(block.text ?? "")}
@@ -255,7 +255,7 @@ export function AuraMarkdownView({ content }: AuraMarkdownViewProps) {
               key={`block-${idx}`}
               className="my-2 overflow-hidden rounded-xl border border-sky-400/25 bg-slate-950/85 backdrop-blur-md shadow-lg"
             >
-              <div className="flex items-center justify-between border-b border-sky-400/15 px-3 py-1.5 text-[10px] text-slate-400">
+              <div className="flex items-center justify-between border-b border-sky-400/15 px-3 py-1.5 text-aura-2xs text-slate-400">
                 <span className="font-mono uppercase tracking-wider text-sky-400/90 font-semibold">
                   {block.language || "code"}
                 </span>
@@ -267,18 +267,18 @@ export function AuraMarkdownView({ content }: AuraMarkdownViewProps) {
                 >
                   {isCopied ? (
                     <>
-                      <Check className="h-3 w-3 shrink-0 text-emerald-400" aria-hidden="true" />
+                      <Check className="aura-icon-xs shrink-0 text-emerald-400" aria-hidden="true" />
                       <span className="text-emerald-400">{t("hermes.copied")}</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <Copy className="aura-icon-xs shrink-0" aria-hidden="true" />
                       <span>{t("hermes.copyCode")}</span>
                     </>
                   )}
                 </button>
               </div>
-              <pre className="overflow-x-auto p-3 font-mono text-[11px] leading-relaxed text-sky-100/90">
+              <pre className="overflow-x-auto p-3 font-mono text-aura-xs leading-relaxed text-sky-100/90">
                 <code>{block.code}</code>
               </pre>
             </div>

@@ -171,7 +171,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-aura-primary flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-aura-warning" aria-hidden="true" />
+          <ShieldCheck className="aura-icon-md text-aura-warning" aria-hidden="true" />
           {t("hermes.monitoringTitle")}
         </h2>
       </div>
@@ -199,7 +199,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
         <section className="lg:col-span-6 glass-panel rounded-aura-lg border border-aura-border/40 bg-aura-surface/70 p-4 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-aura-primary flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-aura-warning" aria-hidden="true" />
+              <ShieldCheck className="aura-icon-md text-aura-warning" aria-hidden="true" />
               {t("hermes.proposals.title")}
             </h3>
 
@@ -249,7 +249,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                         </Badge>
                         <Badge variant="neutral">{prop.kind}</Badge>
                       </div>
-                      <span className="text-[11px] text-aura-text-muted">
+                      <span className="text-aura-xs text-aura-text-muted">
                         {prop.source}
                       </span>
                     </div>
@@ -293,7 +293,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                               })
                             }
                           >
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Check className="aura-icon-sm" aria-hidden="true" />
                             {t("hermes.proposals.saveApprove")}
                           </Button>
                           <Button
@@ -309,7 +309,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                       prop.status === "pending" && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <Button size="sm" onClick={() => void handleApprove(prop.id)}>
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Check className="aura-icon-sm" aria-hidden="true" />
                             {t("hermes.proposals.approve")}
                           </Button>
                           <Button
@@ -317,7 +317,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                             variant="secondary"
                             onClick={() => handleStartEdit(prop)}
                           >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Pencil className="aura-icon-sm" aria-hidden="true" />
                             {t("hermes.proposals.editApprove")}
                           </Button>
                           <Button
@@ -325,7 +325,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                             variant="danger"
                             onClick={() => void handleReject(prop.id)}
                           >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            <X className="aura-icon-sm" aria-hidden="true" />
                             {t("hermes.proposals.reject")}
                           </Button>
                         </div>
@@ -342,7 +342,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
         <section className="lg:col-span-6 glass-panel rounded-aura-lg border border-aura-border/40 bg-aura-surface/70 p-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-aura-primary flex items-center gap-2">
-              <History className="h-4 w-4 text-aura-info" aria-hidden="true" />
+              <History className="aura-icon-md text-aura-info" aria-hidden="true" />
               {t("hermes.audit.title")}
             </h3>
             <p className="text-xs text-aura-secondary mt-0.5">
@@ -367,7 +367,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                 <tbody className="divide-y divide-aura-border/20">
                   {commands.slice(0, 20).map((cmd) => (
                     <tr key={cmd.id} className="text-aura-secondary">
-                      <td className="py-2 pr-3 whitespace-nowrap font-mono text-[11px]">
+                      <td className="py-2 pr-3 whitespace-nowrap font-mono text-aura-xs">
                         {cmd.invokedAt.slice(0, 19).replace("T", " ")}
                       </td>
                       <td className="py-2 pr-3 whitespace-nowrap">{cmd.source}</td>
@@ -379,7 +379,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
                           {cmd.resultStatus}
                         </Badge>
                       </td>
-                      <td className="py-2 font-mono text-[11px] max-w-md truncate">
+                      <td className="py-2 font-mono text-aura-xs max-w-md truncate">
                         {cmd.argsJson}
                       </td>
                     </tr>

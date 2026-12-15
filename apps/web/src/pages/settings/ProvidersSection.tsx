@@ -296,7 +296,7 @@ export function ProvidersSection() {
             onClick={() => void load()}
             className="h-8 rounded-xl text-xs"
           >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className="aura-icon-sm" aria-hidden="true" />
             {t("settings.providers.refresh")}
           </Button>
           <Button
@@ -306,7 +306,7 @@ export function ProvidersSection() {
             onClick={() => setDraft({ ...EMPTY_DRAFT })}
             className="h-8 rounded-xl text-xs font-semibold"
           >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <Plus className="aura-icon-sm" aria-hidden="true" />
             {t("settings.providers.addProvider")}
           </Button>
         </div>
@@ -429,14 +429,14 @@ export function ProvidersSection() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <ShieldCheck
-                    className="h-4 w-4 shrink-0 text-aura-accent"
+                    className="aura-icon-md shrink-0 text-aura-accent"
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-aura-primary">
                       {provider.name}
                     </p>
-                    <p className="truncate text-[11px] text-aura-text-muted">
+                    <p className="truncate text-aura-xs text-aura-text-muted">
                       {provider.kind}
                       {provider.baseUrl ? ` · ${provider.baseUrl}` : ""}
                       {provider.defaultModel ? ` · ${provider.defaultModel}` : ""}
@@ -446,15 +446,15 @@ export function ProvidersSection() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant={STATUS_VARIANT[provider.status] ?? "neutral"}
-                    className="rounded-full px-2 py-0.5 text-[11px]"
+                    className="rounded-full px-2 py-0.5 text-aura-xs"
                   >
                     {provider.status}
                   </Badge>
-                  <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[11px]">
+                  <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-xs">
                     {t("settings.providers.priorityLabel", { priority: provider.priority })}
                   </Badge>
                   {activeProviderId === provider.id && (
-                    <Badge variant="success" className="rounded-full px-2 py-0.5 text-[11px]">
+                    <Badge variant="success" className="rounded-full px-2 py-0.5 text-aura-xs">
                       {t("settings.providers.activeBadge")}
                     </Badge>
                   )}
@@ -464,7 +464,7 @@ export function ProvidersSection() {
                     variant="secondary"
                     disabled={busyId === provider.id}
                     onClick={() => void toggleProvider(provider)}
-                    className="h-7 rounded-full px-2.5 text-[11px]"
+                    className="h-7 rounded-full px-2.5 text-aura-xs"
                   >
                     {provider.enabled
                       ? t("settings.providers.disable")
@@ -490,7 +490,7 @@ export function ProvidersSection() {
                     className="h-7 w-7 rounded-full p-0"
                     aria-label={t("settings.providers.editProvider")}
                   >
-                    <Pencil className="h-3 w-3" aria-hidden="true" />
+                    <Pencil className="aura-icon-xs" aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -501,20 +501,20 @@ export function ProvidersSection() {
                     className="h-7 w-7 rounded-full p-0 text-rose-300"
                     aria-label={t("settings.providers.removeProvider")}
                   >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    <Trash2 className="aura-icon-xs" aria-hidden="true" />
                   </Button>
                 </div>
               </div>
 
               {pendingDelete === provider.id && (
-                <p className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
+                <p className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-aura-xs text-rose-200">
                   {t("settings.providers.confirmRemove")}
                 </p>
               )}
 
               {provider.lastError && (
-                <p className="flex items-center gap-1.5 text-[11px] text-amber-300">
-                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                <p className="flex items-center gap-1.5 text-aura-xs text-amber-300">
+                  <AlertTriangle className="aura-icon-xs" aria-hidden="true" />
                   {provider.lastError}
                 </p>
               )}
@@ -526,9 +526,9 @@ export function ProvidersSection() {
                   variant="secondary"
                   disabled={busyId === provider.id}
                   onClick={() => void testCredential(provider.id)}
-                  className="h-7 rounded-full px-2.5 text-[11px]"
+                  className="h-7 rounded-full px-2.5 text-aura-xs"
                 >
-                  <Activity className="h-3 w-3" aria-hidden="true" />
+                  <Activity className="aura-icon-xs" aria-hidden="true" />
                   {t("settings.providers.test.connection")}
                 </Button>
                 <Button
@@ -537,9 +537,9 @@ export function ProvidersSection() {
                   variant="secondary"
                   disabled={busyId === provider.id}
                   onClick={() => void activate(provider.id)}
-                  className="h-7 rounded-full px-2.5 text-[11px]"
+                  className="h-7 rounded-full px-2.5 text-aura-xs"
                 >
-                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  <CheckCircle2 className="aura-icon-xs" aria-hidden="true" />
                   {t("settings.providers.activate")}
                 </Button>
                 <Button
@@ -552,16 +552,16 @@ export function ProvidersSection() {
                     setCredentialSecret("");
                     setCredentialPriority("100");
                   }}
-                  className="h-7 rounded-full px-2.5 text-[11px]"
+                  className="h-7 rounded-full px-2.5 text-aura-xs"
                 >
-                  <Plus className="h-3 w-3" aria-hidden="true" />
+                  <Plus className="aura-icon-xs" aria-hidden="true" />
                   {t("settings.providers.credential.add")}
                 </Button>
               </div>
 
               {credentialFor === provider.id && (
                 <div className="grid gap-2 rounded-xl border border-aura-border/50 p-3 sm:grid-cols-3">
-                  <label className="flex flex-col gap-1 text-[11px] text-aura-text-muted">
+                  <label className="flex flex-col gap-1 text-aura-xs text-aura-text-muted">
                     {t("settings.providers.credential.label")}
                     <Input
                       value={credentialLabel}
@@ -569,7 +569,7 @@ export function ProvidersSection() {
                       placeholder={t("settings.providers.credential.defaultLabel")}
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-[11px] text-aura-text-muted">
+                  <label className="flex flex-col gap-1 text-aura-xs text-aura-text-muted">
                     {t("settings.providers.credential.secret")}
                     <Input
                       type="password"
@@ -579,7 +579,7 @@ export function ProvidersSection() {
                       autoComplete="off"
                     />
                   </label>
-                  <label className="flex flex-col gap-1 text-[11px] text-aura-text-muted">
+                  <label className="flex flex-col gap-1 text-aura-xs text-aura-text-muted">
                     {t("settings.providers.fields.priority")}
                     <Input
                       type="number"
@@ -595,7 +595,7 @@ export function ProvidersSection() {
                       variant="primary"
                       disabled={busyId === provider.id}
                       onClick={() => void addCredential()}
-                      className="h-7 rounded-full px-3 text-[11px] font-semibold"
+                      className="h-7 rounded-full px-3 text-aura-xs font-semibold"
                     >
                       {t("settings.providers.credential.save")}
                     </Button>
@@ -604,7 +604,7 @@ export function ProvidersSection() {
                       size="sm"
                       variant="ghost"
                       onClick={() => setCredentialFor(null)}
-                      className="h-7 rounded-full px-3 text-[11px]"
+                      className="h-7 rounded-full px-3 text-aura-xs"
                     >
                       {t("settings.providers.cancel")}
                     </Button>
@@ -621,14 +621,14 @@ export function ProvidersSection() {
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <KeyRound
-                          className="h-3.5 w-3.5 shrink-0 text-aura-text-muted"
+                          className="aura-icon-sm shrink-0 text-aura-text-muted"
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
                           <p className="truncate text-xs text-aura-primary">
                             {credential.label}
                           </p>
-                          <p className="truncate font-mono text-[10px] text-aura-text-muted">
+                          <p className="truncate font-mono text-aura-2xs text-aura-text-muted">
                             {credential.secretHint || "••••"}
                           </p>
                         </div>
@@ -636,11 +636,11 @@ export function ProvidersSection() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge
                           variant={STATUS_VARIANT[credential.status] ?? "neutral"}
-                          className="rounded-full px-2 py-0.5 text-[10px]"
+                          className="rounded-full px-2 py-0.5 text-aura-2xs"
                         >
                           {credential.status}
                         </Badge>
-                        <span className="text-[10px] text-aura-text-muted">
+                        <span className="text-aura-2xs text-aura-text-muted">
                           {t("settings.providers.priorityLabel", {
                             priority: credential.priority,
                           })}
@@ -653,7 +653,7 @@ export function ProvidersSection() {
                           onClick={() =>
                             void updateCredential(credential, { enabled: !credential.enabled })
                           }
-                          className="h-6 rounded-full px-2 text-[10px]"
+                          className="h-6 rounded-full px-2 text-aura-2xs"
                         >
                           {credential.enabled
                             ? t("settings.providers.disable")
@@ -665,7 +665,7 @@ export function ProvidersSection() {
                           variant="ghost"
                           disabled={busyId === credential.id}
                           onClick={() => void testCredential(provider.id, credential.id)}
-                          className="h-6 rounded-full px-2 text-[10px]"
+                          className="h-6 rounded-full px-2 text-aura-2xs"
                         >
                           {t("settings.providers.test.action")}
                         </Button>
@@ -678,7 +678,7 @@ export function ProvidersSection() {
                           className="h-6 w-6 rounded-full p-0 text-rose-300"
                           aria-label={t("settings.providers.credential.remove")}
                         >
-                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          <Trash2 className="aura-icon-xs" aria-hidden="true" />
                         </Button>
                       </div>
                     </li>

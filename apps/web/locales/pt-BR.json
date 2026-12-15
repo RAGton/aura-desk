@@ -51,7 +51,20 @@
       "system": "Sistema"
     },
     "more": "Mais",
-    "moreTitle": "Mais destinos"
+    "moreTitle": "Mais destinos",
+    "short": {
+      "hermes": "Aura",
+      "sessions": "Conversas",
+      "hindsight": "Memória",
+      "knowledge": "Arquivos",
+      "agents": "Agentes",
+      "dashboard": "Painel",
+      "kanban": "Tarefas",
+      "pomodoro": "Foco",
+      "reminders": "Lembretes",
+      "reports": "Relatórios",
+      "settings": "Ajustes"
+    }
   },
   "dashboard": {
     "welcome": "Visão do Dia",
@@ -124,8 +137,9 @@
     }
   },
   "kanban": {
-    "title": "Quadro Kanban (Arraste ou Clique para Mover)",
-    "subtitle": "Organize tarefas por coluna, filtre por projeto e sincronize com o GitHub.",
+    "title": "Quadro Kanban",
+    "hint": "Arraste os cards ou clique para mover entre as colunas.",
+    "subtitle": "Arraste os cards ou clique para mover entre as colunas, filtre por projeto e sincronize com o GitHub.",
     "clearFilters": "Limpar filtros",
     "showingCount": "Exibindo {{shown}} de {{total}} tarefas",
     "newTaskPlaceholder": "Título da nova tarefa...",

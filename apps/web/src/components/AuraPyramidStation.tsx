@@ -5090,9 +5090,9 @@ export function AuraPyramidStation({
           <button
             type="button"
             onClick={() => onOpenSettings?.()}
-            className="inline-flex items-center gap-1.5 rounded-full backdrop-blur-md bg-aura-surface/50 border border-aura-border/35 hover:border-aura-accent/55 px-2.5 py-1 text-[11px] text-aura-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            className="inline-flex items-center gap-1.5 rounded-full backdrop-blur-md bg-aura-surface/50 border border-aura-border/35 hover:border-aura-accent/55 px-2.5 py-1 text-aura-xs text-aura-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
-            <Cpu className="h-3 w-3 text-aura-accent shrink-0" aria-hidden="true" />
+            <Cpu className="aura-icon-xs text-aura-accent shrink-0" aria-hidden="true" />
             <span className="font-medium">{t("hermes.station.apexLabel")}</span>
             <span
               aria-hidden="true"
@@ -5116,13 +5116,13 @@ export function AuraPyramidStation({
                 openBankExplorer(activeExplorerBank, "all");
               }
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 py-1 text-[11px] text-aura-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus border ${
+            className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 py-1 text-aura-xs text-aura-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus border ${
               bankExplorerOpen && explorerCategory !== "files"
                 ? "bg-cyan-500/20 border-cyan-400/70"
                 : "bg-aura-surface/50 border-aura-border/35 hover:border-cyan-400/55"
             }`}
           >
-            <Brain className="h-3 w-3 text-cyan-300 shrink-0" aria-hidden="true" />
+            <Brain className="aura-icon-xs text-cyan-300 shrink-0" aria-hidden="true" />
             <span className="font-medium">{t("hermes.station.hindsightLabel")}</span>
             <span
               aria-hidden="true"
@@ -5146,13 +5146,13 @@ export function AuraPyramidStation({
                 openBankExplorer(activeExplorerBank, "files");
               }
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 py-1 text-[11px] text-aura-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus border ${
+            className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md px-2.5 py-1 text-aura-xs text-aura-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus border ${
               bankExplorerOpen && explorerCategory === "files"
                 ? "bg-cyan-500/20 border-cyan-400/70"
                 : "bg-aura-surface/50 border-aura-border/35 hover:border-cyan-400/55"
             }`}
           >
-            <Database className="h-3 w-3 text-cyan-300 shrink-0" aria-hidden="true" />
+            <Database className="aura-icon-xs text-cyan-300 shrink-0" aria-hidden="true" />
             <span className="font-medium">{t("hermes.station.raglightLabel")}</span>
             <span
               aria-hidden="true"
@@ -5172,11 +5172,11 @@ export function AuraPyramidStation({
           {/* Live State / Neural Pulse Pill */}
           <Badge
             variant={liveStateVariant}
-            className="rounded-full backdrop-blur-md bg-aura-surface/55 px-2.5 py-1 text-[11px]"
+            className="rounded-full backdrop-blur-md bg-aura-surface/55 px-2.5 py-1 text-aura-xs"
           >
             <Activity
               aria-hidden="true"
-              className={`h-3 w-3 shrink-0 ${
+              className={`aura-icon-xs shrink-0 ${
                 speaking || listening || pulseLit ? "animate-pulse" : ""
               }`}
             />
@@ -5187,7 +5187,7 @@ export function AuraPyramidStation({
         {/* Global Galaxy 3D Search */}
         <div className="aura-galaxy-chrome-scope pointer-events-auto relative w-[min(210px,100%)] lg:w-[min(360px,100%)] shrink-0">
           <div className="flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-slate-950/70 backdrop-blur-md px-3 py-0.5 lg:py-1 shadow-md">
-            <Search className="h-3.5 w-3.5 text-sky-300 shrink-0" aria-hidden="true" />
+            <Search className="aura-icon-sm text-sky-300 shrink-0" aria-hidden="true" />
             <input
               type="search"
               data-testid="galaxy-search-input"
@@ -5195,7 +5195,7 @@ export function AuraPyramidStation({
               onChange={(e) => setGalaxySearch(e.target.value)}
               placeholder={t("hermes.galaxy.searchPlaceholder")}
               aria-label={t("hermes.galaxy.searchPlaceholder")}
-              className="w-full bg-transparent text-[11px] text-slate-100 placeholder:text-slate-400 focus:outline-none"
+              className="w-full bg-transparent text-aura-xs text-slate-100 placeholder:text-slate-400 focus:outline-none"
             />
             {galaxySearch && (
               <button
@@ -5204,7 +5204,7 @@ export function AuraPyramidStation({
                 onClick={() => setGalaxySearch("")}
                 className="text-slate-400 hover:text-white cursor-pointer"
               >
-                <X className="h-3 w-3" aria-hidden="true" />
+                <X className="aura-icon-xs" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -5212,7 +5212,7 @@ export function AuraPyramidStation({
           {galaxySearch.trim().length > 0 && (
             <div className="mt-1 rounded-xl border border-sky-400/30 bg-slate-950/90 backdrop-blur-xl p-1.5 shadow-2xl space-y-1 max-h-56 overflow-y-auto">
               {galaxySearchResults.length === 0 ? (
-                <div className="px-2.5 py-2 text-[11px] text-slate-400">
+                <div className="px-2.5 py-2 text-aura-xs text-slate-400">
                   {t("hermes.galaxy.searchEmpty")}
                 </div>
               ) : (
@@ -5224,17 +5224,17 @@ export function AuraPyramidStation({
                       setGalaxySearch("");
                       focusNodeIn3d(hit.id);
                     }}
-                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-slate-100 hover:bg-sky-500/20 transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-aura-xs text-slate-100 hover:bg-sky-500/20 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-medium truncate">
                         {hit.title || hit.context || hit.content.slice(0, 56)}
                       </div>
-                      <div className="text-[10px] text-slate-400 truncate">
+                      <div className="text-aura-2xs text-slate-400 truncate">
                         {hit.bank} · {hit.factType || hit.source}
                       </div>
                     </div>
-                    <span className="shrink-0 text-[10px] text-sky-300 font-medium">
+                    <span className="shrink-0 text-aura-2xs text-sky-300 font-medium">
                       {t("hermes.galaxy.flyTo")}
                     </span>
                   </button>
@@ -5253,11 +5253,11 @@ export function AuraPyramidStation({
             {/* Explorer Header */}
             <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-aura-border/35 shrink-0">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Brain className="h-3.5 w-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
+                <Brain className="aura-icon-sm text-cyan-300 shrink-0" aria-hidden="true" />
                 <span className="text-xs font-semibold text-aura-primary truncate">
                   {t("hermes.station.hindsightLabel")}
                 </span>
-                <Badge variant="info" className="text-[10px] shrink-0">
+                <Badge variant="info" className="text-aura-2xs shrink-0">
                   {t("settings.hindsight.banksCount", { count: explorerBanks.length })}
                 </Badge>
               </div>
@@ -5278,7 +5278,7 @@ export function AuraPyramidStation({
                   className="h-6 w-6 p-0 rounded-full text-aura-secondary hover:text-aura-primary"
                 >
                   <RefreshCw
-                    className={`h-3 w-3 ${bankLoading ? "animate-spin" : ""}`}
+                    className={`aura-icon-xs ${bankLoading ? "animate-spin" : ""}`}
                     aria-hidden="true"
                   />
                 </Button>
@@ -5290,7 +5290,7 @@ export function AuraPyramidStation({
                   aria-label={t("compact.close")}
                   className="h-6 w-6 p-0 rounded-full text-aura-secondary hover:text-aura-primary"
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <X className="aura-icon-sm" aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -5312,13 +5312,13 @@ export function AuraPyramidStation({
                         focusNodeIn3d(`bank-${bank}`);
                         void fetchBankExplorerItems(bank, explorerQuery, false);
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer border ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-aura-xs font-medium whitespace-nowrap transition-colors cursor-pointer border ${
                         active
                           ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-200"
                           : "bg-aura-surface/40 border-aura-border/35 text-aura-secondary hover:text-aura-primary hover:border-cyan-400/45"
                       }`}
                     >
-                      <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <FolderOpen className="aura-icon-xs shrink-0" aria-hidden="true" />
                       <span>{bank}</span>
                       <span className="opacity-75">{countForBank}</span>
                     </button>
@@ -5332,7 +5332,7 @@ export function AuraPyramidStation({
               <form onSubmit={handleExplorerSubmit} className="flex items-center gap-1.5">
                 <div className="relative flex-1 min-w-0">
                   <Search
-                    className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-aura-muted"
+                    className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 aura-icon-xs text-aura-muted"
                     aria-hidden="true"
                   />
                   <input
@@ -5341,7 +5341,7 @@ export function AuraPyramidStation({
                     onChange={(e) => setExplorerQuery(e.target.value)}
                     placeholder={t("settings.hindsight.testRecallPlaceholder")}
                     aria-label={t("settings.hindsight.testRecallPlaceholder")}
-                    className="w-full h-7 rounded-aura-sm bg-aura-surface/60 border border-aura-border/40 pl-7 pr-2 text-[11px] text-aura-primary placeholder:text-aura-muted focus:outline-none focus:border-cyan-400/65"
+                    className="w-full h-7 rounded-aura-sm bg-aura-surface/60 border border-aura-border/40 pl-7 pr-2 text-aura-xs text-aura-primary placeholder:text-aura-muted focus:outline-none focus:border-cyan-400/65"
                   />
                 </div>
                 <Button
@@ -5349,7 +5349,7 @@ export function AuraPyramidStation({
                   size="sm"
                   variant="secondary"
                   disabled={bankLoading}
-                  className="h-7 px-2 text-[11px] shrink-0"
+                  className="h-7 px-2 text-aura-xs shrink-0"
                 >
                   {t("settings.raglight.testQueryButton")}
                 </Button>
@@ -5363,7 +5363,7 @@ export function AuraPyramidStation({
                       setExplorerCategory("all");
                     }}
                     aria-label={t("kanban.clearFilters")}
-                    className="h-7 px-1.5 text-[11px] shrink-0 text-aura-secondary hover:text-aura-primary"
+                    className="h-7 px-1.5 text-aura-xs shrink-0 text-aura-secondary hover:text-aura-primary"
                   >
                     {t("kanban.clearFilters")}
                   </Button>
@@ -5378,13 +5378,13 @@ export function AuraPyramidStation({
                     count: bankScopedMemories.length,
                   })}
                   onClick={() => setExplorerCategory("all")}
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-aura-2xs font-medium border transition-colors cursor-pointer ${
                     explorerCategory === "all"
                       ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-200"
                       : "bg-aura-surface/40 border-aura-border/35 text-aura-secondary hover:text-aura-primary"
                   }`}
                 >
-                  <Layers className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <Layers className="aura-icon-2xs shrink-0" aria-hidden="true" />
                   {i18n.exists("hermes.station.bankCategoryAll") && (
                     <span>{t("hermes.station.bankCategoryAll")}</span>
                   )}
@@ -5404,13 +5404,13 @@ export function AuraPyramidStation({
                     type="button"
                     aria-pressed={explorerCategory === key}
                     onClick={() => setExplorerCategory(key)}
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-aura-2xs font-medium border transition-colors cursor-pointer ${
                       explorerCategory === key
                         ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-200"
                         : "bg-aura-surface/40 border-aura-border/35 text-aura-secondary hover:text-aura-primary"
                     }`}
                   >
-                    <Icon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    <Icon className="aura-icon-2xs shrink-0" aria-hidden="true" />
                     <span>{getCategoryLabel(key)}</span>
                     <span className="opacity-75">{bankBucketCounts[key]}</span>
                   </button>
@@ -5420,13 +5420,13 @@ export function AuraPyramidStation({
                   type="button"
                   aria-pressed={explorerCategory === "files"}
                   onClick={() => setExplorerCategory("files")}
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium border transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-aura-2xs font-medium border transition-colors cursor-pointer ${
                     explorerCategory === "files"
                       ? "bg-cyan-500/20 border-cyan-400/70 text-cyan-200"
                       : "bg-aura-surface/40 border-aura-border/35 text-aura-secondary hover:text-aura-primary"
                   }`}
                 >
-                  <FileText className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <FileText className="aura-icon-2xs shrink-0" aria-hidden="true" />
                   <span>{getCategoryLabel("files")}</span>
                   <span className="opacity-75">{bankFilesTotalCount}</span>
                 </button>
@@ -5457,21 +5457,21 @@ export function AuraPyramidStation({
                       >
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            <span className="inline-flex items-center gap-1 rounded-aura-sm border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-mono text-cyan-200">
+                            <span className="inline-flex items-center gap-1 rounded-aura-sm border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-aura-2xs font-mono text-cyan-200">
                               {bucket === "experience" && (
-                                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                <Sparkles className="aura-icon-2xs" aria-hidden="true" />
                               )}
                               {bucket === "observation" && (
-                                <Eye className="h-2.5 w-2.5" aria-hidden="true" />
+                                <Eye className="aura-icon-2xs" aria-hidden="true" />
                               )}
                               {bucket === "world" && (
-                                <Globe className="h-2.5 w-2.5" aria-hidden="true" />
+                                <Globe className="aura-icon-2xs" aria-hidden="true" />
                               )}
                               {bucket === "files" && (
-                                <FileText className="h-2.5 w-2.5" aria-hidden="true" />
+                                <FileText className="aura-icon-2xs" aria-hidden="true" />
                               )}
                               {bucket === "other" && (
-                                <Brain className="h-2.5 w-2.5" aria-hidden="true" />
+                                <Brain className="aura-icon-2xs" aria-hidden="true" />
                               )}
                               <span>{m.source || bucket}</span>
                             </span>
@@ -5482,7 +5482,7 @@ export function AuraPyramidStation({
                               />
                             )}
                             {m.createdAt && (
-                              <span className="text-[10px] text-aura-muted">
+                              <span className="text-aura-2xs text-aura-muted">
                                 {formatMemoryDate(m.createdAt)}
                               </span>
                             )}
@@ -5493,7 +5493,7 @@ export function AuraPyramidStation({
                             aria-label={t("hermes.station.selectNodeHint")}
                             className="p-1 rounded-full text-aura-muted hover:text-cyan-300 transition-colors cursor-pointer shrink-0"
                           >
-                            <Orbit className="h-3 w-3" aria-hidden="true" />
+                            <Orbit className="aura-icon-xs" aria-hidden="true" />
                           </button>
                         </div>
 
@@ -5506,7 +5506,7 @@ export function AuraPyramidStation({
                           className="w-full text-left cursor-pointer"
                         >
                           <p
-                            className={`text-[11px] text-aura-primary leading-relaxed break-words ${
+                            className={`text-aura-xs text-aura-primary leading-relaxed break-words ${
                               isExpandedRow ? "" : "line-clamp-3"
                             }`}
                           >
@@ -5523,9 +5523,9 @@ export function AuraPyramidStation({
               {(explorerCategory === "all" || explorerCategory === "files") &&
                 (filteredRagFolders.length > 0 || filteredRagSources.length > 0) && (
                   <div className="space-y-1.5 pt-1 border-t border-aura-border/25">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-medium text-cyan-200/90">
+                    <div className="flex items-center justify-between gap-2 text-aura-2xs font-medium text-cyan-200/90">
                       <span className="inline-flex items-center gap-1 truncate">
-                        <Database className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <Database className="aura-icon-xs shrink-0" aria-hidden="true" />
                         {t("settings.raglight.foldersLabel")}
                       </span>
                       <span className="shrink-0 opacity-75">
@@ -5549,19 +5549,19 @@ export function AuraPyramidStation({
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <FolderOpen
-                              className="h-3.5 w-3.5 text-cyan-300 shrink-0"
+                              className="aura-icon-sm text-cyan-300 shrink-0"
                               aria-hidden="true"
                             />
                             <div className="min-w-0">
-                              <div className="text-[11px] font-medium text-aura-primary truncate">
+                              <div className="text-aura-xs font-medium text-aura-primary truncate">
                                 {formatRagFileName(folder)}
                               </div>
-                              <div className="text-[10px] font-mono text-aura-muted truncate">
+                              <div className="text-aura-2xs font-mono text-aura-muted truncate">
                                 {folder}
                               </div>
                             </div>
                           </div>
-                          <Orbit className="h-3 w-3 text-aura-muted shrink-0" aria-hidden="true" />
+                          <Orbit className="aura-icon-xs text-aura-muted shrink-0" aria-hidden="true" />
                         </button>
                       );
                     })}
@@ -5572,14 +5572,14 @@ export function AuraPyramidStation({
                         className="flex items-center gap-2 rounded-aura-sm border border-aura-border/30 bg-aura-surface/40 px-2.5 py-1.5"
                       >
                         <FileText
-                          className="h-3.5 w-3.5 text-cyan-300 shrink-0"
+                          className="aura-icon-sm text-cyan-300 shrink-0"
                           aria-hidden="true"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="text-[11px] font-medium text-aura-primary truncate">
+                          <div className="text-aura-xs font-medium text-aura-primary truncate">
                             {formatRagFileName(sourcePath)}
                           </div>
-                          <div className="text-[10px] font-mono text-aura-muted truncate">
+                          <div className="text-aura-2xs font-mono text-aura-muted truncate">
                             {sourcePath}
                           </div>
                         </div>
@@ -5591,7 +5591,7 @@ export function AuraPyramidStation({
               {filteredBankMemories.length === 0 &&
                 (explorerCategory !== "files" ||
                   (filteredRagFolders.length === 0 && filteredRagSources.length === 0)) && (
-                  <div className="rounded-aura-sm border border-aura-border/25 bg-aura-surface/30 px-3 py-4 text-center text-[11px] text-aura-muted">
+                  <div className="rounded-aura-sm border border-aura-border/25 bg-aura-surface/30 px-3 py-4 text-center text-aura-xs text-aura-muted">
                     {explorerCategory === "files"
                       ? t("settings.raglight.emptyResult")
                       : explorerQuery.trim().length > 0 || explorerCategory !== "all"
@@ -5631,11 +5631,11 @@ export function AuraPyramidStation({
             {activeGraphNode.kind === "apex" && (
               <>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={aiOnline ? "info" : "warning"} className="text-[11px]">
-                    <Cpu className="h-3 w-3" aria-hidden="true" />
+                  <Badge variant={aiOnline ? "info" : "warning"} className="text-aura-xs">
+                    <Cpu className="aura-icon-xs" aria-hidden="true" />
                     {t("hermes.station.apexLabel")}
                   </Badge>
-                  <span className="text-[11px] text-aura-secondary">{liveStateLabel}</span>
+                  <span className="text-aura-xs text-aura-secondary">{liveStateLabel}</span>
                 </div>
                 <p className="text-xs text-aura-primary">{aiStatusLabel}</p>
               </>
@@ -5647,12 +5647,12 @@ export function AuraPyramidStation({
                   <button
                     type="button"
                     onClick={() => openBankExplorer(activeGraphNode.bank, "all")}
-                    className={`inline-flex items-center gap-1 rounded-aura-sm border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:border-cyan-400/70 ${activeGraphNode.pillClass}`}
+                    className={`inline-flex items-center gap-1 rounded-aura-sm border px-2 py-0.5 text-aura-xs font-medium cursor-pointer hover:border-cyan-400/70 ${activeGraphNode.pillClass}`}
                   >
-                    <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <FolderOpen className="aura-icon-xs shrink-0" aria-hidden="true" />
                     {t("hermes.station.memoryBankTag", { bank: activeGraphNode.bank })}
                   </button>
-                  <span className="text-[11px] text-aura-secondary">
+                  <span className="text-aura-xs text-aura-secondary">
                     {activeGraphNode.memoryCount > 0
                       ? t("hermes.station.memoriesOrbiting", {
                           count: activeGraphNode.memoryCount,
@@ -5674,18 +5674,18 @@ export function AuraPyramidStation({
                   <button
                     type="button"
                     onClick={() => openBankExplorer(activeGraphNode.bank, "all")}
-                    className={`inline-flex items-center gap-1 rounded-aura-sm border px-2 py-0.5 text-[11px] font-medium cursor-pointer hover:border-cyan-400/70 ${activeGraphNode.pillClass}`}
+                    className={`inline-flex items-center gap-1 rounded-aura-sm border px-2 py-0.5 text-aura-xs font-medium cursor-pointer hover:border-cyan-400/70 ${activeGraphNode.pillClass}`}
                   >
-                    <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <FolderOpen className="aura-icon-xs shrink-0" aria-hidden="true" />
                     {t("hermes.station.memoryBankTag", { bank: activeGraphNode.bank })}
                   </button>
                   {!activeGraphNode.isFallback && activeGraphNode.source && (
-                    <span className="text-[11px] text-aura-muted truncate">
+                    <span className="text-aura-xs text-aura-muted truncate">
                       {activeGraphNode.source}
                     </span>
                   )}
                   {!activeGraphNode.isFallback && activeGraphNode.createdAt && (
-                    <span className="text-[11px] text-aura-muted">
+                    <span className="text-aura-xs text-aura-muted">
                       {formatMemoryDate(activeGraphNode.createdAt)}
                     </span>
                   )}
@@ -5706,12 +5706,12 @@ export function AuraPyramidStation({
                     onClick={() => openBankExplorer(activeExplorerBank, "files")}
                     className="cursor-pointer"
                   >
-                    <Badge variant="success" className="text-[11px]">
-                      <Database className="h-3 w-3" aria-hidden="true" />
+                    <Badge variant="success" className="text-aura-xs">
+                      <Database className="aura-icon-xs" aria-hidden="true" />
                       {t("hermes.station.raglightLabel")}
                     </Badge>
                   </button>
-                  <span className="text-[11px] text-aura-secondary">
+                  <span className="text-aura-xs text-aura-secondary">
                     {t("hermes.station.raglightNodesCount", {
                       count: activeGraphNode.folderCount,
                     })}
@@ -5729,12 +5729,12 @@ export function AuraPyramidStation({
                     onClick={() => openBankExplorer(activeExplorerBank, "files")}
                     className="cursor-pointer"
                   >
-                    <Badge variant="success" className="text-[11px]">
-                      <Database className="h-3 w-3" aria-hidden="true" />
+                    <Badge variant="success" className="text-aura-xs">
+                      <Database className="aura-icon-xs" aria-hidden="true" />
                       {t("hermes.station.raglightLabel")}
                     </Badge>
                   </button>
-                  <span className="text-[11px] text-aura-muted truncate">
+                  <span className="text-aura-xs text-aura-muted truncate">
                     {raglightStatusLabel}
                   </span>
                 </div>
@@ -5748,21 +5748,21 @@ export function AuraPyramidStation({
           </div>
         ) : (
           <div
-            className={`pointer-events-none flex-wrap items-center gap-2 rounded-xl border border-sky-400/15 bg-slate-950/55 backdrop-blur-md px-3 py-1.5 text-[11px] text-slate-300/85 ${
+            className={`pointer-events-none flex-wrap items-center gap-2 rounded-xl border border-sky-400/15 bg-slate-950/55 backdrop-blur-md px-3 py-1.5 text-aura-xs text-slate-300/85 ${
               hasSideInset ? "hidden xl:flex" : "hidden lg:flex"
             }`}
           >
-            <Triangle className="h-3 w-3 text-sky-400 shrink-0" aria-hidden="true" />
+            <Triangle className="aura-icon-xs text-sky-400 shrink-0" aria-hidden="true" />
             <span>{t("hermes.station.dragHint")}</span>
             {orbitMemoryCount > 0 && (
               <span className="inline-flex items-center gap-1 text-sky-200/95">
-                <Orbit className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                <Orbit className="aura-icon-xs text-sky-400" aria-hidden="true" />
                 {t("hermes.station.memoriesOrbiting", { count: orbitMemoryCount })}
               </span>
             )}
             {ragFoldersCount > 0 && (
               <span className="inline-flex items-center gap-1 text-cyan-300/90">
-                <Database className="h-3 w-3" aria-hidden="true" />
+                <Database className="aura-icon-xs" aria-hidden="true" />
                 {t("hermes.station.raglightNodesCount", { count: ragFoldersCount })}
               </span>
             )}
@@ -5793,12 +5793,12 @@ export function AuraPyramidStation({
               : t("hermes.station.expandUniverse")
           }
           onClick={toggleExpandView}
-          className={`h-7 ${hudBtnPadClass} text-[11px] rounded-full backdrop-blur-md`}
+          className={`h-7 ${hudBtnPadClass} text-aura-xs rounded-full backdrop-blur-md`}
         >
           {isExpanded ? (
-            <Minimize2 className="h-3 w-3" aria-hidden="true" />
+            <Minimize2 className="aura-icon-xs" aria-hidden="true" />
           ) : (
-            <Maximize2 className="h-3 w-3" aria-hidden="true" />
+            <Maximize2 className="aura-icon-xs" aria-hidden="true" />
           )}
           <span className={hudLabelClass}>
             {isExpanded
@@ -5815,13 +5815,13 @@ export function AuraPyramidStation({
           aria-label={t("hermes.station.dimension4d")}
           title={t("hermes.station.dimension4d")}
           onClick={() => setEnable4d((v) => !v)}
-          className={`h-7 ${hudBtnPadClass} text-[11px] rounded-full backdrop-blur-md ${
+          className={`h-7 ${hudBtnPadClass} text-aura-xs rounded-full backdrop-blur-md ${
             enable4d
               ? "border-aura-accent/45 text-aura-accent bg-aura-surface/55"
               : "bg-aura-surface/40 border border-aura-border/35 text-aura-secondary"
           }`}
         >
-          <Box className="h-3 w-3" aria-hidden="true" />
+          <Box className="aura-icon-xs" aria-hidden="true" />
           <span className={hudLabelClass}>{t("hermes.station.dimension4d")}</span>
         </Button>
 
@@ -5834,7 +5834,7 @@ export function AuraPyramidStation({
             aria-label={t("hermes.station.zoomOut")}
             className="h-6 w-6 p-0 rounded-full text-aura-secondary hover:text-aura-primary"
           >
-            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <ZoomOut className="aura-icon-sm" aria-hidden="true" />
           </Button>
           <Button
             type="button"
@@ -5844,7 +5844,7 @@ export function AuraPyramidStation({
             aria-label={t("hermes.station.zoomIn")}
             className="h-6 w-6 p-0 rounded-full text-aura-secondary hover:text-aura-primary"
           >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+            <ZoomIn className="aura-icon-sm" aria-hidden="true" />
           </Button>
         </div>
 
@@ -5855,9 +5855,9 @@ export function AuraPyramidStation({
           onClick={handleResetView}
           aria-label={t("hermes.station.resetView")}
           title={t("hermes.station.resetView")}
-          className={`h-7 ${hudBtnPadClass} text-[11px] rounded-full backdrop-blur-md bg-aura-surface/45 border border-aura-border/35 text-aura-secondary hover:text-aura-primary`}
+          className={`h-7 ${hudBtnPadClass} text-aura-xs rounded-full backdrop-blur-md bg-aura-surface/45 border border-aura-border/35 text-aura-secondary hover:text-aura-primary`}
         >
-          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+          <RotateCcw className="aura-icon-xs" aria-hidden="true" />
           <span className={hudLabelClass}>{t("hermes.station.resetView")}</span>
         </Button>
 
@@ -5870,7 +5870,7 @@ export function AuraPyramidStation({
             aria-label={t("hermes.station.configureHint")}
             className="h-7 w-7 p-0 rounded-full backdrop-blur-md bg-aura-surface/45 border border-aura-border/35 text-aura-secondary hover:text-aura-primary"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="aura-icon-sm" aria-hidden="true" />
           </Button>
         )}
       </div>

@@ -318,7 +318,7 @@ export function CommandPalette({
         className="w-full max-w-xl overflow-hidden rounded-2xl border border-aura-border bg-aura-overlay/95 shadow-2xl backdrop-blur-xl"
       >
         <div className="flex items-center gap-3 border-b border-aura-border px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <Search className="aura-icon-md shrink-0 text-slate-400" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -356,7 +356,7 @@ export function CommandPalette({
             aria-label={t("commandPalette.placeholder")}
             className="w-full bg-transparent text-sm text-aura-primary placeholder:text-slate-500 focus:outline-none"
           />
-          <Badge variant="default" className="shrink-0 font-mono text-[10px]">
+          <Badge variant="default" className="shrink-0 font-mono text-aura-2xs">
             {t("commandPalette.shortcut")}
           </Badge>
         </div>
@@ -381,7 +381,7 @@ export function CommandPalette({
               return (
                 <div key={item.id}>
                   {showGroupHeader && (
-                    <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <div className="px-3 pb-1 pt-2 text-aura-2xs font-semibold uppercase tracking-wider text-slate-500">
                       {t(`commandPalette.groups.${item.group}`)}
                     </div>
                   )}
@@ -399,18 +399,18 @@ export function CommandPalette({
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <Icon className="aura-icon-md shrink-0" aria-hidden="true" />
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{item.label}</span>
                         {item.subtitle && (
-                          <span className="block truncate text-[11px] text-slate-400">
+                          <span className="block truncate text-aura-xs text-slate-400">
                             {item.subtitle}
                           </span>
                         )}
                       </span>
                     </span>
                     {item.badge && (
-                      <Badge variant="info" className="shrink-0 text-[10px]">
+                      <Badge variant="info" className="shrink-0 text-aura-2xs">
                         {item.badge}
                       </Badge>
                     )}
@@ -421,7 +421,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="border-t border-aura-border px-4 py-2 text-[11px] text-slate-500">
+        <div className="border-t border-aura-border px-4 py-2 text-aura-xs text-slate-500">
           {t("commandPalette.footerHint")}
         </div>
       </div>

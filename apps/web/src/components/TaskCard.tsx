@@ -272,7 +272,7 @@ export function TaskCard({
                 aria-hidden="true"
                 className="p-0.5 -ml-0.5 text-slate-500 opacity-60 group-hover:opacity-100 transition-opacity shrink-0 mt-0.5 cursor-grab"
               >
-                <GripVertical className="h-3.5 w-3.5" />
+                <GripVertical className="aura-icon-sm" />
               </span>
               <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
                 {task.title}
@@ -290,7 +290,7 @@ export function TaskCard({
                 aria-label={t("kanban.edit")}
                 title={t("kanban.edit")}
               >
-                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                <Edit3 className="aura-icon-sm" aria-hidden="true" />
               </Button>
               {requireDeleteConfirm && confirmingDelete ? (
                 <Button
@@ -300,7 +300,7 @@ export function TaskCard({
                     setConfirmingDelete(false);
                     onDeleteTask(task.id);
                   }}
-                  className="h-7 px-2 text-[11px] font-semibold"
+                  className="h-7 px-2 text-aura-xs font-semibold"
                 >
                   {t("kanban.confirmDelete")}
                 </Button>
@@ -319,28 +319,28 @@ export function TaskCard({
                   aria-label={t("kanban.delete")}
                   title={t("kanban.delete")}
                 >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Trash2 className="aura-icon-sm" aria-hidden="true" />
                 </Button>
               )}
             </div>
           </div>
 
           {task.description && (
-            <p className="text-[11px] text-slate-400 line-clamp-2 break-words pl-5 leading-relaxed">
+            <p className="text-aura-xs text-slate-400 line-clamp-2 break-words pl-5 leading-relaxed">
               {task.description}
             </p>
           )}
 
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <Badge variant={priorityBadgeVariant} className="px-1.5 py-0.5 text-[11px] font-semibold">
+          <div className="flex flex-wrap items-center gap-1.5 text-aura-xs">
+            <Badge variant={priorityBadgeVariant} className="px-1.5 py-0.5 text-aura-xs font-semibold">
               {t(`kanban.priority.${task.priority}`)}
             </Badge>
 
             {project && (
-              <Badge variant="default" className="px-1.5 py-0.5 text-[11px]">
+              <Badge variant="default" className="px-1.5 py-0.5 text-aura-xs">
                 <FolderKanban
                   aria-hidden="true"
-                  className="h-3 w-3"
+                  className="aura-icon-xs"
                   style={project.color ? { color: project.color } : undefined}
                 />
                 {project.name}
@@ -349,7 +349,7 @@ export function TaskCard({
 
             {task.estimate_min ? (
               <span className="inline-flex items-center gap-0.5 text-slate-400 tabular-nums">
-                <Clock className="h-3 w-3" aria-hidden="true" /> {task.estimate_min}m
+                <Clock className="aura-icon-xs" aria-hidden="true" /> {task.estimate_min}m
               </span>
             ) : null}
 
@@ -362,7 +362,7 @@ export function TaskCard({
 
             {task.due_at ? (
               <span className="inline-flex items-center gap-0.5 text-amber-300/90 tabular-nums">
-                <Calendar className="h-3 w-3" aria-hidden="true" />
+                <Calendar className="aura-icon-xs" aria-hidden="true" />
                 {new Date(task.due_at).toLocaleDateString(i18n.language)}
               </span>
             ) : null}
@@ -371,7 +371,7 @@ export function TaskCard({
               <Badge
                 key={tag}
                 variant="neutral"
-                className="rounded-full px-2 py-0.5 text-[11px]"
+                className="rounded-full px-2 py-0.5 text-aura-xs"
               >
                 #{tag}
               </Badge>
@@ -380,7 +380,7 @@ export function TaskCard({
             {overflowTagCount > 0 && (
               <Badge
                 variant="neutral"
-                className="rounded-full px-2 py-0.5 text-[11px] tabular-nums"
+                className="rounded-full px-2 py-0.5 text-aura-xs tabular-nums"
               >
                 {t("kanban.moreTags", { count: overflowTagCount })}
               </Badge>
@@ -389,7 +389,7 @@ export function TaskCard({
             {githubLink && (
               <Badge
                 variant="info"
-                className="px-1.5 py-0.5 text-[11px]"
+                className="px-1.5 py-0.5 text-aura-xs"
                 data-no-drag="true"
               >
                 <a
@@ -407,7 +407,7 @@ export function TaskCard({
                         : "kanban.github.issueOpen"
                     )})
                   </span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <ExternalLink className="aura-icon-xs" aria-hidden="true" />
                 </a>
                 {onUnlinkGithub && (
                   <button
@@ -417,7 +417,7 @@ export function TaskCard({
                     title={t("kanban.github.unlink")}
                     className="ml-0.5 text-slate-400 hover:text-red-300 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus rounded-sm"
                   >
-                    <Unlink className="h-3 w-3" aria-hidden="true" />
+                    <Unlink className="aura-icon-xs" aria-hidden="true" />
                   </button>
                 )}
               </Badge>
@@ -442,7 +442,7 @@ export function TaskCard({
                   })}
                   className="h-7 w-7 rounded-aura-sm"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowLeft className="aura-icon-sm" aria-hidden="true" />
                 </Button>
               )}
               {colIdx < KANBAN_COLUMNS.length - 1 && (
@@ -458,7 +458,7 @@ export function TaskCard({
                   })}
                   className="h-7 w-7 rounded-aura-sm"
                 >
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowRight className="aura-icon-sm" aria-hidden="true" />
                 </Button>
               )}
               {showQuickComplete && (
@@ -468,9 +468,9 @@ export function TaskCard({
                   onClick={() => onMove(task, "done")}
                   aria-label={t("kanban.moveTo", { col: t("kanban.columns.done") })}
                   title={t("kanban.moveTo", { col: t("kanban.columns.done") })}
-                  className="h-7 px-2 text-[11px] text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200 rounded-aura-sm"
+                  className="h-7 px-2 text-aura-xs text-emerald-300 hover:bg-emerald-500/15 hover:text-emerald-200 rounded-aura-sm"
                 >
-                  <Check className="h-3 w-3" aria-hidden="true" />
+                  <Check className="aura-icon-xs" aria-hidden="true" />
                   {t("kanban.columns.done")}
                 </Button>
               )}
@@ -481,9 +481,9 @@ export function TaskCard({
                 size="sm"
                 variant="secondary"
                 onClick={() => onFocusTask(task)}
-                className="h-7 px-2.5 text-[11px] font-semibold text-aura-accent border-aura-accent/30 bg-aura-accent/10 hover:bg-aura-accent/20 rounded-aura-sm shrink-0"
+                className="h-7 px-2.5 text-aura-xs font-semibold text-aura-accent border-aura-accent/30 bg-aura-accent/10 hover:bg-aura-accent/20 rounded-aura-sm shrink-0"
               >
-                <Play className="h-3 w-3" aria-hidden="true" /> {t("kanban.focusTask")}
+                <Play className="aura-icon-xs" aria-hidden="true" /> {t("kanban.focusTask")}
               </Button>
             )}
           </div>

@@ -75,18 +75,18 @@ export function UpdatesAndLogsSection({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
           <span className="rounded-lg bg-indigo-500/15 p-1.5">
-            <RefreshCw className="h-3.5 w-3.5 text-indigo-400" />
+            <RefreshCw className="aura-icon-sm text-indigo-400" />
           </span>
           {t("settings.updates.title")}
         </h3>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="default" className="rounded-full px-2.5 py-0.5 font-mono text-[11px]">
+          <Badge variant="default" className="rounded-full px-2.5 py-0.5 font-mono text-aura-xs">
             {t("settings.updates.currentVersion")}: v
             {updateState?.currentVersion ?? appVersion}
           </Badge>
           <Badge
             variant={autoUpdateEnabled ? "success" : "warning"}
-            className="rounded-full px-2.5 py-0.5 text-[11px]"
+            className="rounded-full px-2.5 py-0.5 text-aura-xs"
           >
             {autoUpdateEnabled
               ? t("settings.updates.autoUpdateEnabled")
@@ -110,7 +110,7 @@ export function UpdatesAndLogsSection({
               />
             </div>
           )}
-          <p className="text-[11px] text-aura-text-muted">
+          <p className="text-aura-xs text-aura-text-muted">
             {updateState?.lastCheckedAt
               ? t("settings.updates.lastChecked", {
                   time: new Date(updateState.lastCheckedAt).toLocaleString(),
@@ -128,7 +128,7 @@ export function UpdatesAndLogsSection({
             className="rounded-xl text-xs font-semibold"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${checkingUpdate ? "animate-spin" : ""}`}
+              className={`aura-icon-sm ${checkingUpdate ? "animate-spin" : ""}`}
             />
             {checkingUpdate
               ? t("settings.updates.checking")
@@ -144,7 +144,7 @@ export function UpdatesAndLogsSection({
               onClick={onInstallUpdate}
               className="rounded-xl text-xs font-semibold"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="aura-icon-sm" />
               {updateState.status === "error"
                 ? t("settings.updates.retryButton")
                 : t("settings.updates.installButton")}
@@ -157,14 +157,14 @@ export function UpdatesAndLogsSection({
             onClick={onOpenLogsDir}
             className="rounded-xl text-xs font-semibold"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
+            <FolderOpen className="aura-icon-sm" />
             {t("settings.updates.openLogs")}
           </Button>
         </div>
       </div>
 
       {logsOpenedPath && (
-        <p className="text-[11px] text-emerald-400">
+        <p className="text-aura-xs text-emerald-400">
           {t("settings.updates.openedLogs", { path: logsOpenedPath })}
         </p>
       )}
@@ -172,19 +172,19 @@ export function UpdatesAndLogsSection({
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-xs font-medium text-aura-secondary">
-            <Terminal className="h-3.5 w-3.5 text-aura-text-muted" />
+            <Terminal className="aura-icon-sm text-aura-text-muted" />
             {t("settings.updates.logsTitle")}
           </span>
           <Button
             size="sm"
             variant="secondary"
             onClick={onRefreshDiagnostics}
-            className="rounded-lg px-2.5 py-1 text-[11px]"
+            className="rounded-lg px-2.5 py-1 text-aura-xs"
           >
             {t("settings.updates.refreshLogs")}
           </Button>
         </div>
-        <pre className="max-h-40 overflow-auto rounded-xl border border-aura-border/40 bg-aura-surface/75 p-3 font-mono text-[11px] leading-relaxed text-aura-secondary">
+        <pre className="max-h-40 overflow-auto rounded-xl border border-aura-border/40 bg-aura-surface/75 p-3 font-mono text-aura-xs leading-relaxed text-aura-secondary">
           {logsTail && logsTail.length > 0
             ? logsTail.join("\n")
             : t("settings.updates.logsEmpty")}

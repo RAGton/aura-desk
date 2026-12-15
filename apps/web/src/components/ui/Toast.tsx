@@ -62,7 +62,7 @@ export function Toast({
           aria-label={t("ui.closeNotification")}
           className="inline-flex h-7 w-7 items-center justify-center rounded-aura-sm opacity-80 transition-opacity hover:opacity-100 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <X className="aura-icon-sm" aria-hidden="true" />
         </button>
       )}
     </div>

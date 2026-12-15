@@ -268,7 +268,7 @@ export function AuraVoiceSettingsModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sky-400/20 pb-3">
           <div className="flex items-center gap-2">
-            <Volume2 className="h-4 w-4 text-sky-400" aria-hidden="true" />
+            <Volume2 className="aura-icon-md text-sky-400" aria-hidden="true" />
             <h3 className="text-sm font-semibold text-slate-100">
               {t("hermes.voiceConfigTitle")}
             </h3>
@@ -279,29 +279,29 @@ export function AuraVoiceSettingsModal({
             className="rounded-full p-1 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             aria-label={t("common.close", { defaultValue: "Fechar" })}
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="aura-icon-md" aria-hidden="true" />
           </button>
         </div>
 
         {/* Service status */}
         <div className="flex items-start gap-2 rounded-xl border border-sky-400/20 bg-slate-900/60 px-3 py-2">
           <Cpu
-            className={`h-3.5 w-3.5 mt-0.5 shrink-0 ${serviceReady ? "text-emerald-400" : "text-amber-400"}`}
+            className={`aura-icon-sm mt-0.5 shrink-0 ${serviceReady ? "text-emerald-400" : "text-amber-400"}`}
             aria-hidden="true"
           />
           <div className="min-w-0 flex-1 space-y-1">
-            <p className="text-[11px] text-slate-300">
+            <p className="text-aura-xs text-slate-300">
               {serviceReady
                 ? t("hermes.voiceServiceReady", { count: status?.voiceCount ?? 0 })
                 : t("hermes.voiceServiceOffline")}
             </p>
             {progressMessage && (
-              <p className="text-[10px] text-sky-300" role="status">
+              <p className="text-aura-2xs text-sky-300" role="status">
                 {progressMessage}
               </p>
             )}
             {engineError && (
-              <p className="text-[10px] text-rose-300" role="alert">
+              <p className="text-aura-2xs text-rose-300" role="alert">
                 {engineError}
               </p>
             )}
@@ -311,7 +311,7 @@ export function AuraVoiceSettingsModal({
                 size="sm"
                 variant="primary"
                 onClick={handleProvision}
-                className="rounded-full text-[10px] h-6 px-3"
+                className="rounded-full text-aura-2xs h-6 px-3"
               >
                 {t("hermes.voiceServiceInstall")}
               </Button>
@@ -327,7 +327,7 @@ export function AuraVoiceSettingsModal({
             variant={settings.engine === "neural" ? "primary" : "ghost"}
             onClick={() => handleEngineChange("neural")}
             disabled={!serviceReady}
-            className="rounded-full text-[10px] h-6 px-3"
+            className="rounded-full text-aura-2xs h-6 px-3"
           >
             {t("hermes.voiceEngineNeural")}
           </Button>
@@ -336,7 +336,7 @@ export function AuraVoiceSettingsModal({
             size="sm"
             variant={settings.engine === "browser" ? "primary" : "ghost"}
             onClick={() => handleEngineChange("browser")}
-            className="rounded-full text-[10px] h-6 px-3"
+            className="rounded-full text-aura-2xs h-6 px-3"
           >
             {t("hermes.voiceEngineBrowser")}
           </Button>
@@ -356,7 +356,7 @@ export function AuraVoiceSettingsModal({
               ) : (
                 groupedVoices.map(([language, voices]) => (
                   <div key={language} className="space-y-1">
-                    <p className="px-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    <p className="px-1 pt-1 text-aura-2xs font-semibold uppercase tracking-wide text-slate-500">
                       {language}
                     </p>
                     {voices.map((v) => {
@@ -379,12 +379,12 @@ export function AuraVoiceSettingsModal({
                             <span className="truncate">{v.label}</span>
                             <Badge
                               variant={v.gender === "female" ? "info" : "default"}
-                              className="shrink-0 px-1 text-[9px] h-4"
+                              className="shrink-0 px-1 text-aura-3xs h-4"
                             >
                               {v.gender === "female" ? "F" : "M"}
                             </Badge>
                             {v.grade && (
-                              <span className="shrink-0 text-[9px] text-slate-500">
+                              <span className="shrink-0 text-aura-3xs text-slate-500">
                                 {v.grade}
                               </span>
                             )}
@@ -397,12 +397,12 @@ export function AuraVoiceSettingsModal({
                             className="shrink-0 rounded-full p-1 text-slate-400 hover:text-sky-300 hover:bg-slate-800"
                           >
                             <Volume2
-                              className={`h-3 w-3 ${isTesting ? "animate-pulse text-sky-400" : ""}`}
+                              className={`aura-icon-xs ${isTesting ? "animate-pulse text-sky-400" : ""}`}
                               aria-hidden="true"
                             />
                           </button>
                           {isSelected && (
-                            <Check className="h-3 w-3 shrink-0 text-sky-400" aria-hidden="true" />
+                            <Check className="aura-icon-xs shrink-0 text-sky-400" aria-hidden="true" />
                           )}
                         </div>
                       );
@@ -441,13 +441,13 @@ export function AuraVoiceSettingsModal({
                       <div className="truncate flex items-center gap-1.5">
                         <span className="truncate">{v.name}</span>
                         {v.isPtBr && (
-                          <Badge variant="info" className="text-[9px] px-1 py-0 h-4">
+                          <Badge variant="info" className="text-aura-3xs px-1 py-0 h-4">
                             pt-BR
                           </Badge>
                         )}
                       </div>
                       {isSelected && (
-                        <Check className="h-3 w-3 text-sky-400 shrink-0" aria-hidden="true" />
+                        <Check className="aura-icon-xs text-sky-400 shrink-0" aria-hidden="true" />
                       )}
                     </button>
                   );
@@ -463,7 +463,7 @@ export function AuraVoiceSettingsModal({
             <span>{t("hermes.voiceSpeedLabel", { speed: settings.speed.toFixed(1) })}</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-slate-400">0.6x</span>
+            <span className="text-aura-2xs text-slate-400">0.6x</span>
             <input
               type="range"
               min="0.6"
@@ -473,7 +473,7 @@ export function AuraVoiceSettingsModal({
               onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
               className="flex-1 accent-sky-400 cursor-pointer"
             />
-            <span className="text-[10px] text-slate-400">1.6x</span>
+            <span className="text-aura-2xs text-slate-400">1.6x</span>
           </div>
         </div>
 
@@ -502,7 +502,7 @@ export function AuraVoiceSettingsModal({
             className="rounded-full text-xs h-8 px-3"
           >
             <Volume2
-              className={`h-3.5 w-3.5 ${testingVoice ? "animate-bounce text-sky-400" : ""}`}
+              className={`aura-icon-sm ${testingVoice ? "animate-bounce text-sky-400" : ""}`}
               aria-hidden="true"
             />
             <span>{t("hermes.voiceTestButton")}</span>
@@ -515,7 +515,7 @@ export function AuraVoiceSettingsModal({
             onClick={onClose}
             className="rounded-full text-xs h-8 px-4"
           >
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            <Check className="aura-icon-sm" aria-hidden="true" />
             <span>{t("common.save", { defaultValue: "Salvar" })}</span>
           </Button>
         </div>

@@ -36,7 +36,7 @@ export function SettingRow({
         <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-100">
           <span>{t(def.labelKey)}</span>
           {dirty && (
-            <Badge variant="warning" className="px-1.5 py-0 text-[11px]">
+            <Badge variant="warning" className="px-1.5 py-0 text-aura-xs">
               {t("settings.unsavedIndicator")}
             </Badge>
           )}

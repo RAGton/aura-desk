@@ -456,7 +456,7 @@ export function LightRagExplorerPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        icon={<Compass className="h-5 w-5" aria-hidden="true" />}
+        icon={<Compass className="aura-icon-lg" aria-hidden="true" />}
         title={t("knowledgePanel.title")}
         subtitle={t("knowledgePanel.subtitle")}
         badges={
@@ -476,12 +476,12 @@ export function LightRagExplorerPage({
               onClick={handleRefresh}
               loading={loadingOverview}
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw className="aura-icon-sm" aria-hidden="true" />
               {t("knowledgePanel.refresh")}
             </Button>
             {overview?.online && onOpenSettings && (
               <Button size="sm" variant="outline" onClick={onOpenSettings}>
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                <Settings className="aura-icon-sm" aria-hidden="true" />
                 {t("knowledgePanel.openSettings")}
               </Button>
             )}
@@ -498,7 +498,7 @@ export function LightRagExplorerPage({
           className="rounded-aura-lg aura-glass border border-aura-danger/50 p-4 space-y-2"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-aura-danger">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <AlertTriangle className="aura-icon-md" aria-hidden="true" />
             <span>{t("knowledgePanel.offlineStatus")}</span>
           </div>
           <p className="text-xs text-aura-secondary">{t("knowledgePanel.offlineHelp")}</p>
@@ -507,7 +507,7 @@ export function LightRagExplorerPage({
           </p>
           {onOpenSettings && (
             <Button size="sm" variant="secondary" onClick={onOpenSettings}>
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+              <Settings className="aura-icon-sm" aria-hidden="true" />
               {t("knowledgePanel.openSettings")}
             </Button>
           )}
@@ -518,7 +518,7 @@ export function LightRagExplorerPage({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 <Badge variant="success">
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <CheckCircle2 className="aura-icon-sm" aria-hidden="true" />
                   {overview.serviceKind === "lightrag"
                     ? t("knowledgePanel.onlineLightrag")
                     : t("knowledgePanel.onlineRaglight")}
@@ -580,7 +580,7 @@ export function LightRagExplorerPage({
               <div className="space-y-1.5 border-t border-aura-border/40 pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-aura-secondary">
-                    <FolderOpen className="h-3.5 w-3.5 text-aura-accent" aria-hidden="true" />
+                    <FolderOpen className="aura-icon-sm text-aura-accent" aria-hidden="true" />
                     {t("knowledgePanel.configuredFolders", {
                       count: overview.configuredFolders.length,
                     })}
@@ -595,7 +595,7 @@ export function LightRagExplorerPage({
                       data-testid="knowledge-ingest"
                       onClick={() => void runServiceAction("ingest")}
                     >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <RefreshCw className="aura-icon-sm" aria-hidden="true" />
                       {t("knowledgePanel.service.ingest")}
                     </Button>
                   )}
@@ -626,7 +626,7 @@ export function LightRagExplorerPage({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <AlertTriangle
-                  className="mt-0.5 h-5 w-5 shrink-0 text-aura-warning"
+                  className="mt-0.5 aura-icon-lg shrink-0 text-aura-warning"
                   aria-hidden="true"
                 />
                 <div className="space-y-1">
@@ -654,7 +654,7 @@ export function LightRagExplorerPage({
                 variant="secondary"
                 onClick={() => onOpenSettings?.()}
               >
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                <Settings className="aura-icon-sm" aria-hidden="true" />
                 {t("knowledgePanel.openSettings")}
               </Button>
             </div>
@@ -689,7 +689,7 @@ export function LightRagExplorerPage({
                       data-testid="knowledge-install-service"
                       onClick={() => void runServiceAction("provision")}
                     >
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Download className="aura-icon-sm" aria-hidden="true" />
                       {t("knowledgePanel.service.install")}
                     </Button>
                   ) : !raglightStatus.running ? (
@@ -700,7 +700,7 @@ export function LightRagExplorerPage({
                       data-testid="knowledge-start-service"
                       onClick={() => void runServiceAction("start")}
                     >
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Play className="aura-icon-sm" aria-hidden="true" />
                       {t("knowledgePanel.service.start")}
                     </Button>
                   ) : (
@@ -711,7 +711,7 @@ export function LightRagExplorerPage({
                       data-testid="knowledge-stop-service"
                       onClick={() => void runServiceAction("stop")}
                     >
-                      <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Square className="aura-icon-sm" aria-hidden="true" />
                       {t("knowledgePanel.service.stop")}
                     </Button>
                   )}
@@ -727,7 +727,7 @@ export function LightRagExplorerPage({
 
             <div className="space-y-1.5 border-t border-aura-warning/25 pt-3">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-aura-secondary">
-                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <FolderOpen className="aura-icon-sm" aria-hidden="true" />
                 {t("knowledgePanel.configuredFolders", {
                   count: overview.configuredFolders.length,
                 })}
@@ -818,7 +818,7 @@ export function LightRagExplorerPage({
             </div>
           ) : documents.length === 0 ? (
             <EmptyState
-              icon={<FileText className="h-5 w-5" />}
+              icon={<FileText className="aura-icon-lg" />}
               title={
                 overview && !overview.online
                   ? t("knowledgePanel.emptyData")
@@ -853,7 +853,7 @@ export function LightRagExplorerPage({
                       </div>
 
                       {doc.sourcePath && (
-                        <div className="truncate font-mono text-[11px] text-aura-text-muted">
+                        <div className="truncate font-mono text-aura-xs text-aura-text-muted">
                           {doc.sourcePath}
                         </div>
                       )}
@@ -883,7 +883,7 @@ export function LightRagExplorerPage({
                   <Skeleton lines={7} />
                 ) : !selectedDocDetail ? (
                   <EmptyState
-                    icon={<FileText className="h-5 w-5" />}
+                    icon={<FileText className="aura-icon-lg" />}
                     title={t("knowledgePanel.selectDocHint")}
                   />
                 ) : (
@@ -908,7 +908,7 @@ export function LightRagExplorerPage({
                         variant="ghost"
                         onClick={() => setSelectedDocDetail(null)}
                       >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <X className="aura-icon-sm" aria-hidden="true" />
                       </Button>
                     </div>
 
@@ -947,7 +947,7 @@ export function LightRagExplorerPage({
                               <div className="flex flex-wrap items-center gap-1.5 font-semibold text-aura-primary">
                                 <span>{rel.source}</span>
                                 <ArrowRight
-                                  className="h-3 w-3 text-aura-accent"
+                                  className="aura-icon-xs text-aura-accent"
                                   aria-hidden="true"
                                 />
                                 <span>{rel.target}</span>
@@ -999,7 +999,7 @@ export function LightRagExplorerPage({
             </div>
           ) : entities.length === 0 ? (
             <EmptyState
-              icon={<GitBranch className="h-5 w-5" />}
+              icon={<GitBranch className="aura-icon-lg" />}
               title={
                 overview && !overview.online
                   ? t("knowledgePanel.emptyData")
@@ -1047,7 +1047,7 @@ export function LightRagExplorerPage({
               <aside className="rounded-aura-lg border border-aura-border/40 bg-aura-surface/85 p-4 lg:col-span-7 self-start">
                 {!selectedEntity ? (
                   <EmptyState
-                    icon={<GitBranch className="h-5 w-5" />}
+                    icon={<GitBranch className="aura-icon-lg" />}
                     title={t("knowledgePanel.selectEntityHint")}
                   />
                 ) : (
@@ -1071,7 +1071,7 @@ export function LightRagExplorerPage({
                         variant="ghost"
                         onClick={() => setSelectedEntityKey(null)}
                       >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <X className="aura-icon-sm" aria-hidden="true" />
                       </Button>
                     </div>
 
@@ -1083,7 +1083,7 @@ export function LightRagExplorerPage({
 
                     <div className="space-y-2">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-aura-secondary">
-                        <GitBranch className="h-3.5 w-3.5 text-aura-accent" aria-hidden="true" />
+                        <GitBranch className="aura-icon-sm text-aura-accent" aria-hidden="true" />
                         {t("knowledgePanel.connectedRelations", {
                           count: selectedEntityRelations.length,
                         })}
@@ -1101,7 +1101,7 @@ export function LightRagExplorerPage({
                                 <div className="flex flex-wrap items-center gap-1.5 font-medium text-aura-primary">
                                   <span className="font-mono">{rel.source}</span>
                                   <ArrowRight
-                                    className="h-3.5 w-3.5 text-aura-accent"
+                                    className="aura-icon-sm text-aura-accent"
                                     aria-hidden="true"
                                   />
                                   <span className="font-mono">{rel.target}</span>
@@ -1157,7 +1157,7 @@ export function LightRagExplorerPage({
             <Skeleton className="h-[440px]" />
           ) : svgEntities.length === 0 ? (
             <EmptyState
-              icon={<Network className="h-5 w-5" />}
+              icon={<Network className="aura-icon-lg" />}
               title={t("knowledgePanel.emptyData")}
               description={graphPayload?.diagnosticMessage ?? undefined}
             />
@@ -1181,7 +1181,7 @@ export function LightRagExplorerPage({
                       variant="ghost"
                       onClick={() => setSelectedGraphEntityKey(null)}
                     >
-                      <X className="h-3 w-3" aria-hidden="true" />
+                      <X className="aura-icon-xs" aria-hidden="true" />
                     </Button>
                   )}
                 </div>
@@ -1223,7 +1223,7 @@ export function LightRagExplorerPage({
                               x={(from.x + to.x) / 2}
                               y={(from.y + to.y) / 2 - 4}
                               textAnchor="middle"
-                              className="fill-sky-300 text-[10px] font-medium pointer-events-none"
+                              className="fill-sky-300 text-aura-2xs font-medium pointer-events-none"
                             >
                               {truncateLabel(relation.keywords[0], 18)}
                             </text>
@@ -1286,7 +1286,7 @@ export function LightRagExplorerPage({
                           <text
                             y={20}
                             textAnchor="middle"
-                            className="fill-slate-200 text-[10px] font-medium pointer-events-none"
+                            className="fill-slate-200 text-aura-2xs font-medium pointer-events-none"
                           >
                             {truncateLabel(entity.name || entity.id, 18)}
                           </text>
@@ -1315,7 +1315,7 @@ export function LightRagExplorerPage({
                       variant="ghost"
                       onClick={() => setSelectedGraphEntityKey(null)}
                     >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <X className="aura-icon-sm" aria-hidden="true" />
                     </Button>
                   </div>
 
@@ -1347,12 +1347,12 @@ export function LightRagExplorerPage({
                             <div className="flex items-center justify-between gap-2 font-medium text-aura-primary">
                               <span className="truncate">{neighborKey}</span>
                               <ArrowRight
-                                className="h-3 w-3 shrink-0 text-aura-accent"
+                                className="aura-icon-xs shrink-0 text-aura-accent"
                                 aria-hidden="true"
                               />
                             </div>
                             {rel.description && (
-                              <p className="line-clamp-2 text-[11px] text-aura-secondary">
+                              <p className="line-clamp-2 text-aura-xs text-aura-secondary">
                                 {rel.description}
                               </p>
                             )}
@@ -1383,7 +1383,7 @@ export function LightRagExplorerPage({
               aria-label={t("knowledgePanel.searchPlaceholder")}
             />
             <Button type="submit" variant="primary" loading={searching}>
-              <Search className="h-4 w-4" aria-hidden="true" />
+              <Search className="aura-icon-md" aria-hidden="true" />
               {t("knowledgePanel.searchAction")}
             </Button>
           </form>
@@ -1515,7 +1515,7 @@ export function LightRagExplorerPage({
                         <div className="flex flex-wrap items-center gap-1.5 font-semibold text-aura-primary">
                           <span>{rel.source}</span>
                           <ArrowRight
-                            className="h-3.5 w-3.5 text-aura-accent"
+                            className="aura-icon-sm text-aura-accent"
                             aria-hidden="true"
                           />
                           <span>{rel.target}</span>
@@ -1540,7 +1540,7 @@ export function LightRagExplorerPage({
             </div>
           ) : (
             <EmptyState
-              icon={<Search className="h-5 w-5" />}
+              icon={<Search className="aura-icon-lg" />}
               title={t("knowledgePanel.searchPlaceholder")}
             />
           )}

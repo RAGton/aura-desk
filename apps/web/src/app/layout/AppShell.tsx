@@ -66,6 +66,7 @@ import {
 } from "../../lib/ipc";
 import { localizeError } from "../../lib/errors";
 import { useAlertsController } from "../../hooks/useAlertsController";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { usePomodoroController } from "../../hooks/usePomodoroController";
 import { useTasksController } from "../../hooks/useTasksController";
 import {
@@ -887,6 +888,7 @@ export function AppShell() {
       key: "hermes" as const,
       group: "intelligence" as const,
       label: t("nav.hermes"),
+      shortLabel: t("nav.short.hermes"),
       icon: Bot,
       badge: proposals.length > 0 ? proposals.length : undefined,
     },
@@ -894,6 +896,7 @@ export function AppShell() {
       key: "sessions" as const,
       group: "intelligence" as const,
       label: t("nav.sessions"),
+      shortLabel: t("nav.short.sessions"),
       icon: MessageSquareText,
       badge: undefined,
     },
@@ -901,6 +904,7 @@ export function AppShell() {
       key: "hindsight" as const,
       group: "intelligence" as const,
       label: t("nav.hindsight"),
+      shortLabel: t("nav.short.hindsight"),
       icon: Brain,
       badge: undefined,
     },
@@ -908,6 +912,7 @@ export function AppShell() {
       key: "knowledge" as const,
       group: "intelligence" as const,
       label: t("nav.knowledge"),
+      shortLabel: t("nav.short.knowledge"),
       icon: BookOpen,
       badge: undefined,
     },
@@ -915,6 +920,7 @@ export function AppShell() {
       key: "agents" as const,
       group: "intelligence" as const,
       label: t("nav.agents"),
+      shortLabel: t("nav.short.agents"),
       icon: Cpu,
       badge: undefined,
     },
@@ -922,6 +928,7 @@ export function AppShell() {
       key: "dashboard" as const,
       group: "productivity" as const,
       label: t("nav.dashboard"),
+      shortLabel: t("nav.short.dashboard"),
       icon: LayoutDashboard,
       badge: undefined,
     },
@@ -929,6 +936,7 @@ export function AppShell() {
       key: "kanban" as const,
       group: "productivity" as const,
       label: t("nav.kanban"),
+      shortLabel: t("nav.short.kanban"),
       icon: Kanban,
       badge: tasks.length,
     },
@@ -936,6 +944,7 @@ export function AppShell() {
       key: "pomodoro" as const,
       group: "productivity" as const,
       label: t("nav.pomodoro"),
+      shortLabel: t("nav.short.pomodoro"),
       icon: Timer,
       badge: activePomo ? formatClock(timerSecondsLeft) : undefined,
     },
@@ -943,6 +952,7 @@ export function AppShell() {
       key: "reminders" as const,
       group: "productivity" as const,
       label: t("nav.reminders"),
+      shortLabel: t("nav.short.reminders"),
       icon: Bell,
       badge: alerts.length > 0 ? alerts.length : undefined,
     },
@@ -950,6 +960,7 @@ export function AppShell() {
       key: "reports" as const,
       group: "productivity" as const,
       label: t("nav.reports"),
+      shortLabel: t("nav.short.reports"),
       icon: BarChart3,
       badge: undefined,
     },
@@ -957,6 +968,7 @@ export function AppShell() {
       key: "settings" as const,
       group: "system" as const,
       label: t("nav.settings"),
+      shortLabel: t("nav.short.settings"),
       icon: Settings,
       badge: undefined,
     },
@@ -966,6 +978,7 @@ export function AppShell() {
   // behind "More". A silent horizontal scroller used to hide eight of the
   // eleven destinations with no affordance that they existed.
   const MOBILE_PRIMARY_KEYS = new Set(["hermes", "dashboard", "kanban", "pomodoro"]);
+  const isCompactViewport = useMediaQuery("(max-width: 767px)");
   const mobileMoreItems = navItems.filter((item) => !MOBILE_PRIMARY_KEYS.has(item.key));
 
   const renderMobileMoreButton = () => (
@@ -974,9 +987,9 @@ export function AppShell() {
       onClick={() => setMobileNavOpen(true)}
       aria-haspopup="dialog"
       aria-expanded={mobileNavOpen}
-      className="relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[10px] font-semibold text-slate-400 transition-colors duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus hover:text-slate-200 max-md:flex"
+      className="relative hidden max-md:flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-aura-2xs font-semibold text-slate-400 transition-colors duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus hover:text-slate-200"
     >
-      <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <MoreHorizontal className="aura-icon-md shrink-0" aria-hidden="true" />
       <span className="truncate max-w-[64px]">{t("nav.more")}</span>
     </button>
   );
@@ -993,7 +1006,7 @@ export function AppShell() {
           className="aura-shell-bar border-b border-slate-800/40 px-6 flex items-center justify-between gap-2 overflow-x-auto max-md:fixed max-md:bottom-0 max-md:inset-x-0 max-md:z-40 max-md:border-t max-md:border-b-0 max-md:border-aura-border/40 max-md:bg-aura-canvas/95 max-md:backdrop-blur-xl max-md:px-1.5 max-md:py-1.5"
         >
           <div className="flex items-center gap-1 max-md:flex max-md:w-full">
-            {navItems.map(({ key, label, icon: Icon, badge }) => {
+            {navItems.map(({ key, label, shortLabel, icon: Icon, badge }) => {
               const active = selectedNavTab === key;
               const isMobilePrimary = MOBILE_PRIMARY_KEYS.has(key);
               return (
@@ -1010,9 +1023,11 @@ export function AppShell() {
                       : "border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-700"
                   }`}
                 >
-                  <span className="flex items-center gap-2 max-md:min-w-0 max-md:flex-col max-md:gap-0.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate max-md:max-w-full">{label}</span>
+                  <span className="flex items-center gap-2 max-md:min-w-0 max-md:w-full max-md:flex-col max-md:gap-0.5">
+                    <Icon className="aura-icon-md shrink-0" aria-hidden="true" />
+                    <span className="truncate max-md:max-w-full max-md:text-center">
+                      {isCompactViewport ? shortLabel : label}
+                    </span>
                   </span>
                   {badge !== undefined && (
                     <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-aura-xs tabular-nums max-md:hidden">
@@ -1032,7 +1047,7 @@ export function AppShell() {
                 customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
               }`}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <SlidersHorizontal className="aura-icon-sm" aria-hidden="true" />
               {customizingLayout ? t("dashboard.closeCustomizer") : t("dashboard.customizeLayout")}
             </button>
           )}
@@ -1052,7 +1067,7 @@ export function AppShell() {
         }`}
       >
         <div className="flex md:flex-col gap-1 max-md:flex max-md:w-full">
-          {navItems.map(({ key, group, label, icon: Icon, badge }, idx) => {
+          {navItems.map(({ key, group, label, shortLabel, icon: Icon, badge }, idx) => {
             const active = selectedNavTab === key;
             const isMobilePrimary = MOBILE_PRIMARY_KEYS.has(key);
             const showGroupHeader =
@@ -1085,8 +1100,8 @@ export function AppShell() {
                       : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
                   }`}
                 >
-                  <span className="flex items-center gap-2 max-md:min-w-0 max-md:flex-col max-md:gap-0.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="flex items-center gap-2 max-md:min-w-0 max-md:w-full max-md:flex-col max-md:gap-0.5">
+                    <Icon className="aura-icon-md shrink-0" aria-hidden="true" />
                     <span
                       className={
                         iconsOnly
@@ -1094,7 +1109,7 @@ export function AppShell() {
                           : "truncate max-md:max-w-full max-md:text-center"
                       }
                     >
-                      {label}
+                      {isCompactViewport ? shortLabel : label}
                     </span>
                   </span>
                   {badge !== undefined && !iconsOnly && (
@@ -1120,7 +1135,7 @@ export function AppShell() {
               customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
             }`}
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <SlidersHorizontal className="aura-icon-sm" aria-hidden="true" />
             {customizingLayout ? t("dashboard.closeCustomizer") : t("dashboard.customizeLayout")}
           </button>
         )}
@@ -1427,7 +1442,7 @@ export function AppShell() {
               data-testid="app-shell-show-nav"
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
             >
-              <PanelTop className="h-4 w-4" aria-hidden="true" />
+              <PanelTop className="aura-icon-md" aria-hidden="true" />
             </button>
           )}
           <div className="min-w-0">
@@ -1447,11 +1462,11 @@ export function AppShell() {
                   title={t("app.aiCoreInfo")}
                   className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-800/70 text-slate-400 hover:text-sky-300 hover:bg-slate-700/70 transition-colors cursor-pointer"
                 >
-                  <ChevronRight className={`h-3 w-3 transition-transform duration-200 ${coreMenuOpen ? "rotate-90" : ""}`} aria-hidden="true" />
+                  <ChevronRight className={`aura-icon-xs transition-transform duration-200 ${coreMenuOpen ? "rotate-90" : ""}`} aria-hidden="true" />
                 </button>
                 {coreMenuOpen && (
                   <div className="absolute top-7 left-0 z-50 min-w-[220px] rounded-xl border border-slate-700/60 bg-slate-950/90 backdrop-blur-xl shadow-2xl p-3 flex flex-col gap-2">
-                    <Badge variant="success" className="rounded-full px-2.5 py-0.5 text-[11px] w-fit">
+                    <Badge variant="success" className="rounded-full px-2.5 py-0.5 text-aura-xs w-fit">
                       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                       {inTauri ? t("app.connectedTauri") : t("app.connectedBrowser")}
                     </Badge>
@@ -1473,9 +1488,9 @@ export function AppShell() {
             title={t("commandPalette.title")}
             className="inline-flex h-9 items-center gap-2 rounded-xl aura-glass-pill px-3 text-xs font-medium text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <Search className="aura-icon-sm" aria-hidden="true" />
             <span className="hidden sm:inline">{t("commandPalette.button")}</span>
-            <kbd className="hidden sm:inline rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+            <kbd className="hidden sm:inline rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-aura-2xs text-slate-400">
               {t("commandPalette.shortcut")}
             </kbd>
           </button>
@@ -1486,7 +1501,7 @@ export function AppShell() {
             title={t("app.compactMode")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
-            <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
+            <PictureInPicture2 className="aura-icon-md" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -1496,9 +1511,9 @@ export function AppShell() {
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             {isLightTheme ? (
-              <Moon className="h-4 w-4" aria-hidden="true" />
+              <Moon className="aura-icon-md" aria-hidden="true" />
             ) : (
-              <Sun className="h-4 w-4" aria-hidden="true" />
+              <Sun className="aura-icon-md" aria-hidden="true" />
             )}
           </button>
           <button
@@ -1510,9 +1525,9 @@ export function AppShell() {
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             {isSidebar ? (
-              <PanelTop className="h-4 w-4" aria-hidden="true" />
+              <PanelTop className="aura-icon-md" aria-hidden="true" />
             ) : (
-              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+              <PanelLeft className="aura-icon-md" aria-hidden="true" />
             )}
           </button>
           <div className="inline-flex rounded-xl aura-glass-pill p-1">
@@ -1567,9 +1582,9 @@ export function AppShell() {
               {updateState.status === "downloading" ||
               updateState.status === "verifying" ||
               updateState.status === "installing" ? (
-                <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-indigo-300" />
+                <RefreshCw className="aura-icon-md shrink-0 animate-spin text-indigo-300" />
               ) : (
-                <Download className="h-4 w-4 shrink-0 text-indigo-300" />
+                <Download className="aura-icon-md shrink-0 text-indigo-300" />
               )}
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="truncate font-medium">
@@ -1625,7 +1640,7 @@ export function AppShell() {
                 onClick={() => setDismissedUpdateBanner(true)}
                 className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="aura-icon-sm" />
               </button>
             </div>
           </div>
@@ -1673,7 +1688,7 @@ export function AppShell() {
                         : "text-aura-secondary hover:bg-aura-muted/40 hover:text-aura-primary"
                     }`}
                   >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <Icon className="aura-icon-md shrink-0" aria-hidden="true" />
                     <span className="truncate">{label}</span>
                     {badge !== undefined && (
                       <Badge variant="info" className="ml-auto rounded-full px-2 py-0.5 text-aura-xs tabular-nums">

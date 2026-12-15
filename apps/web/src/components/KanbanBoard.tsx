@@ -314,11 +314,11 @@ export function KanbanBoard({
                 </div>
                 <div className="flex items-center gap-1.5">
                   {totalEstimate > 0 && (
-                    <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-[11px] tabular-nums">
+                    <Badge variant="neutral" className="rounded-full px-2 py-0.5 text-aura-xs tabular-nums">
                       {totalEstimate}m
                     </Badge>
                   )}
-                  <Badge variant="info" className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+                  <Badge variant="info" className="rounded-full px-2 py-0.5 text-aura-xs font-semibold tabular-nums">
                     {colTasks.length}
                   </Badge>
                 </div>
@@ -414,7 +414,7 @@ export function KanbanBoard({
           <div className="text-xs font-bold text-slate-100 truncate">
             {dragSession.task.title}
           </div>
-          <div className="text-[11px] text-aura-accent">{t("kanban.holdingToDrag")}</div>
+          <div className="text-aura-xs text-aura-accent">{t("kanban.holdingToDrag")}</div>
         </div>
       )}
     </>

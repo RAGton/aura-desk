@@ -1197,7 +1197,7 @@ export function HindsightPanelPage({
   return (
     <div className="space-y-5">
       <PageHeader
-        icon={<Brain className="h-5 w-5" aria-hidden="true" />}
+        icon={<Brain className="aura-icon-lg" aria-hidden="true" />}
         title={t("hindsightPanel.title")}
         subtitle={t("hindsightPanel.subtitle")}
         actions={
@@ -1208,7 +1208,7 @@ export function HindsightPanelPage({
               data-testid="hindsight-create-bank-btn"
               onClick={() => setShowCreateBankForm((v) => !v)}
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <Plus className="aura-icon-sm" aria-hidden="true" />
               {t("hindsightPanel.createBank.button")}
             </Button>
             <Button
@@ -1217,7 +1217,7 @@ export function HindsightPanelPage({
               onClick={handleRefresh}
               loading={loadingBanks}
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw className="aura-icon-sm" aria-hidden="true" />
               {t("hindsightPanel.refresh")}
             </Button>
           </>
@@ -1233,7 +1233,7 @@ export function HindsightPanelPage({
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-aura-primary">
-              <Database className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+              <Database className="aura-icon-md text-aura-accent" aria-hidden="true" />
               {t("hindsightPanel.createBank.title")}
             </h3>
             <Button
@@ -1242,7 +1242,7 @@ export function HindsightPanelPage({
               type="button"
               onClick={() => setShowCreateBankForm(false)}
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="aura-icon-sm" aria-hidden="true" />
               {t("hindsightPanel.createBank.cancel")}
             </Button>
           </div>
@@ -1350,13 +1350,13 @@ export function HindsightPanelPage({
           </Select>
 
           <Button type="submit" variant="primary" loading={globalSearching}>
-            <Search className="h-4 w-4" aria-hidden="true" />
+            <Search className="aura-icon-md" aria-hidden="true" />
             {t("hindsightPanel.searchButton")}
           </Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-medium text-aura-text-muted">
+          <span className="text-aura-xs font-medium text-aura-text-muted">
             {t("hindsightPanel.searchScopesLabel")}
           </span>
           {GLOBAL_SEARCH_SCOPES.map((scope) => {
@@ -1368,7 +1368,7 @@ export function HindsightPanelPage({
                 aria-pressed={active}
                 data-testid={`hindsight-search-scope-${scope}`}
                 onClick={() => toggleGlobalSearchScope(scope)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                className={`rounded-full border px-2.5 py-0.5 text-aura-xs transition-colors ${
                   active
                     ? "border-aura-accent/60 bg-aura-accent/15 text-aura-primary"
                     : "border-aura-border/40 bg-aura-surface/60 text-aura-text-muted hover:border-aura-accent/40"
@@ -1389,7 +1389,7 @@ export function HindsightPanelPage({
         >
           <div className="flex items-start gap-3">
             <AlertTriangle
-              className="mt-0.5 h-5 w-5 shrink-0 text-aura-warning"
+              className="mt-0.5 aura-icon-lg shrink-0 text-aura-warning"
               aria-hidden="true"
             />
             <div className="space-y-1">
@@ -1410,7 +1410,7 @@ export function HindsightPanelPage({
               onClick={handleRefresh}
               loading={loadingBanks}
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <RefreshCw className="aura-icon-sm" aria-hidden="true" />
               {t("updater.banner.retry")}
             </Button>
             {onOpenSettings && (
@@ -1439,7 +1439,7 @@ export function HindsightPanelPage({
             {/* Health strip: what the daemon reports about itself. */}
             {hindsightStatus && (
               <div
-                className={`rounded-aura-lg aura-glass border p-3 text-[11px] text-aura-primary ${
+                className={`rounded-aura-lg aura-glass border p-3 text-aura-xs text-aura-primary ${
                   hindsightStatus.enabled && hindsightStatus.online
                     ? "border-emerald-400/45"
                     : "border-rose-400/45"
@@ -1466,7 +1466,7 @@ export function HindsightPanelPage({
                       ? t("hindsightPanel.health.online")
                       : t("hindsightPanel.health.offline")}
                   </span>
-                  <span className="font-mono text-[10px] text-aura-text-muted">
+                  <span className="font-mono text-aura-2xs text-aura-text-muted">
                     {hindsightStatus.enabled && hindsightStatus.online ? hindsightStatus.banks.length : 0}{" "}
                     {t("hindsightPanel.health.banks")}
                   </span>
@@ -1492,14 +1492,14 @@ export function HindsightPanelPage({
             <div className="rounded-aura-lg border border-aura-border/40 bg-aura-surface/75 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-aura-secondary">
-                  <Database className="h-3.5 w-3.5 text-aura-accent" aria-hidden="true" />
+                  <Database className="aura-icon-sm text-aura-accent" aria-hidden="true" />
                   {t("hindsightPanel.banksTitle", { count: banks.length })}
                 </h3>
               </div>
 
               {banks.length === 0 ? (
                 <EmptyState
-                  icon={<Database className="h-5 w-5" />}
+                  icon={<Database className="aura-icon-lg" />}
                   title={t("hindsightPanel.offlineSidebarHint")}
                 />
               ) : (
@@ -1547,7 +1547,7 @@ export function HindsightPanelPage({
                                 loading={bankBusyId === bank.id}
                                 disabled={!editingBankName.trim()}
                                 onClick={() => void handleRenameBank()}
-                                className="h-6 rounded-aura-sm px-2 text-[10px]"
+                                className="h-6 rounded-aura-sm px-2 text-aura-2xs"
                               >
                                 {t("common.save", { defaultValue: "Save" })}
                               </Button>
@@ -1559,7 +1559,7 @@ export function HindsightPanelPage({
                                   setEditingBankId(null);
                                   setEditingBankName("");
                                 }}
-                                className="h-6 rounded-aura-sm px-2 text-[10px]"
+                                className="h-6 rounded-aura-sm px-2 text-aura-2xs"
                               >
                                 {t("hindsightPanel.createBank.cancel")}
                               </Button>
@@ -1581,7 +1581,7 @@ export function HindsightPanelPage({
                                 {bank.name || bank.id}
                               </span>
                               {bank.name && bank.name !== bank.id && (
-                                <span className="shrink-0 font-mono text-[10px] text-aura-text-muted">
+                                <span className="shrink-0 font-mono text-aura-2xs text-aura-text-muted">
                                   {bank.id}
                                 </span>
                               )}
@@ -1589,7 +1589,7 @@ export function HindsightPanelPage({
                           </button>
                         )}
 
-                        <div className="mt-2 grid grid-cols-3 gap-1.5 text-[11px]">
+                        <div className="mt-2 grid grid-cols-3 gap-1.5 text-aura-xs">
                           <div className="rounded-aura-sm bg-aura-surface/80 px-2 py-1">
                             <div className="text-aura-text-muted">
                               {t("hindsightPanel.totalNodes")}
@@ -1626,11 +1626,11 @@ export function HindsightPanelPage({
                               setEditingBankId(bank.id);
                               setEditingBankName(bank.name || bank.id);
                             }}
-                            className="inline-flex items-center gap-1 rounded-aura-sm border border-aura-border/50 px-1.5 py-0.5 text-[10px] text-aura-secondary hover:border-aura-accent/60 hover:text-aura-accent transition-colors"
+                            className="inline-flex items-center gap-1 rounded-aura-sm border border-aura-border/50 px-1.5 py-0.5 text-aura-2xs text-aura-secondary hover:border-aura-accent/60 hover:text-aura-accent transition-colors"
                             aria-label={t("hindsightPanel.banks.rename")}
                             title={t("hindsightPanel.banks.rename")}
                           >
-                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            <Pencil className="aura-icon-xs" aria-hidden="true" />
                             {t("hindsightPanel.banks.rename")}
                           </button>
                           <button
@@ -1654,11 +1654,11 @@ export function HindsightPanelPage({
                               );
                             }}
                             disabled={bankBusyId === bank.id}
-                            className="inline-flex items-center gap-1 rounded-aura-sm border border-rose-400/40 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/15 transition-colors disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-aura-sm border border-rose-400/40 px-1.5 py-0.5 text-aura-2xs text-rose-300 hover:bg-rose-500/15 transition-colors disabled:opacity-40"
                             aria-label={t("hindsightPanel.banks.delete")}
                             title={t("hindsightPanel.banks.delete")}
                           >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            <Trash2 className="aura-icon-xs" aria-hidden="true" />
                             {pendingConfirm === `bank:${bank.id}`
                               ? t("hindsightPanel.banks.deleteConfirm")
                               : t("hindsightPanel.banks.delete")}
@@ -1693,7 +1693,7 @@ export function HindsightPanelPage({
                   <div className="space-y-3">
                     <div className="grid grid-cols-3 gap-2 text-xs">
                       <div className="rounded-aura-sm border border-aura-border/30 bg-aura-canvas/50 p-2">
-                        <div className="text-[11px] text-aura-text-muted">
+                        <div className="text-aura-xs text-aura-text-muted">
                           {t("hindsightPanel.totalNodes")}
                         </div>
                         <div className="text-sm font-bold text-aura-primary tabular-nums">
@@ -1701,7 +1701,7 @@ export function HindsightPanelPage({
                         </div>
                       </div>
                       <div className="rounded-aura-sm border border-aura-border/30 bg-aura-canvas/50 p-2">
-                        <div className="text-[11px] text-aura-text-muted">
+                        <div className="text-aura-xs text-aura-text-muted">
                           {t("hindsightPanel.totalLinks")}
                         </div>
                         <div className="text-sm font-bold text-aura-primary tabular-nums">
@@ -1709,7 +1709,7 @@ export function HindsightPanelPage({
                         </div>
                       </div>
                       <div className="rounded-aura-sm border border-aura-border/30 bg-aura-canvas/50 p-2">
-                        <div className="text-[11px] text-aura-text-muted">
+                        <div className="text-aura-xs text-aura-text-muted">
                           {t("hindsightPanel.totalDocs")}
                         </div>
                         <div className="text-sm font-bold text-aura-primary tabular-nums">
@@ -1723,7 +1723,7 @@ export function HindsightPanelPage({
                       <button
                         type="button"
                         onClick={() => handleLayerBadgeClick("")}
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        className={`rounded-full border px-2 py-0.5 text-aura-xs font-medium transition-colors ${
                           activeLayerFilter === ""
                             ? "border-aura-accent bg-aura-accent/15 text-aura-accent"
                             : "border-aura-border/50 bg-aura-canvas/40 text-aura-secondary hover:text-aura-primary"
@@ -1739,7 +1739,7 @@ export function HindsightPanelPage({
                             key={layer}
                             type="button"
                             onClick={() => handleLayerBadgeClick(layer)}
-                            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                            className={`rounded-full border px-2 py-0.5 text-aura-xs font-medium transition-colors ${
                               active
                                 ? "border-aura-accent bg-aura-accent text-aura-inverse"
                                 : "border-aura-border/50 bg-aura-canvas/40 text-aura-secondary hover:border-aura-accent/60 hover:text-aura-primary"
@@ -1752,7 +1752,7 @@ export function HindsightPanelPage({
                     </div>
 
                     {/* Operational counters the backend already reports. */}
-                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div className="grid grid-cols-2 gap-2 text-aura-xs">
                       {(
                         [
                           {
@@ -1802,10 +1802,10 @@ export function HindsightPanelPage({
                         graph filter uses. */}
                     {Object.keys(bankStats.linksByLinkType ?? {}).length > 0 && (
                       <div className="rounded-aura-sm border border-aura-border/30 bg-aura-canvas/50 p-2">
-                        <div className="mb-1 text-[11px] text-aura-text-muted">
+                        <div className="mb-1 text-aura-xs text-aura-text-muted">
                           {t("hindsightPanel.stats.linksByType")}
                         </div>
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-aura-secondary">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-aura-xs text-aura-secondary">
                           {Object.entries(bankStats.linksByLinkType).map(
                             ([linkType, count]) => (
                               <span key={linkType} className="tabular-nums">
@@ -1828,7 +1828,7 @@ export function HindsightPanelPage({
                       loading={consolidatingBank}
                       onClick={() => void handleConsolidateBank()}
                     >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <RefreshCw className="aura-icon-sm" aria-hidden="true" />
                       {consolidatingBank
                         ? t("hindsightPanel.consolidating")
                         : t("hindsightPanel.consolidateNow")}
@@ -1864,7 +1864,7 @@ export function HindsightPanelPage({
                     <span>{tab.label}</span>
                     {tab.badge !== undefined && (
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        className={`rounded-full px-1.5 py-0.5 text-aura-2xs font-semibold tabular-nums ${
                           isActive
                             ? "bg-aura-canvas/25 text-aura-inverse"
                             : "bg-aura-muted/50 text-aura-primary"
@@ -1951,7 +1951,7 @@ export function HindsightPanelPage({
                             data-testid="hindsight-clear-memories"
                             onClick={() => setPendingConfirm("clear-memories")}
                           >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Trash2 className="aura-icon-sm" aria-hidden="true" />
                             {t("hindsightPanel.memory.clearAll")}
                           </Button>
                         )}
@@ -1962,7 +1962,7 @@ export function HindsightPanelPage({
                           data-testid="hindsight-retain-btn"
                           onClick={() => setShowRetainForm((v) => !v)}
                         >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Plus className="aura-icon-sm" aria-hidden="true" />
                           {t("hindsightPanel.retainForm.button")}
                         </Button>
                       </div>
@@ -1982,13 +1982,13 @@ export function HindsightPanelPage({
                         className="flex flex-wrap items-center gap-1.5"
                         data-testid="hindsight-tag-filter"
                       >
-                        <span className="text-[11px] text-aura-text-muted">
+                        <span className="text-aura-xs text-aura-text-muted">
                           {t("hindsightPanel.tags.label")}
                         </span>
                         <button
                           type="button"
                           onClick={() => setMemoryTagFilter("")}
-                          className={`rounded-aura-sm px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          className={`rounded-aura-sm px-2 py-0.5 text-aura-xs font-medium transition-colors ${
                             memoryTagFilter === ""
                               ? "bg-aura-accent text-aura-inverse"
                               : "bg-aura-canvas/60 text-aura-secondary hover:text-aura-primary"
@@ -2006,7 +2006,7 @@ export function HindsightPanelPage({
                                 setMemoryTagFilter(active ? "" : tag.tag)
                               }
                               title={tag.tag}
-                              className={`inline-flex items-center gap-1 rounded-aura-sm px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                              className={`inline-flex items-center gap-1 rounded-aura-sm px-2 py-0.5 text-aura-xs font-medium transition-colors ${
                                 active
                                   ? "bg-aura-accent text-aura-inverse"
                                   : "bg-aura-canvas/60 text-aura-secondary hover:text-aura-primary"
@@ -2097,7 +2097,7 @@ export function HindsightPanelPage({
                   >
                     {!selectedBank ? (
                       <EmptyState
-                        icon={<Brain className="h-5 w-5" />}
+                        icon={<Brain className="aura-icon-lg" />}
                         title={t("hindsightPanel.offlineMainHint")}
                       />
                     ) : loadingMemories ? (
@@ -2108,7 +2108,7 @@ export function HindsightPanelPage({
                       </div>
                     ) : memories.length === 0 ? (
                       <EmptyState
-                        icon={<Brain className="h-5 w-5" />}
+                        icon={<Brain className="aura-icon-lg" />}
                         title={t("hindsightPanel.emptyList")}
                       />
                     ) : (
@@ -2136,8 +2136,8 @@ export function HindsightPanelPage({
                                   </Badge>
                                 )}
                               </div>
-                              <span className="flex items-center gap-1 text-[11px] text-aura-text-muted">
-                                <Clock className="h-3 w-3" aria-hidden="true" />
+                              <span className="flex items-center gap-1 text-aura-xs text-aura-text-muted">
+                                <Clock className="aura-icon-xs" aria-hidden="true" />
                                 {formatDate(item.date || item.mentionedAt)}
                               </span>
                             </div>
@@ -2155,7 +2155,7 @@ export function HindsightPanelPage({
                                 ))}
                                 {item.tags.map((tag) => (
                                   <Badge key={tag} variant="neutral">
-                                    <Tag className="h-2.5 w-2.5" aria-hidden="true" />
+                                    <Tag className="aura-icon-2xs" aria-hidden="true" />
                                     {tag}
                                   </Badge>
                                 ))}
@@ -2177,7 +2177,7 @@ export function HindsightPanelPage({
                                 variant="outline"
                                 onClick={() => onOpenInGalaxy?.(selectedBank, item.id)}
                               >
-                                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                                <Sparkles className="aura-icon-sm" aria-hidden="true" />
                                 {t("hindsightPanel.openInGalaxy")}
                               </Button>
                             </div>
@@ -2198,7 +2198,7 @@ export function HindsightPanelPage({
                           variant="ghost"
                           onClick={() => setSelectedMemory(null)}
                         >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <X className="aura-icon-sm" aria-hidden="true" />
                           {t("hindsightPanel.closeDetail")}
                         </Button>
                       </div>
@@ -2287,7 +2287,7 @@ export function HindsightPanelPage({
                                     setMemoryEditorOpen(true);
                                   }}
                                 >
-                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <Pencil className="aura-icon-sm" aria-hidden="true" />
                                   {t("hindsightPanel.memory.edit")}
                                 </Button>
 
@@ -2302,7 +2302,7 @@ export function HindsightPanelPage({
                                     }
                                   >
                                     <Undo2
-                                      className="h-3.5 w-3.5"
+                                      className="aura-icon-sm"
                                       aria-hidden="true"
                                     />
                                     {t("hindsightPanel.memory.restore")}
@@ -2317,7 +2317,7 @@ export function HindsightPanelPage({
                                       void handleToggleMemoryState(false)
                                     }
                                   >
-                                    <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <Ban className="aura-icon-sm" aria-hidden="true" />
                                     {t("hindsightPanel.memory.invalidate")}
                                   </Button>
                                 )}
@@ -2381,7 +2381,7 @@ export function HindsightPanelPage({
                           {selectedMemory.history.length > 0 && (
                             <div className="space-y-2 border-t border-aura-border/40 pt-3">
                               <div className="flex items-center gap-1.5 text-xs font-semibold text-aura-secondary">
-                                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                                <History className="aura-icon-sm" aria-hidden="true" />
                                 {t("hermes.galaxy.historyLabel")}
                               </div>
                               <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
@@ -2394,7 +2394,7 @@ export function HindsightPanelPage({
                                       {entry.action && (
                                         <Badge variant="warning">{entry.action}</Badge>
                                       )}
-                                      <span className="text-[11px] text-aura-text-muted">
+                                      <span className="text-aura-xs text-aura-text-muted">
                                         {formatDate(
                                           entry.changedAt ||
                                             entry.occurredAt ||
@@ -2421,7 +2421,7 @@ export function HindsightPanelPage({
                                 onOpenInGalaxy?.(selectedBank, selectedMemory.id)
                               }
                             >
-                              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Sparkles className="aura-icon-sm" aria-hidden="true" />
                               {t("hindsightPanel.openInGalaxy")}
                             </Button>
                           </div>
@@ -2445,7 +2445,7 @@ export function HindsightPanelPage({
                 >
                   {!selectedBank ? (
                     <EmptyState
-                      icon={<FileText className="h-5 w-5" />}
+                      icon={<FileText className="aura-icon-lg" />}
                       title={t("hindsightPanel.offlineMainHint")}
                     />
                   ) : loadingDocuments ? (
@@ -2455,7 +2455,7 @@ export function HindsightPanelPage({
                     </div>
                   ) : documents.length === 0 ? (
                     <EmptyState
-                      icon={<FileText className="h-5 w-5" />}
+                      icon={<FileText className="aura-icon-lg" />}
                       title={t("hindsightPanel.emptyList")}
                     />
                   ) : (
@@ -2485,7 +2485,7 @@ export function HindsightPanelPage({
                               {doc.context}
                             </p>
                           )}
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-aura-text-muted">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-aura-xs text-aura-text-muted">
                             <span>{formatDate(doc.updatedAt || doc.createdAt)}</span>
                             <span className="tabular-nums">{doc.textLength} ch</span>
                           </div>
@@ -2534,7 +2534,7 @@ export function HindsightPanelPage({
                               }
                             >
                               <Trash2
-                                className="h-3.5 w-3.5 text-aura-danger"
+                                className="aura-icon-sm text-aura-danger"
                                 aria-hidden="true"
                               />
                               {t("hindsightPanel.documents.delete")}
@@ -2545,7 +2545,7 @@ export function HindsightPanelPage({
                           variant="ghost"
                           onClick={() => setSelectedDocument(null)}
                         >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          <X className="aura-icon-sm" aria-hidden="true" />
                           {t("hindsightPanel.closeDetail")}
                         </Button>
                       </div>
@@ -2607,7 +2607,7 @@ export function HindsightPanelPage({
                 >
                   {!selectedBank ? (
                     <EmptyState
-                      icon={<Layers className="h-5 w-5" />}
+                      icon={<Layers className="aura-icon-lg" />}
                       title={t("hindsightPanel.offlineMainHint")}
                     />
                   ) : loadingEntities ? (
@@ -2618,7 +2618,7 @@ export function HindsightPanelPage({
                   ) : entities.length === 0 ? (
                     <div className="col-span-full">
                       <EmptyState
-                        icon={<Layers className="h-5 w-5" />}
+                        icon={<Layers className="aura-icon-lg" />}
                         title={t("hindsightPanel.emptyList")}
                       />
                     </div>
@@ -2647,7 +2647,7 @@ export function HindsightPanelPage({
                             </Badge>
                           </div>
                           {(entity.firstSeen || entity.lastSeen) && (
-                            <div className="text-[11px] text-aura-text-muted">
+                            <div className="text-aura-xs text-aura-text-muted">
                               {formatDate(entity.lastSeen || entity.firstSeen)}
                             </div>
                           )}
@@ -2668,7 +2668,7 @@ export function HindsightPanelPage({
                         variant="ghost"
                         onClick={() => setSelectedEntity(null)}
                       >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <X className="aura-icon-sm" aria-hidden="true" />
                         {t("hindsightPanel.closeDetail")}
                       </Button>
                     </div>
@@ -2710,7 +2710,7 @@ export function HindsightPanelPage({
                                     {obs.text}
                                   </p>
                                   {obs.mentionedAt && (
-                                    <div className="text-[11px] text-aura-text-muted">
+                                    <div className="text-aura-xs text-aura-text-muted">
                                       {formatDate(obs.mentionedAt)}
                                     </div>
                                   )}
@@ -2808,7 +2808,7 @@ export function HindsightPanelPage({
 
                     {/* How much of the graph is on screen, and what the colours mean. */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-aura-border/30 pt-2.5">
-                      <p className="text-[11px] text-aura-muted">
+                      <p className="text-aura-xs text-aura-muted">
                         {t("hindsightPanel.graphLayers.showing", {
                           shown: graphNodes.length,
                           total: graphPayload?.totalUnits ?? 0,
@@ -2822,7 +2822,7 @@ export function HindsightPanelPage({
                             { id: "observation", label: t("hindsightPanel.graphLayers.observation"), dot: "bg-amber-400" },
                           ] as const
                         ).map((layer) => (
-                          <span key={layer.id} className="inline-flex items-center gap-1 text-[10px] text-aura-muted">
+                          <span key={layer.id} className="inline-flex items-center gap-1 text-aura-2xs text-aura-muted">
                             <span className={`h-2 w-2 rounded-full ${layer.dot}`} />
                             {layer.label}
                           </span>
@@ -2834,14 +2834,14 @@ export function HindsightPanelPage({
 
                 {!selectedBank ? (
                   <EmptyState
-                    icon={<Network className="h-5 w-5" />}
+                    icon={<Network className="aura-icon-lg" />}
                     title={t("hindsightPanel.offlineMainHint")}
                   />
                 ) : loadingGraph ? (
                   <Skeleton className="h-[460px]" />
                 ) : graphNodes.length === 0 ? (
                   <EmptyState
-                    icon={<Network className="h-5 w-5" />}
+                    icon={<Network className="aura-icon-lg" />}
                     title={t("hindsightPanel.emptyList")}
                   />
                 ) : (
@@ -2858,7 +2858,7 @@ export function HindsightPanelPage({
                             variant="ghost"
                             onClick={() => setSelectedGraphNodeId(null)}
                           >
-                            <X className="h-3 w-3" aria-hidden="true" />
+                            <X className="aura-icon-xs" aria-hidden="true" />
                             {t("hindsightPanel.closeDetail")}
                           </Button>
                         )}
@@ -2893,7 +2893,7 @@ export function HindsightPanelPage({
                                 </Badge>
                               )}
                               {selectedGraphNode.date && (
-                                <span className="text-[11px] text-aura-text-muted">
+                                <span className="text-aura-xs text-aura-text-muted">
                                   {formatDate(selectedGraphNode.date)}
                                 </span>
                               )}
@@ -2904,7 +2904,7 @@ export function HindsightPanelPage({
                             variant="ghost"
                             onClick={() => setSelectedGraphNodeId(null)}
                           >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            <X className="aura-icon-sm" aria-hidden="true" />
                           </Button>
                         </div>
 
@@ -2977,7 +2977,7 @@ export function HindsightPanelPage({
                               onOpenInGalaxy?.(selectedBank, selectedGraphNode.id)
                             }
                           >
-                            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Sparkles className="aura-icon-sm" aria-hidden="true" />
                             {t("hindsightPanel.openInGalaxy")}
                           </Button>
                         </div>
@@ -3007,7 +3007,7 @@ export function HindsightPanelPage({
                       data-testid="hindsight-new-mental-model-btn"
                       onClick={() => setShowMentalModelForm((v) => !v)}
                     >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Plus className="aura-icon-sm" aria-hidden="true" />
                       {t("hindsightPanel.mentalModelForm.newButton")}
                     </Button>
                   </div>
@@ -3077,7 +3077,7 @@ export function HindsightPanelPage({
 
                 {!selectedBank ? (
                   <EmptyState
-                    icon={<Brain className="h-5 w-5" />}
+                    icon={<Brain className="aura-icon-lg" />}
                     title={t("hindsightPanel.offlineMainHint")}
                   />
                 ) : loadingMentalModels ? (
@@ -3087,7 +3087,7 @@ export function HindsightPanelPage({
                   </div>
                 ) : mentalModels.length === 0 ? (
                   <EmptyState
-                    icon={<Brain className="h-5 w-5" />}
+                    icon={<Brain className="aura-icon-lg" />}
                     title={t("hindsightPanel.emptyList")}
                   />
                 ) : (
@@ -3101,7 +3101,7 @@ export function HindsightPanelPage({
                           <h4 className="text-sm font-semibold text-aura-primary">
                             {model.name}
                           </h4>
-                          <span className="font-mono text-[11px] text-aura-text-muted">
+                          <span className="font-mono text-aura-xs text-aura-text-muted">
                             {model.id}
                           </span>
                         </div>
@@ -3112,7 +3112,7 @@ export function HindsightPanelPage({
                               : t("hindsightPanel.freshBadge")}
                           </Badge>
                           {model.lastRefreshedAt && (
-                            <span className="text-[11px] text-aura-text-muted">
+                            <span className="text-aura-xs text-aura-text-muted">
                               {formatDate(model.lastRefreshedAt)}
                             </span>
                           )}
@@ -3122,7 +3122,7 @@ export function HindsightPanelPage({
                             loading={refreshingModelId === model.id}
                             onClick={() => void handleRefreshMentalModel(model.id)}
                           >
-                            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                            <RefreshCw className="aura-icon-xs" aria-hidden="true" />
                             {refreshingModelId === model.id
                               ? t("hindsightPanel.mentalModelForm.refreshing")
                               : t("hindsightPanel.mentalModelForm.refreshButton")}
@@ -3132,7 +3132,7 @@ export function HindsightPanelPage({
                             variant="ghost"
                             onClick={() => void handleDeleteMentalModel(model.id)}
                           >
-                            <Trash2 className="h-3.5 w-3.5 text-aura-danger" aria-hidden="true" />
+                            <Trash2 className="aura-icon-sm text-aura-danger" aria-hidden="true" />
                             {t("hindsightPanel.mentalModelForm.deleteButton")}
                           </Button>
                         </div>
@@ -3140,7 +3140,7 @@ export function HindsightPanelPage({
 
                       {model.sourceQuery && (
                         <div className="space-y-1">
-                          <div className="text-[11px] font-semibold text-aura-secondary">
+                          <div className="text-aura-xs font-semibold text-aura-secondary">
                             {t("hindsightPanel.mentalModelForm.sourceQueryHeading")}
                           </div>
                           <div className="rounded-aura-sm border border-aura-border/30 bg-aura-canvas/50 px-2.5 py-1.5 font-mono text-xs text-aura-secondary break-words">
@@ -3177,7 +3177,7 @@ export function HindsightPanelPage({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="flex items-center gap-2 text-sm font-semibold text-aura-primary">
-                          <ShieldCheck className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+                          <ShieldCheck className="aura-icon-md text-aura-accent" aria-hidden="true" />
                           {t("hindsightPanel.directives.title")}
                         </h3>
                         <p className="text-xs text-aura-text-muted">
@@ -3191,7 +3191,7 @@ export function HindsightPanelPage({
                           data-testid="hindsight-new-directive-btn"
                           onClick={() => setShowDirectiveForm((v) => !v)}
                         >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Plus className="aura-icon-sm" aria-hidden="true" />
                           {t("hindsightPanel.directives.newButton")}
                         </Button>
                       )}
@@ -3262,7 +3262,7 @@ export function HindsightPanelPage({
                                 variant="ghost"
                                 onClick={() => void handleDeleteDirective(dir.id)}
                               >
-                                <Trash2 className="h-3.5 w-3.5 text-aura-danger" aria-hidden="true" />
+                                <Trash2 className="aura-icon-sm text-aura-danger" aria-hidden="true" />
                                 {t("hindsightPanel.directives.deleteButton")}
                               </Button>
                             </div>
@@ -3282,7 +3282,7 @@ export function HindsightPanelPage({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="flex items-center gap-2 text-sm font-semibold text-aura-primary">
-                          <Activity className="h-4 w-4 text-aura-accent" aria-hidden="true" />
+                          <Activity className="aura-icon-md text-aura-accent" aria-hidden="true" />
                           {t("hindsightPanel.operations.title")}
                         </h3>
                         <p className="text-xs text-aura-text-muted">
@@ -3296,7 +3296,7 @@ export function HindsightPanelPage({
                           loading={consolidatingBank}
                           onClick={() => void handleConsolidateBank()}
                         >
-                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <RefreshCw className="aura-icon-sm" aria-hidden="true" />
                           {t("hindsightPanel.consolidateNow")}
                         </Button>
                       )}
@@ -3331,12 +3331,12 @@ export function HindsightPanelPage({
                                 {op.status}
                               </Badge>
                             </div>
-                            <div className="flex items-center justify-between text-[11px] text-aura-text-muted">
+                            <div className="flex items-center justify-between text-aura-xs text-aura-text-muted">
                               <span className="truncate font-mono">{op.id}</span>
                               <span>{formatDate(op.updatedAt || op.createdAt)}</span>
                             </div>
                             {op.errorMessage && (
-                              <p className="font-mono text-[11px] text-aura-danger break-all">
+                              <p className="font-mono text-aura-xs text-aura-danger break-all">
                                 {op.errorMessage}
                               </p>
                             )}
@@ -3355,7 +3355,7 @@ export function HindsightPanelPage({
                                       void handleOperationAction(op.id, "retry")
                                     }
                                   >
-                                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                                    <RefreshCw className="aura-icon-xs" aria-hidden="true" />
                                     {t("hindsightPanel.operations.retry")}
                                   </Button>
                                 ) : null}
@@ -3370,7 +3370,7 @@ export function HindsightPanelPage({
                                       void handleOperationAction(op.id, "cancel")
                                     }
                                   >
-                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    <Ban className="aura-icon-xs" aria-hidden="true" />
                                     {t("hindsightPanel.operations.cancel")}
                                   </Button>
                                 ) : null}
@@ -3399,7 +3399,7 @@ export function HindsightPanelPage({
 
                 {globalSearchSummary && (
                   <div
-                    className="flex flex-wrap items-center gap-2 text-[11px] text-aura-text-muted"
+                    className="flex flex-wrap items-center gap-2 text-aura-xs text-aura-text-muted"
                     data-testid="hindsight-global-search-summary"
                   >
                     <span>
@@ -3424,7 +3424,7 @@ export function HindsightPanelPage({
                   </div>
                 ) : globalHits.length === 0 ? (
                   <EmptyState
-                    icon={<Search className="h-5 w-5" />}
+                    icon={<Search className="aura-icon-lg" />}
                     title={t("hindsightPanel.emptyList")}
                   />
                 ) : (
@@ -3454,7 +3454,7 @@ export function HindsightPanelPage({
                           )}
                         </div>
                         {hit.date && (
-                          <span className="text-[11px] text-aura-text-muted">
+                          <span className="text-aura-xs text-aura-text-muted">
                             {formatDate(hit.date)}
                           </span>
                         )}
@@ -3491,7 +3491,7 @@ export function HindsightPanelPage({
                           variant="outline"
                           onClick={() => onOpenInGalaxy?.(hit.bankId, hit.id)}
                         >
-                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                          <Sparkles className="aura-icon-sm" aria-hidden="true" />
                           {t("hindsightPanel.openInGalaxy")}
                         </Button>
                       </div>

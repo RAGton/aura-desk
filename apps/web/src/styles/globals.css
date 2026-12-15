@@ -169,22 +169,22 @@ html[data-theme="light"] {
     radial-gradient(ellipse 80% 55% at 10% -5%, rgba(56, 189, 248, 0.20), transparent 62%),
     radial-gradient(ellipse 70% 55% at 92% 0%, rgba(129, 140, 248, 0.18), transparent 58%),
     radial-gradient(ellipse 75% 60% at 50% 105%, rgba(16, 185, 129, 0.12), transparent 62%);
-  --aura-surface: rgba(244, 249, 255, 0.64);
-  --aura-surface-elevated: rgba(250, 253, 255, 0.78);
-  --aura-surface-muted: rgba(235, 244, 255, 0.58);
+  --aura-surface: rgba(255, 255, 255, 0.86);
+  --aura-surface-elevated: rgba(255, 255, 255, 0.94);
+  --aura-surface-muted: rgba(240, 248, 255, 0.78);
   --aura-border: rgba(255, 255, 255, 0.62);
   --aura-specular: rgba(255, 255, 255, 0.94);
   --aura-liquid-gradient: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.74) 0%,
-    rgba(240, 249, 255, 0.58) 50%,
-    rgba(224, 242, 254, 0.66) 100%
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(243, 250, 255, 0.86) 50%,
+    rgba(231, 244, 255, 0.88) 100%
   );
   --aura-liquid-gradient-elevated: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.84) 0%,
-    rgba(240, 249, 255, 0.70) 52%,
-    rgba(224, 242, 254, 0.78) 100%
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(243, 250, 255, 0.92) 52%,
+    rgba(231, 244, 255, 0.94) 100%
   );
   --aura-liquid-rim:
     inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.95),
@@ -940,6 +940,41 @@ html[data-theme="light"] .aura-pyramid-viewport {
 
 .aura-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(var(--aura-accent-rgb, 56 189 248), 0.55);
+}
+
+/* The required marker is drawn, not written: a "*" in the DOM would end up
+   in the label text and change the control's accessible name. */
+.aura-field-required::after {
+  content: "*";
+  margin-left: 0.125rem;
+  color: rgb(var(--status-danger));
+}
+
+/* The icon scale.
+   Every icon in the app takes its size from this ladder instead of from an
+   ad-hoc `h-3.5 w-3.5`. The utilities live in the utilities layer so a
+   deliberate Tailwind override still wins. */
+@layer utilities {
+  .aura-icon-2xs {
+    height: 0.625rem;
+    width: 0.625rem;
+  }
+  .aura-icon-xs {
+    height: 0.75rem;
+    width: 0.75rem;
+  }
+  .aura-icon-sm {
+    height: 0.875rem;
+    width: 0.875rem;
+  }
+  .aura-icon-md {
+    height: 1rem;
+    width: 1rem;
+  }
+  .aura-icon-lg {
+    height: 1.25rem;
+    width: 1.25rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

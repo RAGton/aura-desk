@@ -163,27 +163,27 @@ export function ReminderModal({
         }
       >
         {/* Top Metadata Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-aura-xs">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="neutral" className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+            <Badge variant="neutral" className="rounded-full px-2.5 py-0.5 text-aura-xs font-semibold">
               {kindLabel}
             </Badge>
             <Badge
               variant={alert.severity === "urgent" ? "danger" : "warning"}
-              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              className="rounded-full px-2.5 py-0.5 text-aura-xs font-semibold"
             >
               {severityLabel}
             </Badge>
           </div>
           <div className="flex items-center gap-2 text-slate-400">
             {pendingCount > 1 && (
-              <Badge variant="info" className="rounded-full px-2 py-0.5 text-[11px] font-semibold">
+              <Badge variant="info" className="rounded-full px-2 py-0.5 text-aura-xs font-semibold">
                 {t("reminders.queueBadge", { count: pendingCount })}
               </Badge>
             )}
             {firedAt && (
               <span className="inline-flex items-center gap-1 font-medium text-slate-300">
-                <Clock className="h-3 w-3 text-slate-400" />
+                <Clock className="aura-icon-xs text-slate-400" />
                 {firedAt}
               </span>
             )}
@@ -192,7 +192,7 @@ export function ReminderModal({
 
         {locked && (
           <div className="flex items-start gap-2.5 rounded-xl bg-rose-500/15 px-3.5 py-2.5 ring-1 ring-rose-500/40 text-xs text-rose-200">
-            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
+            <ShieldAlert className="aura-icon-md shrink-0 text-rose-400 mt-0.5" />
             <div>
               <div className="font-bold text-rose-100">{t("reminders.lockTitle")}</div>
               <p className="text-rose-200/90 mt-0.5">{t("reminders.lockBanner")}</p>
@@ -271,7 +271,7 @@ export function ReminderModal({
             onClick={() => void onSnooze(alert.id)}
             className="text-xs font-semibold"
           >
-            <AlarmClock className="h-3.5 w-3.5 text-sky-400" />
+            <AlarmClock className="aura-icon-sm text-sky-400" />
             {t("reminders.snooze")}
           </Button>
           <Button
