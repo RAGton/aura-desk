@@ -42,7 +42,7 @@ describe("AuraChatPanel", () => {
     // The status chrome is collapsed into a single floating menu.
     fireEvent.click(screen.getByTestId("aura-status-menu-btn"));
     await waitFor(() => {
-      expect(screen.getByText(/Hermes CLI offline/i)).toBeInTheDocument();
+      expect(screen.getByText(/Aura CLI offline/i)).toBeInTheDocument();
     });
 
     const input = screen.getByPlaceholderText(/create task: Review sprint backlog/i);
@@ -384,15 +384,15 @@ describe("AuraChatPanel", () => {
     const stage = screen.getByTestId("aura-pyramid-stage");
     const chatPanel = screen.getByTestId("aura-chat-panel");
 
-    expect(stage.className).toContain("h-[36%]");
-    expect(stage.className).toContain("min-h-[220px]");
+    expect(stage.className).toContain("h-[26%]");
+    expect(stage.className).toContain("min-h-[150px]");
     expect(chatPanel.className).toContain("flex-1 min-h-0");
     expect(chatPanel.className).not.toMatch(/(^|\s)h-full(\s|$)/);
 
     fireEvent.click(screen.getByRole("button", { name: /Hide chat/i }));
 
     expect(stage.className).toContain("flex-1");
-    expect(stage.className).not.toContain("h-[36%]");
+    expect(stage.className).not.toContain("h-[26%]");
     expect(chatPanel.className).toContain("h-auto");
   });
 
@@ -402,9 +402,9 @@ describe("AuraChatPanel", () => {
     const chatPanel = screen.getByTestId("aura-chat-panel");
     const composer = screen.getByTestId("aura-chat-composer");
 
-    // Default right dock floats on desktop over full-bleed galaxy
-    expect(chatPanel.className).toContain("lg:absolute");
-    expect(chatPanel.className).toContain("lg:right-0");
+    // Default right dock uses split flex column on desktop (lg:static, lg:order-2)
+    expect(chatPanel.className).toContain("lg:static");
+    expect(chatPanel.className).toContain("lg:order-2");
 
     fireEvent.click(screen.getByTestId("aura-layout-menu-btn"));
     fireEvent.click(screen.getByTestId("aura-transparency-clear"));
@@ -415,8 +415,8 @@ describe("AuraChatPanel", () => {
     fireEvent.click(screen.getByTestId("aura-layout-menu-btn"));
     fireEvent.click(screen.getByTestId("aura-dock-left"));
 
-    expect(chatPanel.className).toContain("lg:absolute");
-    expect(chatPanel.className).toContain("lg:left-0");
+    expect(chatPanel.className).toContain("lg:static");
+    expect(chatPanel.className).toContain("lg:order-1");
     expect(chatPanel.className).toContain("bg-slate-950/25");
     expect(composer.className).toContain("bg-slate-950/20");
   });
@@ -430,20 +430,20 @@ describe("AuraChatPanel", () => {
 
     expect(chatPanel.className).toContain("lg:w-[340px]");
 
-    // Switching to left dock anchors the layout popover inward (left-2) so it never clips under the sidebar
+    // Switching to left dock anchors the layout popover start-aligned so it never clips under the sidebar
     fireEvent.click(screen.getByTestId("aura-layout-menu-btn"));
     fireEvent.click(screen.getByTestId("aura-dock-left"));
     fireEvent.click(screen.getByTestId("aura-layout-menu-btn"));
     const leftPopover = screen.getByTestId("aura-layout-popover");
-    expect(leftPopover.className).toContain("left-2");
-    expect(leftPopover.className).toContain("top-11");
+    expect(leftPopover.className).toContain("left-0");
+    expect(leftPopover.className).toContain("top-full");
 
-    // In prompt-only mode at the bottom, the popover opens upward (bottom-11)
+    // In prompt-only mode at the bottom, the popover opens upward (bottom-full)
     fireEvent.click(screen.getByRole("button", { name: /Hide chat/i }));
     expect(chatPanel.className).toContain("h-auto");
     expect(chatPanel.className).toContain("lg:bottom-4");
     expect(screen.queryByTestId("aura-transcript")).not.toBeInTheDocument();
-    expect(screen.getByTestId("aura-layout-popover").className).toContain("bottom-11");
+    expect(screen.getByTestId("aura-layout-popover").className).toContain("bottom-full");
 
     fireEvent.click(screen.getByTestId("aura-show-transcript-btn"));
     expect(screen.getByTestId("aura-transcript")).toBeInTheDocument();

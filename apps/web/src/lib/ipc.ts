@@ -576,6 +576,7 @@ interface BrowserDbState {
   agentBots?: AgentBotRecord[];
   agentSkills?: AgentSkillRecord[];
   mcpPlugins?: McpPluginRecord[];
+  aiProviders?: ProviderRecord[];
 }
 
 const STORAGE_KEY = "auradesk_browser_db_v1";
@@ -678,6 +679,7 @@ function loadBrowserDb(): BrowserDbState {
         agentBots: Array.isArray(parsed.agentBots) ? parsed.agentBots : undefined,
         agentSkills: Array.isArray(parsed.agentSkills) ? parsed.agentSkills : undefined,
         mcpPlugins: Array.isArray(parsed.mcpPlugins) ? parsed.mcpPlugins : undefined,
+        aiProviders: Array.isArray(parsed.aiProviders) ? parsed.aiProviders : undefined,
       };
     }
   } catch {

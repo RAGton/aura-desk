@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
   AudioLines,
+  Bot,
   Brain,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
+  EyeOff,
   FolderOpen,
   Info,
   Layers,
@@ -37,7 +39,7 @@ import type {
 } from "../../lib/auraTypes";
 
 import { AuraPyramidStation } from "../../components/AuraPyramidStation";
-import { Badge, Button, Input, Switch } from "../../components/ui";
+import { Badge, Button, Popover, Switch, Toast } from "../../components/ui";
 import {
   agentsApi,
   aiApi,
@@ -49,8 +51,10 @@ import {
   hindsightExploreApi,
   isTauriRuntime,
   projectsApi,
+  providersApi,
   raglightApi,
   sessionsApi,
+  settingsApi,
   type AiProviderStatus,
   type ContextInspection,
   type HermesStatus,
@@ -60,8 +64,14 @@ import {
   type HindsightStatus,
   type PersistedChatMessage,
   type Project,
+  type ProviderRecord,
   type RaglightStatus,
 } from "../../lib/ipc";
+import {
+  AuraModelSelector,
+  buildAvailableModelGroups,
+  type AvailableModelOption,
+} from "./AuraModelSelector";
 import {
   extractAgentSummaryReply,
   formatSessionExecutionError,
@@ -91,8 +101,8 @@ import {
   warmAuraSttService,
 } from "./auraSpeechToText";
 import {
+  chatDockOrder,
   chatPanelWidthClass,
-  chatSideOverlayInsetPx,
   chatTransparencyClasses,
   loadChatLayout,
   saveChatLayout,
@@ -283,6 +293,10 @@ export function AuraChatPanel({
     binaryPath: null,
   });
   const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(null);
+  const [registeredProviders, setRegisteredProviders] = useState<ProviderRecord[]>([]);
+  const [switchingModel, setSwitchingModel] = useState(false);
+  const [modelSwitchFeedback, setModelSwitchFeedback] = useState<string | null>(null);
+  const [modelSwitchError, setModelSwitchError] = useState<string | null>(null);
   const [hindsightStatus, setHindsightStatus] = useState<HindsightStatus | null>(null);
   const [hindsightMemories, setHindsightMemories] = useState<HindsightRecallItem[]>([]);
   const [galaxySnapshot, setGalaxySnapshot] = useState<HindsightGalaxySnapshot | null>(null);
@@ -358,31 +372,25 @@ export function AuraChatPanel({
   // Dock position and transparency of the conversation column.
   const [chatLayout, setChatLayout] = useState<AuraChatLayoutSettings>(loadChatLayout);
   const [layoutMenuOpen, setLayoutMenuOpen] = useState(false);
-  const layoutMenuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!layoutMenuOpen) return;
-    const handler = (e: globalThis.MouseEvent) => {
-      if (layoutMenuRef.current && !layoutMenuRef.current.contains(e.target as Node)) {
-        setLayoutMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [layoutMenuOpen]);
+  const [panelHidden, setPanelHidden] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("auradesk_chat_panel_hidden") === "true";
+    } catch {
+      return false;
+    }
+  });
+  const setPanelHiddenPersisted = useCallback((next: boolean) => {
+    setPanelHidden(next);
+    try {
+      localStorage.setItem("auradesk_chat_panel_hidden", next ? "true" : "false");
+    } catch {
+      // ignore storage write errors
+    }
+  }, []);
 
   // Status / actions menu floating over the 3D station.
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
-  const statusMenuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!statusMenuOpen) return;
-    const handler = (e: globalThis.MouseEvent) => {
-      if (statusMenuRef.current && !statusMenuRef.current.contains(e.target as Node)) {
-        setStatusMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [statusMenuOpen]);
   const voicePlayerRef = useRef<AuraAudioPlayer | null>(null);
   const speechQueueRef = useRef<AuraSpeechQueue | null>(null);
   const liveVoiceRef = useRef<AuraLiveVoiceSession | null>(null);
@@ -421,7 +429,7 @@ export function AuraChatPanel({
   }, [stationHudOpen]);
 
   const transcriptRef = useRef<HTMLDivElement | null>(null);
-  const promptInputRef = useRef<HTMLInputElement | null>(null);
+  const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -548,14 +556,24 @@ export function AuraChatPanel({
     if (!player) return null;
 
     const queue = speechQueueRef.current;
-    if (queue) return queue;
+    if (queue) {
+      if (queue.isStopped) {
+        queue.reset();
+      }
+      return queue;
+    }
 
     const created = new AuraSpeechQueue({
       voice: effectiveServiceVoice,
       speed: voiceSettings.speed,
       player,
       onStateChange: (state) => {
-        if (mountedRef.current) setLiveSpeaking(state === "speaking");
+        if (mountedRef.current) {
+          setLiveSpeaking(state === "speaking");
+          if (state === "idle") {
+            setSpeakingMsgId(null);
+          }
+        }
       },
       onError: (error) => {
         if (mountedRef.current) setErrorMsg(localizeVoiceError(error, t));
@@ -606,6 +624,7 @@ export function AuraChatPanel({
 
       const queue = ensureSpeechQueue();
       if (queue) {
+        if (queue.isStopped) queue.reset();
         void voicePlayerRef.current?.resume();
         queue.push(answer);
         void queue.flush();
@@ -646,6 +665,7 @@ export function AuraChatPanel({
 
       const queue = ensureSpeechQueue(true);
       if (queue) {
+        if (queue.isStopped) queue.reset();
         void voicePlayerRef.current?.resume();
         queue.push(answer);
         void queue.flush();
@@ -724,6 +744,7 @@ export function AuraChatPanel({
         currentSessionInfo,
         backendProjectsList,
         backendBotsList,
+        providersList,
       ] = await Promise.all([
         hermesApi.status().catch(() => ({ available: false, binaryPath: null })),
         aiApi?.providerStatus?.()?.catch(() => null) ?? Promise.resolve(null),
@@ -745,10 +766,14 @@ export function AuraChatPanel({
         sessionsApi?.get?.(targetSession)?.catch(() => null) ?? Promise.resolve(null),
         projectsApi?.list?.()?.catch(() => null) ?? Promise.resolve(null),
         agentsApi?.listBots?.()?.catch(() => null) ?? Promise.resolve(null),
+        providersApi?.list?.()?.catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mountedRef.current) return;
       setStatus(hermesInfo);
       if (providerInfo) setAiStatus(providerInfo);
+      if (Array.isArray(providersList)) {
+        setRegisteredProviders(providersList);
+      }
       setHindsightStatus(hindsightInfo ?? null);
       if (Array.isArray(memoriesInfo) && memoriesInfo.length > 0) {
         setHindsightMemories([...memoriesInfo]);
@@ -847,6 +872,68 @@ export function AuraChatPanel({
     return projectsState.projects.find((p) => p.id === pid) ?? null;
   }, [activeSessionId, projectsState]);
 
+  const effectiveProvider =
+    activeSession?.provider?.trim() || aiStatus?.activeProvider?.trim() || "";
+  const effectiveModel =
+    activeSession?.model?.trim() || aiStatus?.model?.trim() || "";
+  const isModelSwitchLocked = sending || messages.some((m) => m.streaming);
+  const modelGroups = useMemo(
+    () => buildAvailableModelGroups(registeredProviders, aiStatus, activeSession),
+    [registeredProviders, aiStatus, activeSession]
+  );
+
+  const handleSelectModel = useCallback(
+    async (option: AvailableModelOption) => {
+      if (isModelSwitchLocked || switchingModel) return;
+      if (option.providerKind === effectiveProvider && option.model === effectiveModel) {
+        return;
+      }
+
+      setSwitchingModel(true);
+      setModelSwitchError(null);
+      setModelSwitchFeedback(null);
+      try {
+        if (activeSessionId && sessionsApi?.update) {
+          await sessionsApi.update(activeSessionId, {
+            provider: option.providerKind,
+            model: option.model,
+          });
+        }
+        if (option.providerId && providersApi?.setActive) {
+          await providersApi.setActive(option.providerId);
+        }
+        if (settingsApi?.set) {
+          await settingsApi.set("ai.provider", option.providerKind);
+          await settingsApi.set("ai.model", option.model);
+        }
+        await loadData();
+        if (mountedRef.current) {
+          setModelSwitchFeedback(t("hermes.modelSelector.switched", { model: option.model }));
+          window.setTimeout(() => {
+            if (mountedRef.current) setModelSwitchFeedback(null);
+          }, 2400);
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setModelSwitchError(
+            err instanceof Error ? err.message : t("hermes.modelSelector.switchError")
+          );
+        }
+      } finally {
+        if (mountedRef.current) setSwitchingModel(false);
+      }
+    },
+    [
+      activeSessionId,
+      effectiveModel,
+      effectiveProvider,
+      isModelSwitchLocked,
+      loadData,
+      switchingModel,
+      t,
+    ]
+  );
+
   const handleSelectSession = useCallback(
     (sessionId: string) => {
       if (!sessionId) return;
@@ -854,6 +941,7 @@ export function AuraChatPanel({
         setShowTranscript(true);
         return;
       }
+      stopSpeechSynthesis();
       historyLoadedRef.current = false;
       loadedSessionRef.current = sessionId;
       setInternalSessionId(sessionId);
@@ -867,6 +955,7 @@ export function AuraChatPanel({
   const activateCreatedSession = useCallback(
     async (created: ChatSession, localProjectId: string | null = null) => {
       if (!mountedRef.current) return;
+      stopSpeechSynthesis();
       if (localProjectId) {
         setProjectsState((prev) => {
           const next = assignSessionToProject(prev, created.id, localProjectId);
@@ -992,6 +1081,54 @@ export function AuraChatPanel({
     });
     setSelectedProjectFilter((prev) => (prev === projectId ? null : prev));
   }, []);
+
+  const handleRenameSession = useCallback(
+    async (sessionId: string, newTitle: string) => {
+      const clean = newTitle.trim();
+      if (!clean || !sessionsApi?.rename) return;
+      try {
+        const updated = await sessionsApi.rename(sessionId, clean);
+        if (!mountedRef.current) return;
+        setSessions((prev) => prev.map((s) => (s.id === sessionId ? updated : s)));
+        if (persistedActiveSession?.id === sessionId) {
+          setPersistedActiveSession(updated);
+        }
+        if (sessionId === activeSessionId) {
+          onSessionChange?.(sessionId);
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setErrorMsg(formatSessionExecutionError(err));
+        }
+      }
+    },
+    [activeSessionId, onSessionChange, persistedActiveSession?.id]
+  );
+
+  const handleArchiveSession = useCallback(
+    async (sessionId: string) => {
+      if (!sessionsApi?.setStatus) return;
+      try {
+        await sessionsApi.setStatus(sessionId, "archived");
+        if (!mountedRef.current) return;
+        const remaining = sessions.filter((s) => s.id !== sessionId);
+        setSessions(remaining);
+        if (sessionId === activeSessionId) {
+          stopSpeechSynthesis();
+          if (remaining.length > 0) {
+            handleSelectSession(remaining[0].id);
+          } else {
+            await handleNewSession(null);
+          }
+        }
+      } catch (err) {
+        if (mountedRef.current) {
+          setErrorMsg(formatSessionExecutionError(err));
+        }
+      }
+    },
+    [activeSessionId, handleNewSession, handleSelectSession, sessions, stopSpeechSynthesis]
+  );
 
   const handleAssignSessionProject = useCallback(
     (sessionId: string, projectId: string | null) => {
@@ -1126,8 +1263,30 @@ export function AuraChatPanel({
   }, [stopAudioTracks, stopSpeechRecognition, stopSpeechSynthesis]);
 
   useEffect(() => {
+    if (!(sidebarOpen && showTranscript)) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && typeof window !== "undefined" && window.innerWidth < 1280) {
+        event.preventDefault();
+        setSidebarOpenPersisted(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen, showTranscript, setSidebarOpenPersisted]);
+
+  useLayoutEffect(() => {
+    const el = promptInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const maxHeight = 192; // ~8 lines
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${Math.max(36, nextHeight)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [prompt]);
+
+  useEffect(() => {
     if ((transcribing || liveMode) && promptInputRef.current) {
-      promptInputRef.current.scrollLeft = promptInputRef.current.scrollWidth;
+      promptInputRef.current.scrollTop = promptInputRef.current.scrollHeight;
     }
   }, [prompt, transcribing, liveMode]);
 
@@ -1202,6 +1361,10 @@ export function AuraChatPanel({
       setFeedback(null);
       setShowTranscript(true);
       setPulseTick((c) => c + 1);
+      if (liveModeRef.current || voiceSettings.autoSpeak) {
+        void voicePlayerRef.current?.resume();
+        ensureSpeechQueue();
+      }
 
       // Fire background Hindsight recall + optional RAGLight query immediately to light up 3D pulses
       // (skip unscoped global recall when session has an isolated project/bot binding)
@@ -1250,6 +1413,9 @@ export function AuraChatPanel({
           const summary = await agentsApi.runWithModel({
             goal: raw,
             sessionId: activeSessionId,
+            ...(activeSession?.model && activeSession.model !== "offline"
+              ? { model: activeSession.model }
+              : {}),
             projectId: activeSession?.projectId ?? null,
             botRef: activeSession?.botId ?? null,
           });
@@ -1281,9 +1447,10 @@ export function AuraChatPanel({
           ]);
           if (
             (liveModeRef.current || voiceSettings.autoSpeak) &&
-            assistantText &&
-            !isTauriRuntime()
+            assistantText
           ) {
+            // `agents_run_with_model` returns the full reply synchronously (no
+            // `auradesk://hermes-stream` events), so speak it here in both web and Tauri.
             speakReply(assistantText);
           }
           await loadData();
@@ -1425,12 +1592,11 @@ export function AuraChatPanel({
     await sendPromptRef.current(text);
   }, [editingText, editingMessageId, settleRunningStream]);
 
+  const submitPromptRef = useRef<() => void>(() => {});
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (dictationActiveRef.current) {
-      void stopLiveDictation(false);
-    }
-    void sendPrompt();
+    submitPromptRef.current();
   };
 
   /**
@@ -1440,14 +1606,35 @@ export function AuraChatPanel({
    * ↓ restores whatever was being typed before the first ↑.
    */
   const handlePromptKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
+    (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.nativeEvent.isComposing
+      ) {
+        event.preventDefault();
+        if (!prompt.trim() || sending) return;
+        submitPromptRef.current();
+        return;
+      }
+
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       const list = promptHistory;
       if (list.length === 0) return;
-      event.preventDefault();
 
-      const current = historyIndexRef.current;
+      const target = event.currentTarget;
+      const selectionStart = target.selectionStart ?? 0;
+      const selectionEnd = target.selectionEnd ?? prompt.length;
+      const isNavigatingHistory = historyIndexRef.current !== null;
+
       if (event.key === "ArrowUp") {
+        const onFirstLine = !prompt.slice(0, selectionStart).includes("\n");
+        if (!isNavigatingHistory && !onFirstLine) return;
+        event.preventDefault();
+        const current = historyIndexRef.current;
         if (current === null) {
           historyDraftRef.current = prompt;
           const next = list.length - 1;
@@ -1463,7 +1650,11 @@ export function AuraChatPanel({
         return;
       }
 
+      const current = historyIndexRef.current;
       if (current === null) return;
+      const onLastLine = !prompt.slice(selectionEnd).includes("\n");
+      if (!onLastLine) return;
+      event.preventDefault();
       if (current < list.length - 1) {
         const next = current + 1;
         historyIndexRef.current = next;
@@ -1475,7 +1666,7 @@ export function AuraChatPanel({
         setPrompt(historyDraftRef.current);
       }
     },
-    [prompt, promptHistory]
+    [prompt, promptHistory, sending]
   );
 
   const stopAndSaveWavCapture = useCallback(
@@ -1986,13 +2177,16 @@ export function AuraChatPanel({
   ]);
 
   const transparency = chatTransparencyClasses(chatLayout.transparency);
+  submitPromptRef.current = () => {
+    if (dictationActiveRef.current) {
+      void stopLiveDictation(false);
+    }
+    void sendPrompt();
+  };
   const compactHeader = !showTranscript || chatLayout.size === "compact";
   const sidebarVisible = sidebarOpen && showTranscript;
-  const sideInsetPx = showTranscript
-    ? chatSideOverlayInsetPx(chatLayout.size, sidebarVisible)
-    : 0;
-  const hudInsetLeftPx = chatLayout.dock === "left" ? sideInsetPx : 0;
-  const hudInsetRightPx = chatLayout.dock === "right" ? sideInsetPx : 0;
+  const hudInsetLeftPx = 0;
+  const hudInsetRightPx = 0;
   const panelWidthClass = chatPanelWidthClass(
     chatLayout.dock,
     chatLayout.size,
@@ -2025,10 +2219,12 @@ export function AuraChatPanel({
       <div
         data-testid="aura-pyramid-stage"
         className={`relative w-full overflow-hidden flex flex-col ${
-          chatLayout.dock === "center"
+          panelHidden || chatLayout.dock === "center"
             ? "flex-1 h-full min-h-0 lg:order-1"
             : showTranscript
-              ? "flex-none h-[36%] min-h-[220px] max-h-[360px] lg:flex-1 lg:h-full lg:min-h-0 lg:max-h-none lg:order-1"
+              ? `flex-none h-[26%] min-h-[150px] max-h-[220px] lg:flex-1 lg:w-auto lg:min-w-0 lg:h-full lg:min-h-0 lg:max-h-none ${
+                  chatDockOrder(chatLayout.dock) === "chat-first" ? "lg:order-2" : "lg:order-1"
+                }`
               : "flex-1 min-h-[240px] lg:h-full lg:min-h-0 lg:order-1"
         }`}
       >
@@ -2045,6 +2241,14 @@ export function AuraChatPanel({
           speaking={liveSpeaking}
           thinking={sending || messages.some((m) => m.streaming)}
           listening={prompt.trim().length > 0 || recording || liveMode || transcribing}
+          processing={sending}
+          hasError={Boolean(errorMsg)}
+          getAudioAmplitude={() => voicePlayerRef.current?.getAmplitude() ?? 0}
+          activeModels={
+            effectiveProvider && effectiveModel && (aiStatus?.ready || registeredProviders.some((p) => p.enabled))
+              ? [{ provider: effectiveProvider, model: effectiveModel }]
+              : []
+          }
           expanded={pyramidExpanded}
           onExpandedChange={setPyramidExpanded}
           onOpenSettings={onOpenSettings}
@@ -2059,124 +2263,148 @@ export function AuraChatPanel({
           style={{ "--aura-hud-inset-l": `${hudInsetLeftPx}px` } as CSSProperties}
           className="aura-galaxy-chrome-scope pointer-events-none absolute bottom-2 left-2 lg:bottom-4 lg:left-[calc(1rem+var(--aura-hud-inset-l,0px))] z-10"
         >
-          <div className="pointer-events-auto relative" ref={statusMenuRef}>
-            <button
-              type="button"
-              data-testid="aura-status-menu-btn"
-              onClick={() => setStatusMenuOpen((v) => !v)}
-              aria-label={t("hermes.statusMenu")}
-              title={t("hermes.statusMenu")}
-              aria-expanded={statusMenuOpen}
-              className="relative inline-flex h-7 w-7 items-center justify-center rounded-full border border-sky-400/30 bg-slate-950/70 backdrop-blur-md text-sky-300 transition-colors hover:border-sky-400/60 hover:text-sky-200"
+          <div className="pointer-events-auto relative">
+            <Popover
+              open={statusMenuOpen}
+              onOpenChange={setStatusMenuOpen}
+              side="top"
+              align="start"
+              ariaLabel={t("hermes.statusMenu")}
+              panelClassName="w-72 border-sky-400/25 bg-slate-950/95 flex flex-col gap-2"
+              trigger={
+                <button
+                  type="button"
+                  data-testid="aura-status-menu-btn"
+                  onClick={() => setStatusMenuOpen((v) => !v)}
+                  aria-label={t("hermes.statusMenu")}
+                  title={t("hermes.statusMenu")}
+                  aria-expanded={statusMenuOpen}
+                  className="relative inline-flex h-7 w-7 items-center justify-center rounded-full border border-sky-400/30 bg-slate-950/70 backdrop-blur-md text-sky-300 transition-colors hover:border-sky-400/60 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+                >
+                  <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                  {(aiStatus?.ready || status.available || messages.length > 0) && (
+                    <span
+                      className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              }
             >
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-              {(aiStatus?.ready || status.available || messages.length > 0) && (
-                <span
-                  className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-testid="aura-new-session-btn"
+                disabled={creatingSession}
+                onClick={() => {
+                  setStatusMenuOpen(false);
+                  void handleNewSession();
+                }}
+                className="h-7 w-full justify-start rounded-lg border border-sky-400/30 bg-slate-900/60 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
+              >
+                <Plus className="h-3 w-3" aria-hidden="true" />
+                {t("hermes.newSession")}
+              </Button>
 
-            {statusMenuOpen && (
-              <div className="absolute bottom-9 left-0 z-50 w-72 rounded-xl border border-sky-400/25 bg-slate-950/95 backdrop-blur-xl shadow-2xl p-2.5 flex flex-col gap-2">
+              {contextInspection && (
+                <button
+                  type="button"
+                  data-testid="aura-context-pill"
+                  onClick={() => {
+                    setStatusMenuOpen(false);
+                    onOpenSessions?.();
+                  }}
+                  className="inline-flex w-full items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/50 px-2.5 py-1.5 text-[11px] text-sky-200 hover:border-sky-400/50 cursor-pointer"
+                >
+                  <Layers className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                  <span>{t("hermes.contextPill", { pct: contextInspection.usagePct })}</span>
+                </button>
+              )}
+
+              {aiStatus && (
+                <Badge
+                  variant={aiStatus.ready ? "info" : "warning"}
+                  className="w-full justify-start rounded-lg bg-slate-900/50 px-2 py-1 text-[11px]"
+                >
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  {t("hermes.providerBadge", {
+                    provider: aiStatus.activeProvider,
+                    model: aiStatus.model,
+                  })}
+                </Badge>
+              )}
+
+              <Badge
+                variant={status.available ? "success" : "neutral"}
+                className="w-full justify-start rounded-lg bg-slate-900/50 px-2 py-1 text-[11px]"
+              >
+                <Terminal className="h-3 w-3" aria-hidden="true" />
+                {status.available
+                  ? t("hermes.cliOnline", { path: status.binaryPath ?? "hermes" })
+                  : t("hermes.cliOffline")}
+              </Badge>
+
+              {status.available && (
+                <label className="inline-flex w-full items-center gap-2 rounded-lg border border-sky-400/15 bg-slate-900/50 px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer">
+                  <Switch
+                    checked={useCli}
+                    onCheckedChange={setUseCli}
+                    aria-label={t("hermes.useCliLabel")}
+                  />
+                  <span>{t("hermes.useCliLabel")}</span>
+                </label>
+              )}
+
+              {messages.length > 0 && (
                 <Button
                   type="button"
                   size="sm"
-                  variant="secondary"
-                  data-testid="aura-new-session-btn"
-                  disabled={creatingSession}
-                  onClick={() => {
-                    setStatusMenuOpen(false);
-                    void handleNewSession();
-                  }}
-                  className="h-7 w-full justify-start rounded-lg border border-sky-400/30 bg-slate-900/60 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
+                  variant="ghost"
+                  aria-expanded={showTranscript}
+                  onClick={() => setShowTranscript((v) => !v)}
+                  className="h-7 w-full justify-start rounded-lg border border-sky-400/20 bg-slate-900/50 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
                 >
-                  <Plus className="h-3 w-3" aria-hidden="true" />
-                  {t("hermes.newSession")}
+                  <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                  {t("hermes.voice.toggleTranscript", { count: messages.length })}
                 </Button>
-
-                {contextInspection && (
-                  <button
-                    type="button"
-                    data-testid="aura-context-pill"
-                    onClick={() => {
-                      setStatusMenuOpen(false);
-                      onOpenSessions?.();
-                    }}
-                    className="inline-flex w-full items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/50 px-2.5 py-1.5 text-[11px] text-sky-200 hover:border-sky-400/50 cursor-pointer"
-                  >
-                    <Layers className="h-3 w-3 text-sky-400" aria-hidden="true" />
-                    <span>{t("hermes.contextPill", { pct: contextInspection.usagePct })}</span>
-                  </button>
-                )}
-
-                {aiStatus && (
-                  <Badge
-                    variant={aiStatus.ready ? "info" : "warning"}
-                    className="w-full justify-start rounded-lg bg-slate-900/50 px-2 py-1 text-[11px]"
-                  >
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    {t("hermes.providerBadge", {
-                      provider: aiStatus.activeProvider,
-                      model: aiStatus.model,
-                    })}
-                  </Badge>
-                )}
-
-                <Badge
-                  variant={status.available ? "success" : "neutral"}
-                  className="w-full justify-start rounded-lg bg-slate-900/50 px-2 py-1 text-[11px]"
-                >
-                  <Terminal className="h-3 w-3" aria-hidden="true" />
-                  {status.available
-                    ? t("hermes.cliOnline", { path: status.binaryPath ?? "hermes" })
-                    : t("hermes.cliOffline")}
-                </Badge>
-
-                {status.available && (
-                  <label className="inline-flex w-full items-center gap-2 rounded-lg border border-sky-400/15 bg-slate-900/50 px-2.5 py-1.5 text-[11px] text-slate-200 cursor-pointer">
-                    <Switch
-                      checked={useCli}
-                      onCheckedChange={setUseCli}
-                      aria-label={t("hermes.useCliLabel")}
-                    />
-                    <span>{t("hermes.useCliLabel")}</span>
-                  </label>
-                )}
-
-                {messages.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-expanded={showTranscript}
-                    onClick={() => setShowTranscript((v) => !v)}
-                    className="h-7 w-full justify-start rounded-lg border border-sky-400/20 bg-slate-900/50 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
-                  >
-                    <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                    {t("hermes.voice.toggleTranscript", { count: messages.length })}
-                  </Button>
-                )}
-              </div>
-            )}
+              )}
+            </Popover>
           </div>
         </div>
       </div>
 
-      {/* Conversation column (floating translucent overlay across left, right, and center on desktop) */}
+      {/* Conversation column (hidden completely in map-only mode, split view, or centered overlay) */}
+      {panelHidden ? (
+        <button
+          type="button"
+          data-testid="aura-restore-panel-btn"
+          onClick={() => setPanelHiddenPersisted(false)}
+          aria-label={t("hermes.showPanel")}
+          title={t("hermes.showPanel")}
+          className="aura-galaxy-chrome-scope fixed bottom-4 right-4 z-30 inline-flex items-center gap-2 rounded-full border border-sky-400/35 bg-slate-950/90 px-3.5 py-2 text-xs font-semibold text-sky-100 shadow-2xl backdrop-blur-xl hover:border-sky-400/60 hover:bg-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+        >
+          <MessageSquare className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+          <span>{t("hermes.showPanel")}</span>
+          {messages.length > 0 && (
+            <Badge variant="neutral" className="h-4 rounded-full px-1.5 py-0 text-[10px] tabular-nums">
+              {messages.length}
+            </Badge>
+          )}
+        </button>
+      ) : (
       <div
         data-testid="aura-chat-panel"
         className={`aura-galaxy-chrome-scope flex flex-row min-h-0 ${transparency.blur} shadow-2xl ${panelWidthClass} ${
           chatLayout.dock === "center"
             ? showTranscript
-              ? `absolute inset-x-0 bottom-0 h-[62%] lg:inset-y-0 lg:h-full left-1/2 -translate-x-1/2 z-30 rounded-none border-t lg:border-t-0 border-x ${transparency.border} ${transparency.container}`
+              ? `absolute inset-x-0 bottom-0 h-[72%] lg:inset-y-12 lg:h-auto lg:max-h-[calc(100%-6rem)] left-1/2 -translate-x-1/2 z-30 rounded-none lg:rounded-2xl border-t lg:border ${transparency.border} ${transparency.container}`
               : `absolute inset-x-0 bottom-0 h-auto lg:bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-none lg:rounded-2xl border-t border-x lg:border ${transparency.border} ${transparency.container}`
             : showTranscript
-              ? `relative z-20 flex-1 min-h-0 border-t lg:border-t-0 lg:absolute lg:inset-y-0 lg:h-full lg:flex-none lg:z-30 ${
-                  chatLayout.dock === "left"
-                    ? "lg:left-0 lg:right-auto lg:border-r"
-                    : "lg:right-0 lg:left-auto lg:border-l"
+              ? `relative z-20 flex-1 min-h-0 border-t lg:border-t-0 lg:static lg:h-full lg:flex-none lg:max-w-[58%] xl:max-w-none ${
+                  chatDockOrder(chatLayout.dock) === "chat-first"
+                    ? "lg:order-1 lg:border-r"
+                    : "lg:order-2 lg:border-l"
                 } ${transparency.border} ${transparency.container}`
               : `relative z-20 flex-none h-auto border-t lg:absolute lg:top-auto lg:bottom-4 lg:z-30 lg:rounded-2xl lg:border ${
                   chatLayout.dock === "left"
@@ -2186,41 +2414,60 @@ export function AuraChatPanel({
         }`}
       >
         {sidebarVisible && (
-          <div className="absolute inset-y-0 left-0 z-40 w-[248px] max-w-[86%] lg:static lg:z-auto lg:w-[208px] xl:w-[224px] lg:max-w-none shrink-0 h-full min-h-0 shadow-2xl lg:shadow-none">
-            <AuraChatSidebar
-              sessions={sessions}
-              activeSessionId={activeSessionId}
-              projectsState={projectsState}
-              selectedProjectFilter={selectedProjectFilter}
-              onSelectProjectFilter={setSelectedProjectFilter}
-              availableBanks={availableBanks}
-              backendProjects={backendProjects}
-              backendBots={backendBots}
-              creatingSession={creatingSession}
-              onSelectSession={handleSelectSession}
-              onNewChat={(pid) => void handleNewSession(pid)}
-              onNewBoundSession={(input) => void handleNewBoundSession(input)}
-              onCreateProject={handleCreateProject}
-              onDeleteProject={handleDeleteProject}
-              onAssignSessionProject={handleAssignSessionProject}
-              onOpenSessions={onOpenSessions}
-              onOpenBank={onOpenHindsightBank}
-              onClose={() => setSidebarOpenPersisted(false)}
-              surfaceClassName={transparency.header}
-              borderClassName={transparency.border}
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setSidebarOpenPersisted(false)}
+              className="absolute inset-0 z-30 bg-slate-950/65 backdrop-blur-xs xl:hidden"
             />
-          </div>
+            <div className="absolute inset-y-0 left-0 z-40 w-[252px] max-w-[85%] xl:static xl:z-auto xl:w-[224px] xl:max-w-none shrink-0 h-full min-h-0 shadow-2xl xl:shadow-none">
+              <AuraChatSidebar
+                sessions={sessions}
+                activeSessionId={activeSessionId}
+                projectsState={projectsState}
+                selectedProjectFilter={selectedProjectFilter}
+                onSelectProjectFilter={setSelectedProjectFilter}
+                availableBanks={availableBanks}
+                backendProjects={backendProjects}
+                backendBots={backendBots}
+                creatingSession={creatingSession}
+                onSelectSession={handleSelectSession}
+                onNewChat={(pid) => void handleNewSession(pid)}
+                onNewBoundSession={(input) => void handleNewBoundSession(input)}
+                onCreateProject={handleCreateProject}
+                onDeleteProject={handleDeleteProject}
+                onAssignSessionProject={handleAssignSessionProject}
+                onRenameSession={handleRenameSession}
+                onArchiveSession={handleArchiveSession}
+                onOpenSessions={onOpenSessions}
+                onOpenBank={onOpenHindsightBank}
+                onClose={() => setSidebarOpenPersisted(false)}
+                surfaceClassName="bg-slate-950/95 xl:bg-slate-950/75"
+                borderClassName={transparency.border}
+              />
+            </div>
+          </>
         )}
+
+        <Toast
+          open={Boolean(modelSwitchFeedback || modelSwitchError)}
+          message={modelSwitchError ?? modelSwitchFeedback ?? ""}
+          variant={modelSwitchError ? "error" : "success"}
+          onClose={() => {
+            setModelSwitchFeedback(null);
+            setModelSwitchError(null);
+          }}
+          className="fixed bottom-4 right-4 z-50"
+        />
 
         <div className="flex-1 min-w-0 flex flex-col min-h-0">
         {/* Header */}
         <div
-          ref={layoutMenuRef}
           className={`relative flex items-center justify-between gap-2 border-b border-sky-400/15 shrink-0 ${
-            compactHeader ? "px-3 py-2" : "px-4 py-3"
+            compactHeader ? "px-3 py-2" : "px-3.5 py-2.5"
           } ${transparency.header}`}
         >
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
             <Button
               type="button"
               size="sm"
@@ -2247,33 +2494,21 @@ export function AuraChatPanel({
             >
               <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
-            <Sparkles className="h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
-            <span className="truncate text-xs font-semibold text-slate-100">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+            <span
+              title={activeSessionDisplayTitle}
+              className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-100"
+            >
               {activeSessionDisplayTitle}
             </span>
-            {activeSessionBindingLabel && (
-              <Badge
-                variant="info"
-                data-testid="aura-session-binding-badge"
-                className="h-4 shrink-0 rounded-full px-1.5 py-0 text-[10px]"
-              >
-                {activeSessionBindingLabel}
-              </Badge>
-            )}
             {messages.length > 0 && (
-              <Badge variant="neutral" className="h-4 shrink-0 rounded-full px-1.5 py-0 text-[10px]">
+              <Badge variant="neutral" className="h-4 shrink-0 rounded-full px-1.5 py-0 text-[10px] tabular-nums">
                 {messages.length}
               </Badge>
             )}
           </div>
 
-          {/* The controls of the header wrap instead of being cut — the
-              panel is much narrower than the window in the four column
-              layout. */}
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-            {/* A fresh conversation, always one click away: it creates a new
-                session id, initialises its context and clears the transcript
-                so no history leaks between sessions. */}
+          <div className="flex shrink-0 items-center gap-0.5">
             <Button
               type="button"
               size="sm"
@@ -2281,114 +2516,36 @@ export function AuraChatPanel({
               data-testid="aura-new-chat-session-btn"
               disabled={creatingSession}
               onClick={() => void handleNewSession()}
-              className="h-7 shrink-0 rounded-full border border-sky-400/30 bg-slate-900/60 px-2.5 text-[11px] text-sky-200 hover:bg-sky-500/15"
+              aria-label={t("hermes.newSession")}
+              title={t("hermes.newSession")}
+              className="h-7 w-7 p-0 shrink-0 rounded-full border border-sky-400/30 bg-slate-900/60 text-sky-200 hover:bg-sky-500/15"
             >
-              <Plus className="h-3 w-3" aria-hidden="true" />
-              {t("hermes.newSession")}
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
 
-            {/* Dock position + transparency + size */}
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              data-testid="aura-layout-menu-btn"
-              onClick={() => setLayoutMenuOpen((v) => !v)}
-              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-              aria-label={t("hermes.chatLayoutMenu")}
-              title={t("hermes.chatLayoutMenu")}
-              aria-expanded={layoutMenuOpen}
-            >
-              <PanelRight className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => setVoiceSettingsOpen(true)}
-              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-              aria-label={t("hermes.openVoiceSettings")}
-              title={t("hermes.openVoiceSettings")}
-            >
-              <Volume2 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                // The transcript is only cleared when the backend confirms it:
-                // otherwise the screen would show an empty conversation while
-                // the messages are still in the database.
-                const previous = messages;
-                void aiApi
-                  ?.chatClear?.(activeSessionId)
-                  .then(() => {
-                    setMessages([]);
-                  })
-                  .catch((err: unknown) => {
-                    setMessages(previous);
-                    setErrorMsg(err instanceof Error ? err.message : String(err));
-                  });
-              }}
-              className={
-                compactHeader
-                  ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-                  : "h-7 shrink-0 rounded-full px-2 text-[11px] text-slate-300 hover:text-white"
+            <Popover
+              open={layoutMenuOpen}
+              onOpenChange={setLayoutMenuOpen}
+              side={showTranscript ? "bottom" : "top"}
+              align={chatLayout.dock === "left" ? "start" : "end"}
+              panelTestId="aura-layout-popover"
+              ariaLabel={t("hermes.chatLayoutMenu")}
+              panelClassName="w-56 border-sky-400/25 bg-slate-950/95 flex flex-col gap-3"
+              trigger={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="aura-layout-menu-btn"
+                  onClick={() => setLayoutMenuOpen((v) => !v)}
+                  className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                  aria-label={t("hermes.chatLayoutMenu")}
+                  title={t("hermes.chatLayoutMenu")}
+                  aria-expanded={layoutMenuOpen}
+                >
+                  <PanelRight className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                </Button>
               }
-              aria-label={t("hermes.clearChat")}
-              title={t("hermes.clearChat")}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className={compactHeader ? "hidden" : "hidden xl:inline"}>
-                {t("hermes.clearChat")}
-              </span>
-            </Button>
-
-            {showTranscript ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setShowTranscript(false)}
-                className={
-                  compactHeader
-                    ? "h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-                    : "h-7 shrink-0 rounded-full px-2 text-[11px] text-slate-300 hover:text-white"
-                }
-                aria-label={t("hermes.voice.hideTranscript")}
-                title={t("hermes.voice.hideTranscript")}
-              >
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className={compactHeader ? "hidden" : "hidden xl:inline"}>
-                  {t("hermes.voice.hideTranscript")}
-                </span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                data-testid="aura-show-transcript-btn"
-                onClick={() => setShowTranscript(true)}
-                className="h-7 w-7 p-0 shrink-0 rounded-full text-sky-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-                aria-label={t("hermes.voice.showTranscript")}
-                title={t("hermes.voice.showTranscript")}
-              >
-                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden">{t("hermes.voice.showTranscript")}</span>
-              </Button>
-            )}
-          </div>
-
-          {layoutMenuOpen && (
-            <div
-              data-testid="aura-layout-popover"
-              className={`absolute z-50 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-sky-400/25 bg-slate-950/95 backdrop-blur-xl shadow-2xl p-2.5 flex flex-col gap-3 ${
-                showTranscript ? "top-11" : "bottom-11"
-              } ${chatLayout.dock === "left" ? "left-2" : "right-2"}`}
             >
               <div className="space-y-1.5">
                 <p className="px-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
@@ -2470,34 +2627,166 @@ export function AuraChatPanel({
                   ))}
                 </div>
               </div>
-            </div>
-          )}
+            </Popover>
+
+            <AuraModelSelector
+              groups={modelGroups}
+              activeProvider={effectiveProvider}
+              activeModel={effectiveModel}
+              compact={compactHeader}
+              disabled={isModelSwitchLocked}
+              switching={switchingModel}
+              feedback={modelSwitchFeedback}
+              error={modelSwitchError}
+              popoverSide={showTranscript ? "bottom" : "top"}
+              popoverAlign={chatLayout.dock === "left" ? "start" : "end"}
+              onSelectModel={handleSelectModel}
+              onOpenSettings={onOpenSettings}
+            />
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setVoiceSettingsOpen(true)}
+              className="h-7 w-7 p-0 text-[11px] text-slate-300 hover:text-white rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+              aria-label={t("hermes.openVoiceSettings")}
+              title={t("hermes.openVoiceSettings")}
+            >
+              <Volume2 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                // The transcript is only cleared when the backend confirms it:
+                // otherwise the screen would show an empty conversation while
+                // the messages are still in the database.
+                const previous = messages;
+                void aiApi
+                  ?.chatClear?.(activeSessionId)
+                  .then(() => {
+                    setMessages([]);
+                  })
+                  .catch((err: unknown) => {
+                    setMessages(previous);
+                    setErrorMsg(err instanceof Error ? err.message : String(err));
+                  });
+              }}
+              className="h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+              aria-label={t("hermes.clearChat")}
+              title={t("hermes.clearChat")}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+
+            {showTranscript ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowTranscript(false)}
+                className="h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                aria-label={t("hermes.voice.hideTranscript")}
+                title={t("hermes.voice.hideTranscript")}
+              >
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-testid="aura-show-transcript-btn"
+                onClick={() => setShowTranscript(true)}
+                className="h-7 w-7 p-0 shrink-0 rounded-full text-sky-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                aria-label={t("hermes.voice.showTranscript")}
+                title={t("hermes.voice.showTranscript")}
+              >
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden">{t("hermes.voice.showTranscript")}</span>
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-testid="aura-hide-panel-btn"
+              onClick={() => setPanelHiddenPersisted(true)}
+              className="h-7 w-7 p-0 shrink-0 rounded-full text-slate-300 hover:text-white [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+              aria-label={t("hermes.hidePanel")}
+              title={t("hermes.hidePanel")}
+            >
+              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
 
-        {/* Active Project + Linked Bank Pill */}
-        {activeSessionProject && showTranscript && (
+        {/* Dedicated Session Binding / Project Context & Execution Status Strip (below header, never collides with buttons) */}
+        {(activeSessionBindingLabel || activeSessionProject || sending || liveSpeaking) && showTranscript && (
           <div
             data-testid="aura-active-project-bar"
-            className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-b border-sky-400/15 bg-slate-950/35 text-[11px] shrink-0"
+            className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-b border-sky-400/15 bg-slate-950/40 text-[11px] shrink-0"
           >
-            <span className="inline-flex items-center gap-1 text-sky-200 font-medium">
-              <FolderOpen className="h-3 w-3 text-sky-400" aria-hidden="true" />
-              <span>{activeSessionProject.name}</span>
-            </span>
-            {activeSessionProject.bankId && (
-              <button
-                type="button"
-                onClick={() => onOpenHindsightBank?.(activeSessionProject.bankId!)}
-                className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20 transition-colors"
+            {sending && (
+              <Badge
+                variant="info"
+                data-testid="aura-execution-status-badge"
+                className="rounded-full px-2 py-0.5 text-[10px]"
               >
-                <Brain className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>{activeSessionProject.bankId}</span>
-              </button>
+                <Loader2 className="h-3 w-3 animate-spin shrink-0" aria-hidden="true" />
+                <span>{t("hermes.statusResponding")}</span>
+              </Badge>
             )}
-            {activeSessionProject.contextNote && (
-              <span className="truncate text-[10px] text-slate-400 max-w-[200px]">
-                {activeSessionProject.contextNote}
-              </span>
+            {!sending && liveSpeaking && (
+              <Badge
+                variant="success"
+                data-testid="aura-execution-status-badge"
+                className="rounded-full px-2 py-0.5 text-[10px]"
+              >
+                <Volume2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{t("hermes.statusSpeaking")}</span>
+              </Badge>
+            )}
+            {activeSessionBindingLabel && (
+              <Badge
+                variant="info"
+                data-testid="aura-session-binding-badge"
+                className="max-w-full rounded-full px-2 py-0.5 text-[10px]"
+              >
+                {activeSession?.scopeKind === "bot" ? (
+                  <Bot className="h-3 w-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <FolderOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">{activeSessionBindingLabel}</span>
+              </Badge>
+            )}
+            {activeSessionProject && (
+              <>
+                <span className="inline-flex items-center gap-1 text-sky-200 font-medium min-w-0">
+                  <FolderOpen className="h-3 w-3 text-sky-400 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{activeSessionProject.name}</span>
+                </span>
+                {activeSessionProject.bankId && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenHindsightBank?.(activeSessionProject.bankId!)}
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] text-cyan-200 hover:bg-cyan-500/20 transition-colors cursor-pointer"
+                  >
+                    <Brain className="h-2.5 w-2.5" aria-hidden="true" />
+                    <span>{activeSessionProject.bankId}</span>
+                  </button>
+                )}
+                {activeSessionProject.contextNote && (
+                  <span className="truncate text-[10px] text-slate-400 max-w-[200px]">
+                    {activeSessionProject.contextNote}
+                  </span>
+                )}
+              </>
             )}
           </div>
         )}
@@ -2777,18 +3066,20 @@ export function AuraChatPanel({
             )}
           </div>
 
-          {/* Jump back to the newest message when the user scrolled up. */}
+          {/* Jump back to the newest message in its own strip so it never occludes message actions. */}
           {!atBottom && (
-            <button
-              type="button"
-              onClick={scrollToLatest}
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-slate-950/90 px-3 py-1 text-[11px] text-sky-200 shadow-lg backdrop-blur-md hover:bg-sky-500/20 transition-colors"
-              aria-label={t("hermes.jumpToLatest")}
-              title={t("hermes.jumpToLatest")}
-            >
-              <ChevronDown className="h-3 w-3" aria-hidden="true" />
-              <span>{t("hermes.jumpToLatest")}</span>
-            </button>
+            <div className="flex justify-center border-t border-sky-400/15 bg-slate-950/75 px-3 py-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={scrollToLatest}
+                className="inline-flex items-center gap-1 rounded-full border border-sky-400/35 bg-slate-900/90 px-3 py-1 text-[11px] text-sky-200 shadow-sm hover:bg-sky-500/20 transition-colors cursor-pointer"
+                aria-label={t("hermes.jumpToLatest")}
+                title={t("hermes.jumpToLatest")}
+              >
+                <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                <span>{t("hermes.jumpToLatest")}</span>
+              </button>
+            </div>
           )}
           </div>
         )}
@@ -2893,10 +3184,10 @@ export function AuraChatPanel({
                 : "border-sky-400/30"
             }`}
           >
-            <Input
+            <textarea
               ref={promptInputRef}
-              containerClassName="w-full"
-              className="border-0 bg-transparent px-2 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus-visible:ring-0"
+              rows={1}
+              className="w-full resize-none border-0 bg-transparent px-2 py-1.5 text-sm leading-6 text-slate-100 placeholder:text-slate-400 focus:outline-none"
               value={prompt}
               onChange={(e) => {
                 // Typing by hand leaves the history — the next ↑ starts over.
@@ -2912,8 +3203,8 @@ export function AuraChatPanel({
               aria-label={t("hermes.chatTitle")}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-sky-400/15">
-              <div className="flex flex-wrap items-center gap-1">
+            <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-sky-400/15">
+              <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <Button
                   type="button"
                   size="sm"
@@ -3123,14 +3414,20 @@ export function AuraChatPanel({
             </div>
           </form>
 
-          {/* The shortcuts are written down, so nobody has to guess them (hidden in prompt-only mode). */}
+          {/* Desktop keyboard shortcuts hint (hidden on mobile). */}
           {showTranscript && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-0.5 text-[10px] text-slate-400">
+            <div className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-0.5 text-[10px] text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <kbd className="rounded border border-slate-700/80 bg-slate-900/70 px-1 font-sans text-[9px] text-slate-400">
                   Enter
                 </kbd>
                 {t("hermes.shortcutSend")}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="rounded border border-slate-700/80 bg-slate-900/70 px-1 font-sans text-[9px] text-slate-400">
+                  Shift+Enter
+                </kbd>
+                {t("hermes.shortcutNewline")}
               </span>
               <span className="inline-flex items-center gap-1">
                 <kbd className="rounded border border-slate-700/80 bg-slate-900/70 px-1 font-sans text-[9px] text-slate-400">
@@ -3155,6 +3452,7 @@ export function AuraChatPanel({
         </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

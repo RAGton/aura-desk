@@ -494,7 +494,10 @@ describe("AppShell tabs", () => {
     await waitFor(() => {
       expect(mockedTasks.list).toHaveBeenCalled();
     });
-    const navButtons = within(screen.getByRole("navigation")).getAllByRole("button");
+    const nav = screen.getByRole("navigation");
+    const navButtons = Array.from(
+      nav.querySelectorAll<HTMLButtonElement>('[data-testid^="nav-item-"]')
+    );
     expect(navButtons[0]).toHaveTextContent(/Aura IA/i);
     expect(navButtons[0]).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("aura-pyramid-station")).toBeInTheDocument();

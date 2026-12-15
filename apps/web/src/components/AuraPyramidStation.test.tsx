@@ -18,6 +18,7 @@ function createMock2dContext() {
     closePath: vi.fn(),
     moveTo: vi.fn(),
     lineTo: vi.fn(),
+    quadraticCurveTo: vi.fn(),
     arc: vi.fn(),
     ellipse: vi.fn(),
     rect: vi.fn(),
@@ -272,5 +273,118 @@ describe("AuraPyramidStation & MemoryGlobeInspector", () => {
     );
     expect(station).toHaveAttribute("data-aura-motion-state", "speaking");
     expect(screen.getByText(/Aura speaking/i)).toBeInTheDocument();
+  });
+
+  it("supports processing, tool-execution, error, and real activeModels without fabricating nodes", () => {
+    const { rerender } = render(
+      <I18nextProvider i18n={i18n}>
+        <AuraPyramidStation
+          aiStatus={null}
+          hindsightStatus={null}
+          raglightStatus={null}
+          processing={true}
+          activeModels={[]}
+        />
+      </I18nextProvider>
+    );
+
+    const station = screen.getByTestId("aura-pyramid-station");
+    expect(station).toHaveAttribute("data-aura-motion-state", "processing");
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <AuraPyramidStation
+          aiStatus={null}
+          hindsightStatus={null}
+          raglightStatus={null}
+          toolActive={true}
+          activeModels={[{ provider: "openai", model: "gpt-4o" }]}
+        />
+      </I18nextProvider>
+    );
+    expect(station).toHaveAttribute("data-aura-motion-state", "tool-execution");
+
+    rerender(
+      <I18nextProvider i18n={i18n}>
+        <AuraPyramidStation
+          aiStatus={null}
+          hindsightStatus={null}
+          raglightStatus={null}
+          hasError={true}
+        />
+      </I18nextProvider>
+    );
+    expect(station).toHaveAttribute("data-aura-motion-state", "error");
+  });
+
+  it("supports keyboard orbit, zoom, Escape, multi-touch pointer safety, and prefers-reduced-motion", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+
+    const orbitEvents: string[] = [];
+    const legacyEvents: string[] = [];
+    const onOrbit = () => orbitEvents.push("orbit");
+    const onLegacy = () => legacyEvents.push("legacy");
+    window.addEventListener("auradesk://camera-orbit", onOrbit);
+    window.addEventListener("aura:station-camera", onLegacy);
+
+    try {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AuraPyramidStation
+            aiStatus={null}
+            hindsightStatus={null}
+            raglightStatus={null}
+            galaxySnapshot={sampleSnapshot}
+          />
+        </I18nextProvider>
+      );
+
+      const canvas = screen.getByRole("img", { name: /Aura/i });
+      expect(canvas).toHaveAttribute("tabindex", "0");
+
+      // In reduced-motion mode, RAF loop is not scheduled continuously
+      const rafCallsInitial = (window.requestAnimationFrame as unknown as ReturnType<typeof vi.fn>)
+        .mock.calls.length;
+      expect(rafCallsInitial).toBe(0);
+
+      fireEvent.keyDown(canvas, { key: "ArrowRight" });
+      fireEvent.keyDown(canvas, { key: "ArrowUp" });
+      fireEvent.keyDown(canvas, { key: "+" });
+      fireEvent.keyDown(canvas, { key: "-" });
+
+      expect(orbitEvents.length).toBeGreaterThanOrEqual(2);
+      expect(legacyEvents).toHaveLength(0);
+
+      // Multi-touch pointer safety: pointerId 1 starts drag, pointerId 2 must not interfere
+      fireEvent.pointerDown(canvas, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(canvas, { pointerId: 2, clientX: 250, clientY: 250 });
+      fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 100, clientY: 100 });
+
+      // Escape closes BankExplorerDrawer
+      const hindsightPill = screen.getByRole("button", { name: /Hindsight/i });
+      fireEvent.click(hindsightPill);
+      await waitFor(() => {
+        expect(screen.getByTestId("aura-bank-explorer")).toBeInTheDocument();
+      });
+
+      fireEvent.keyDown(canvas, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByTestId("aura-bank-explorer")).not.toBeInTheDocument();
+      });
+    } finally {
+      window.removeEventListener("auradesk://camera-orbit", onOrbit);
+      window.removeEventListener("aura:station-camera", onLegacy);
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

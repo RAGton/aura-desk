@@ -178,7 +178,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Proposal Approval Queue */}
-        <section className="lg:col-span-6 glass-panel rounded-aura-lg border border-aura-border/40 bg-aura-surface/70 p-4 flex flex-col gap-4">
+        <section className="lg:col-span-6 rounded-aura-lg border border-aura-border/20 bg-aura-surface p-4 flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-aura-primary flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-aura-warning" aria-hidden="true" />
@@ -321,7 +321,7 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
         </section>
 
         {/* Audit Log (ia_commands) */}
-        <section className="lg:col-span-6 glass-panel rounded-aura-lg border border-aura-border/40 bg-aura-surface/70 p-4 space-y-3">
+        <section className="lg:col-span-6 rounded-aura-lg border border-aura-border/20 bg-aura-surface p-4 space-y-3">
           <div>
             <h3 className="text-sm font-semibold text-aura-primary flex items-center gap-2">
               <History className="h-4 w-4 text-aura-info" aria-hidden="true" />

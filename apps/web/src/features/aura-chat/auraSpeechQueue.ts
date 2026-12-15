@@ -145,14 +145,24 @@ export interface AuraSpeechQueueOptions extends Omit<AuraSynthesisOptions, "voic
 export class AuraSpeechQueue {
   private buffer = "";
   private pending: string[] = [];
-  private busy = false;
+  private drainPromise: Promise<void> | null = null;
   private stopped = false;
   private state: AuraSpeechQueueState = "idle";
 
-  constructor(private readonly options: AuraSpeechQueueOptions) {}
+  constructor(private readonly options: AuraSpeechQueueOptions) {
+    this.options.player.setOnIdle?.(() => {
+      if (!this.drainPromise && this.pending.length === 0 && !this.options.player.isPlaying) {
+        this.setState("idle");
+      }
+    });
+  }
 
   get isSpeaking(): boolean {
     return this.state === "speaking";
+  }
+
+  get isStopped(): boolean {
+    return this.stopped;
   }
 
   private setState(next: AuraSpeechQueueState): void {
@@ -203,37 +213,40 @@ export class AuraSpeechQueue {
     this.setState("idle");
   }
 
-  private async drain(): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      while (this.pending.length > 0 && !this.stopped) {
-        const sentence = this.pending.shift();
-        if (!sentence) continue;
-        this.setState("speaking");
-        try {
-          await synthesizeAuraPcm(
-            sentence,
-            {
-              voice: this.options.voice,
-              speed: this.options.speed,
-              langCode: this.options.langCode,
-              baseUrl: this.options.baseUrl,
-            },
-            (chunk) => this.options.player.play(chunk)
-          );
-        } catch (error) {
-          this.options.onError?.(
-            error instanceof Error ? error : new Error(String(error))
-          );
-        } finally {
-          this.options.player.resetStreamAlignment?.();
-        }
-      }
-    } finally {
-      this.busy = false;
+  private drain(): Promise<void> {
+    if (this.drainPromise) return this.drainPromise;
+    this.drainPromise = this.runDrain().finally(() => {
+      this.drainPromise = null;
       if (this.pending.length === 0 && !this.options.player.isPlaying) {
         this.setState("idle");
+      }
+    });
+    return this.drainPromise;
+  }
+
+  private async runDrain(): Promise<void> {
+    await this.options.player.resume?.();
+    while (this.pending.length > 0 && !this.stopped) {
+      const sentence = this.pending.shift();
+      if (!sentence) continue;
+      this.setState("speaking");
+      try {
+        await synthesizeAuraPcm(
+          sentence,
+          {
+            voice: this.options.voice,
+            speed: this.options.speed,
+            langCode: this.options.langCode,
+            baseUrl: this.options.baseUrl,
+          },
+          (chunk) => this.options.player.play(chunk)
+        );
+      } catch (error) {
+        this.options.onError?.(
+          error instanceof Error ? error : new Error(String(error))
+        );
+      } finally {
+        this.options.player.resetStreamAlignment?.();
       }
     }
   }

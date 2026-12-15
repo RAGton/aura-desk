@@ -162,11 +162,11 @@ export function chatPanelWidthClass(
   if (sidebarOpen) {
     switch (size) {
       case "compact":
-        return "w-full lg:w-[530px]";
+        return "w-full lg:w-[340px] xl:w-[530px]";
       case "wide":
-        return "w-full lg:w-[700px] xl:w-[780px]";
+        return "w-full lg:w-[540px] xl:w-[740px]";
       default:
-        return "w-full lg:w-[600px] xl:w-[680px]";
+        return "w-full lg:w-[440px] xl:w-[640px]";
     }
   }
   switch (size) {

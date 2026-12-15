@@ -1,11 +1,17 @@
 export { Badge, badgeVariants, type BadgeProps } from "./Badge";
 export { Button, buttonVariants, type ButtonProps } from "./Button";
+export { ConfirmButton, type ConfirmButtonProps } from "./ConfirmButton";
 export { Dialog, type DialogProps } from "./Dialog";
+export { Drawer, type DrawerProps } from "./Drawer";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Input, type InputProps } from "./Input";
 export { PageHeader, type PageHeaderProps } from "./PageHeader";
+export { Popover, type PopoverProps } from "./Popover";
 export { Select, type SelectProps } from "./Select";
 export { Skeleton, type SkeletonProps } from "./Skeleton";
+export { StatTile, type StatTileAccent, type StatTileProps } from "./StatTile";
+export { Surface, surfaceVariants, type SurfaceProps } from "./Surface";
 export { Switch, type SwitchProps } from "./Switch";
+export { Tabs, type TabItem, type TabsProps } from "./Tabs";
 export { Textarea, type TextareaProps } from "./Textarea";
 export { Toast, type ToastProps, type ToastVariant } from "./Toast";

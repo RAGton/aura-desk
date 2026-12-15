@@ -236,12 +236,33 @@ export function AuraVoiceSettingsModal({
     }
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const serviceReady = status?.serviceReady ?? false;
 
   return (
-    <div className="aura-galaxy-chrome-scope fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("hermes.voiceConfigTitle")}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="aura-galaxy-chrome-scope fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4"
+    >
       <div className="w-full max-w-md rounded-2xl border border-sky-400/30 bg-slate-950/90 backdrop-blur-2xl p-5 shadow-2xl shadow-sky-950/50 space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sky-400/20 pb-3">

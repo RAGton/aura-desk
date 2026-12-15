@@ -108,5 +108,56 @@ describe("AuraSpeechQueue", () => {
     queue.stop();
 
     expect(player.stop).toHaveBeenCalled();
+    expect(queue.isStopped).toBe(true);
+  });
+
+  it("resumes speaking cleanly after stop() followed by reset()", async () => {
+    const player = createPlayerStub();
+    synthesizeMock.mockClear();
+
+    const queue = new AuraSpeechQueue({ voice: "pf_dora", speed: 1, player });
+    queue.stop();
+    expect(queue.isStopped).toBe(true);
+
+    queue.reset();
+    expect(queue.isStopped).toBe(false);
+    queue.push("Voltou a falar.");
+    await queue.flush();
+
+    expect(synthesizeMock).toHaveBeenCalledTimes(1);
+    expect((synthesizeMock.mock.calls[0] as unknown[])[0]).toBe("Voltou a falar.");
+    expect(player.played).toHaveLength(1);
+  });
+
+  it("transitions back to idle via player onIdle callback after playback completes", async () => {
+    let idleCb: (() => void) | null = null;
+    let playing = true;
+    const player = {
+      ...createPlayerStub(),
+      get isPlaying() {
+        return playing;
+      },
+      setOnIdle: vi.fn((cb: (() => void) | null) => {
+        idleCb = cb;
+      }),
+    } as unknown as AuraAudioPlayer;
+
+    const states: string[] = [];
+    const queue = new AuraSpeechQueue({
+      voice: "pf_dora",
+      speed: 1,
+      player,
+      onStateChange: (s) => states.push(s),
+    });
+
+    queue.push("Frase final.");
+    await queue.flush();
+    expect(states).toContain("speaking");
+    expect(queue.isSpeaking).toBe(true);
+
+    playing = false;
+    (idleCb as (() => void) | null)?.();
+    expect(queue.isSpeaking).toBe(false);
+    expect(states[states.length - 1]).toBe("idle");
   });
 });

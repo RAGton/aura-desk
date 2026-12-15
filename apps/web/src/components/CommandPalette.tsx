@@ -4,9 +4,13 @@ import {
   BarChart3,
   Bell,
   BellOff,
+  BookOpen,
   Bot,
+  Brain,
+  Cpu,
   Kanban,
   LayoutDashboard,
+  MessageSquareText,
   Moon,
   PictureInPicture2,
   Play,
@@ -20,12 +24,16 @@ import { Badge } from "@/components/ui";
 import type { Task } from "@/lib/ipc";
 
 export type CommandTabKey =
+  | "hermes"
   | "dashboard"
   | "kanban"
   | "pomodoro"
   | "reminders"
   | "reports"
-  | "hermes"
+  | "sessions"
+  | "hindsight"
+  | "knowledge"
+  | "agents"
   | "settings";
 
 export interface CommandPaletteProps {
@@ -150,6 +158,38 @@ export function CommandPalette({
         keywords: "hermes ia ai chat propostas audit",
         icon: Bot,
         onRun: () => onSelectTab("hermes"),
+      },
+      {
+        id: "nav-sessions",
+        group: "navigation",
+        label: t("nav.sessions"),
+        keywords: "sessions sessoes historico chat conversa",
+        icon: MessageSquareText,
+        onRun: () => onSelectTab("sessions"),
+      },
+      {
+        id: "nav-hindsight",
+        group: "navigation",
+        label: t("nav.hindsight"),
+        keywords: "hindsight memoria memory banco fatos grafo",
+        icon: Brain,
+        onRun: () => onSelectTab("hindsight"),
+      },
+      {
+        id: "nav-knowledge",
+        group: "navigation",
+        label: t("nav.knowledge"),
+        keywords: "knowledge conhecimento lightrag docs wiki",
+        icon: BookOpen,
+        onRun: () => onSelectTab("knowledge"),
+      },
+      {
+        id: "nav-agents",
+        group: "navigation",
+        label: t("nav.agents"),
+        keywords: "agents agentes nexora orchestrator subagentes",
+        icon: Cpu,
+        onRun: () => onSelectTab("agents"),
       },
       {
         id: "nav-settings",
@@ -303,7 +343,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-aura-backdrop/75 p-4 pt-16 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-aura-overlay/75 p-4 pt-16 backdrop-blur-sm"
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -315,10 +355,10 @@ export function CommandPalette({
         aria-modal="true"
         aria-label={t("commandPalette.title")}
         data-testid="command-palette"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-aura-border bg-aura-overlay/95 shadow-2xl backdrop-blur-xl"
+        className="w-full max-w-xl overflow-hidden rounded-aura-xl border border-aura-border/25 bg-aura-surface/95 shadow-aura-elevated backdrop-blur-xl"
       >
-        <div className="flex items-center gap-3 border-b border-aura-border px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-aura-border/20 px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-aura-text-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -354,7 +394,7 @@ export function CommandPalette({
             }}
             placeholder={t("commandPalette.placeholder")}
             aria-label={t("commandPalette.placeholder")}
-            className="w-full bg-transparent text-sm text-aura-primary placeholder:text-slate-500 focus:outline-none"
+            className="w-full bg-transparent text-sm text-aura-primary placeholder:text-aura-text-muted focus:outline-none"
           />
           <Badge variant="default" className="shrink-0 font-mono text-[10px]">
             {t("commandPalette.shortcut")}
@@ -365,10 +405,10 @@ export function CommandPalette({
           id="command-palette-list"
           role="listbox"
           aria-label={t("commandPalette.title")}
-          className="max-h-80 overflow-y-auto p-2"
+          className="max-h-80 overflow-y-auto aura-scrollbar p-2"
         >
           {items.length === 0 ? (
-            <p className="px-3 py-8 text-center text-xs text-slate-400">
+            <p className="px-3 py-8 text-center text-xs text-aura-text-muted">
               {t("commandPalette.empty")}
             </p>
           ) : (
@@ -381,7 +421,7 @@ export function CommandPalette({
               return (
                 <div key={item.id}>
                   {showGroupHeader && (
-                    <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-aura-text-muted">
                       {t(`commandPalette.groups.${item.group}`)}
                     </div>
                   )}
@@ -392,10 +432,10 @@ export function CommandPalette({
                     aria-selected={isSelected}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     onClick={() => executeItem(item)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-aura-md px-3 py-2 text-left text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                       isSelected
                         ? "bg-aura-accent/15 text-aura-accent ring-1 ring-aura-accent/30"
-                        : "text-slate-200 hover:bg-slate-800/50"
+                        : "text-aura-primary hover:bg-aura-muted/50"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
@@ -403,7 +443,7 @@ export function CommandPalette({
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{item.label}</span>
                         {item.subtitle && (
-                          <span className="block truncate text-[11px] text-slate-400">
+                          <span className="block truncate text-[11px] text-aura-text-muted">
                             {item.subtitle}
                           </span>
                         )}
@@ -421,7 +461,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="border-t border-aura-border px-4 py-2 text-[11px] text-slate-500">
+        <div className="border-t border-aura-border/20 px-4 py-2 text-[11px] text-aura-text-muted">
           {t("commandPalette.footerHint")}
         </div>
       </div>

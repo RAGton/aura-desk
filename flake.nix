@@ -136,6 +136,11 @@
             pkgs.libsoup_3
             pkgs.libayatana-appindicator
             pkgs.librsvg
+            pkgs.gst_all_1.gstreamer
+            pkgs.gst_all_1.gst-plugins-base
+            pkgs.gst_all_1.gst-plugins-good
+            pkgs.gst_all_1.gst-plugins-bad
+            pkgs.pipewire
           ];
 
           doCheck = false;
@@ -150,6 +155,13 @@
           # podman to provision the voice containers.
           makeWrapperArgs = [
             "--prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.podman ]}"
+            "--prefix GST_PLUGIN_SYSTEM_PATH_1_0 : ${pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
+              pkgs.gst_all_1.gstreamer
+              pkgs.gst_all_1.gst-plugins-base
+              pkgs.gst_all_1.gst-plugins-good
+              pkgs.gst_all_1.gst-plugins-bad
+              pkgs.pipewire
+            ]}"
           ];
 
           meta = {
@@ -196,6 +208,11 @@
             pkgs.binaryen
             pkgs.wayland
             pkgs.wlr-protocols
+            pkgs.gst_all_1.gstreamer
+            pkgs.gst_all_1.gst-plugins-base
+            pkgs.gst_all_1.gst-plugins-good
+            pkgs.gst_all_1.gst-plugins-bad
+            pkgs.pipewire
           ];
 
           # Hardening: prevent toolchain leakage from /etc/profile.d etc.
@@ -218,6 +235,13 @@
             export PKG_CONFIG_PATH="${pkgConfigPath}''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
             export RUST_SRC_PATH="${rust}/lib/rustlib/src/rust/src"
             export WEBKIT_DISABLE_COMPOSITING_MODE=1
+            export GST_PLUGIN_SYSTEM_PATH_1_0="${pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
+              pkgs.gst_all_1.gstreamer
+              pkgs.gst_all_1.gst-plugins-base
+              pkgs.gst_all_1.gst-plugins-good
+              pkgs.gst_all_1.gst-plugins-bad
+              pkgs.pipewire
+            ]}''${GST_PLUGIN_SYSTEM_PATH_1_0:+:$GST_PLUGIN_SYSTEM_PATH_1_0}"
 
             # Friendly warning if flakes are not enabled on the host
             if ! nix show-config 2>/dev/null | grep -q "experimental-features.*flakes"; then

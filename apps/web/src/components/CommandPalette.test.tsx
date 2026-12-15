@@ -104,4 +104,42 @@ describe("CommandPalette", () => {
     expect(onSelectTab).toHaveBeenCalledWith("pomodoro");
     expect(onStartPomodoro).toHaveBeenCalledWith("t1");
   });
+
+  it("includes all intelligence navigation tabs (sessions, hindsight, knowledge, agents)", () => {
+    const onSelectTab = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <CommandPalette
+        open
+        onClose={onClose}
+        tasks={sampleTasks}
+        hasActivePomodoro={false}
+        pomodoroPaused={false}
+        onSelectTab={onSelectTab}
+        onQuickCreateTask={vi.fn()}
+        onStartPomodoro={vi.fn()}
+        onTogglePausePomodoro={vi.fn()}
+        onToggleDnd={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onToggleCompact={vi.fn()}
+      />
+    );
+
+    const input = screen.getByRole("combobox");
+    for (const [query, labelRegex, expectedTab] of [
+      ["hindsight", /Hindsight/i, "hindsight"],
+      ["lightrag", /LightRAG/i, "knowledge"],
+      ["agents", /Agents|Agentes/i, "agents"],
+      ["sessions", /Sessions|Sessões/i, "sessions"],
+    ] as const) {
+      fireEvent.change(input, { target: { value: query } });
+      const match = screen
+        .getAllByText(labelRegex)
+        .find((el) => !el.textContent?.startsWith("Create task"));
+      expect(match).toBeDefined();
+      fireEvent.click(match!);
+      expect(onSelectTab).toHaveBeenLastCalledWith(expectedTab);
+    }
+  });
 });

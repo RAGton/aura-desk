@@ -31,10 +31,60 @@ export function decodePcm16ToFloat32(bytes: Uint8Array): Float32Array<ArrayBuffe
 export class AuraAudioPlayer {
   private ctx: AudioContext | null = null;
   private gain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private timeDomainData: Uint8Array<ArrayBuffer> | null = null;
   private nextStartTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private stopped = false;
   private pendingByte: number | null = null;
+  private onIdleCallback: (() => void) | null = null;
+
+  /** Registers a listener fired when the last scheduled buffer finishes playing. */
+  setOnIdle(cb: (() => void) | null): void {
+    this.onIdleCallback = cb;
+  }
+
+  /** Current AudioContext state for diagnostics. */
+  getState(): AudioContextState | "uninitialized" {
+    return this.ctx ? this.ctx.state : "uninitialized";
+  }
+
+  /**
+   * Normalized live playback amplitude (`0..1`) derived from the Web Audio
+   * `AnalyserNode` time-domain waveform. Returns `0` when idle or when the
+   * host environment lacks `createAnalyser`.
+   */
+  getAmplitude(): number {
+    if (!this.isPlaying || !this.analyser || !this.timeDomainData) {
+      return 0;
+    }
+    this.analyser.getByteTimeDomainData(this.timeDomainData);
+    let sumSq = 0;
+    const len = this.timeDomainData.length;
+    for (let i = 0; i < len; i += 1) {
+      const normalized = (this.timeDomainData[i] - 128) / 128;
+      sumSq += normalized * normalized;
+    }
+    const rms = Math.sqrt(sumSq / len);
+    return Math.min(1, rms * 3.2);
+  }
+
+  /** Snapshot of player runtime diagnostics for browser/Tauri troubleshooting. */
+  getDiagnostics(): {
+    state: AudioContextState | "uninitialized";
+    isPlaying: boolean;
+    activeSources: number;
+    hasAnalyser: boolean;
+    sampleRate: number | null;
+  } {
+    return {
+      state: this.getState(),
+      isPlaying: this.isPlaying,
+      activeSources: this.activeSources.size,
+      hasAnalyser: this.analyser !== null,
+      sampleRate: this.ctx && typeof this.ctx.sampleRate === "number" ? this.ctx.sampleRate : null,
+    };
+  }
 
   /** Clears any trailing odd byte at stream/sentence boundaries without stopping playback. */
   resetStreamAlignment(): void {
@@ -49,10 +99,24 @@ export class AuraAudioPlayer {
         (window as unknown as { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext;
       if (!Ctor) return null;
-      this.ctx = new Ctor();
-      this.gain = this.ctx.createGain();
-      this.gain.connect(this.ctx.destination);
-      this.nextStartTime = this.ctx.currentTime;
+      const ctx = new Ctor();
+      if (typeof ctx.createGain !== "function") {
+        return null;
+      }
+      this.ctx = ctx;
+      this.gain = ctx.createGain();
+      if (typeof ctx.createAnalyser === "function") {
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.72;
+        this.analyser = analyser;
+        this.timeDomainData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+        this.gain.connect(analyser);
+        analyser.connect(ctx.destination);
+      } else {
+        this.gain.connect(ctx.destination);
+      }
+      this.nextStartTime = ctx.currentTime;
     }
     return this.ctx;
   }
@@ -77,6 +141,9 @@ export class AuraAudioPlayer {
     if (this.stopped || chunk.byteLength === 0) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.gain) return;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
 
     // Preserve sample alignment across arbitrary HTTP stream chunk boundaries.
     const prefixLen = this.pendingByte !== null ? 1 : 0;
@@ -125,6 +192,9 @@ export class AuraAudioPlayer {
     this.activeSources.add(source);
     source.onended = () => {
       this.activeSources.delete(source);
+      if (this.activeSources.size === 0 && !this.stopped) {
+        this.onIdleCallback?.();
+      }
     };
   }
 
@@ -171,5 +241,7 @@ export class AuraAudioPlayer {
     }
     this.ctx = null;
     this.gain = null;
+    this.analyser = null;
+    this.timeDomainData = null;
   }
 }

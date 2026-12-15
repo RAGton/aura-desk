@@ -129,4 +129,117 @@ describe("AuraAudioPlayer", () => {
     expect(writtenChannels).toHaveLength(3);
     expect(writtenChannels[2]).toHaveLength(1);
   });
+
+  it("resumes suspended AudioContext during play() and fires onIdle when last source ends", () => {
+    const resumeMock = vi.fn().mockResolvedValue(undefined);
+    const createdSources: Array<{ onended: (() => void) | null }> = [];
+
+    class SuspendedAudioContextMock {
+      currentTime = 0;
+      state: AudioContextState = "suspended";
+      destination = {};
+      resume = resumeMock;
+      createGain() {
+        return { connect: vi.fn() };
+      }
+      createBuffer(_ch: number, length: number) {
+        return {
+          duration: length / 24000,
+          copyToChannel: vi.fn(),
+        };
+      }
+      createBufferSource() {
+        const src = {
+          buffer: null as unknown,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+        createdSources.push(src);
+        return src;
+      }
+    }
+
+    (window as unknown as { AudioContext: unknown }).AudioContext = SuspendedAudioContextMock;
+
+    const player = new AuraAudioPlayer();
+    const onIdle = vi.fn();
+    player.setOnIdle(onIdle);
+
+    player.play(new Uint8Array([0x00, 0x10]));
+    expect(resumeMock).toHaveBeenCalledTimes(1);
+    expect(player.getState()).toBe("suspended");
+
+    expect(createdSources).toHaveLength(1);
+    createdSources[0].onended?.();
+    expect(onIdle).toHaveBeenCalledTimes(1);
+  });
+
+  it("computes live amplitude via AnalyserNode when available and degrades gracefully without it", () => {
+    const { advanceTime } = stubAudioContext();
+    const playerNoAnalyser = new AuraAudioPlayer();
+    expect(playerNoAnalyser.getAmplitude()).toBe(0);
+    playerNoAnalyser.play(new Uint8Array([0x00, 0x20, 0x00, 0x30]));
+    expect(playerNoAnalyser.getAmplitude()).toBe(0);
+    expect(playerNoAnalyser.getDiagnostics().hasAnalyser).toBe(false);
+
+    vi.unstubAllGlobals();
+
+    class AnalyserAudioContextMock {
+      currentTime = 0;
+      sampleRate = 48000;
+      state: AudioContextState = "running";
+      destination = {};
+      resume = vi.fn().mockResolvedValue(undefined);
+      close = vi.fn().mockResolvedValue(undefined);
+      createGain() {
+        return { connect: vi.fn() };
+      }
+      createAnalyser() {
+        return {
+          fftSize: 256,
+          smoothingTimeConstant: 0.72,
+          connect: vi.fn(),
+          getByteTimeDomainData(target: Uint8Array) {
+            target.fill(192);
+          },
+        };
+      }
+      createBuffer(_ch: number, length: number, rate: number) {
+        return {
+          duration: length / rate,
+          copyToChannel: vi.fn(),
+        };
+      }
+      createBufferSource() {
+        return {
+          buffer: null,
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+      }
+    }
+
+    vi.stubGlobal("AudioContext", AnalyserAudioContextMock);
+    const player = new AuraAudioPlayer();
+    player.play(new Uint8Array([0x00, 0x20, 0x00, 0x40]));
+
+    const amp = player.getAmplitude();
+    expect(amp).toBeGreaterThan(0);
+    expect(amp).toBeLessThanOrEqual(1);
+    expect(player.getDiagnostics()).toEqual({
+      state: "running",
+      isPlaying: true,
+      activeSources: 1,
+      hasAnalyser: true,
+      sampleRate: 48000,
+    });
+
+    advanceTime(1);
+    player.dispose();
+    expect(player.getAmplitude()).toBe(0);
+  });
 });

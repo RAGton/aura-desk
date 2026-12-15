@@ -1,38 +1,19 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  BarChart3,
-  Bell,
-  BookOpen,
-  Bot,
-  Brain,
-  ChevronRight,
-  Cpu,
   Download,
-  Kanban,
-  LayoutDashboard,
-  MessageSquareText,
-  Moon,
-  PanelLeft,
-  PanelTop,
-  PictureInPicture2,
   RefreshCw,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  Sun,
-  Timer,
   X,
 } from "lucide-react";
 
-import { AuraDeskLogo } from "../../components/AuraDeskLogo";
 import { AuraSpaceBackdrop } from "../../components/AuraSpaceBackdrop";
 import { CommandPalette } from "../../components/CommandPalette";
 import { ReminderModal } from "../../components/ReminderModal";
-import { Badge, Button, Toast } from "../../components/ui";
+import { Button, Toast } from "../../components/ui";
 import { AuraChatPanel } from "../../features/aura-chat/AuraChatPanel";
 import { AuraMonitoringPanel } from "../../features/aura-chat/AuraMonitoringPanel";
 import {
+  aiApi,
   alertsApi,
   dashboardApi,
   desktopApi,
@@ -89,20 +70,29 @@ import { HindsightPanelPage } from "../../pages/HindsightPanelPage";
 import { LightRagExplorerPage } from "../../pages/LightRagExplorerPage";
 import { AgentsHubPage } from "../../pages/AgentsHubPage";
 
-type TabKey =
-  | "dashboard"
-  | "kanban"
-  | "pomodoro"
-  | "reminders"
-  | "reports"
-  | "hermes"
-  | "sessions"
-  | "hindsight"
-  | "knowledge"
-  | "agents"
-  | "settings";
+import {
+  initialTabFromLocation,
+  tabToPath,
+  type TabKey,
+} from "./navigation";
+import { SidebarNav, type SidebarMode } from "./SidebarNav";
+import { TopContextBar } from "./TopContextBar";
 
 const LAYOUT_STORAGE_KEY = "auradesk_dashboard_layout_v1";
+const SIDEBAR_MODE_KEY = "auradesk_sidebar_mode_v2";
+const LEGACY_SIDEBAR_MODE_KEY = "auradesk_sidebar_mode";
+
+function loadSidebarMode(): SidebarMode {
+  try {
+    const v2 = localStorage.getItem(SIDEBAR_MODE_KEY);
+    if (v2 === "expanded" || v2 === "compact") return v2;
+    const legacy = localStorage.getItem(LEGACY_SIDEBAR_MODE_KEY);
+    if (legacy === "icons") return "compact";
+  } catch {
+    // ignore storage errors
+  }
+  return "expanded";
+}
 
 function loadDashboardLayout(): DashboardLayoutState {
   try {
@@ -122,49 +112,6 @@ function loadDashboardLayout(): DashboardLayoutState {
   return DEFAULT_LAYOUT;
 }
 
-function initialTabFromLocation(): TabKey {
-  const path = window.location.pathname.replace(/^\//, "").toLowerCase();
-  if (path === "dashboard") return "dashboard";
-  if (path === "tasks" || path === "kanban") return "kanban";
-  if (path === "alerts" || path === "reminders") return "reminders";
-  if (path === "pomodoro") return "pomodoro";
-  if (path === "reports") return "reports";
-  if (path === "sessions") return "sessions";
-  if (path === "hindsight") return "hindsight";
-  if (path === "knowledge") return "knowledge";
-  if (path === "agents") return "agents";
-  if (path === "settings") return "settings";
-  return "hermes";
-}
-
-function tabToPath(tab: TabKey): string {
-  switch (tab) {
-    case "dashboard":
-      return "/dashboard";
-    case "kanban":
-      return "/tasks";
-    case "reminders":
-      return "/alerts";
-    case "pomodoro":
-      return "/pomodoro";
-    case "reports":
-      return "/reports";
-    case "sessions":
-      return "/sessions";
-    case "hindsight":
-      return "/hindsight";
-    case "knowledge":
-      return "/knowledge";
-    case "agents":
-      return "/agents";
-    case "settings":
-      return "/settings";
-    case "hermes":
-    default:
-      return "/";
-  }
-}
-
 function formatClock(secs: number): string {
   const m = String(Math.floor(secs / 60)).padStart(2, "0");
   const s = String(secs % 60).padStart(2, "0");
@@ -177,6 +124,8 @@ export function AppShell() {
   const [selectedNavTab, setSelectedNavTab] = useState<TabKey>(initialTabFromLocation);
   const mainRef = useRef<HTMLElement | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>("default");
+  const [activeSessionTitle, setActiveSessionTitle] = useState<string | null>(null);
+  const [aiProviderLabel, setAiProviderLabel] = useState<string | null>(null);
   const [liveToggleSeq, setLiveToggleSeq] = useState<number>(0);
   const [galaxyFocusMemory, setGalaxyFocusMemory] = useState<{
     bankId: string;
@@ -188,7 +137,6 @@ export function AppShell() {
     seq: number;
   } | null>(null);
   const [currentLang, setCurrentLang] = useState<string>(i18n.language || "pt-BR");
-  const [inTauri] = useState<boolean>(() => isTauriRuntime());
   const [visualPrefs, setVisualPrefs] = useState<VisualPrefs>(loadVisualPrefs);
 
   // Domain State
@@ -226,36 +174,20 @@ export function AppShell() {
   const [dismissedUpdateBanner, setDismissedUpdateBanner] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
-  // Sidebar collapse: "full" | "icons" | "hidden"
-  const [sidebarMode, setSidebarMode] = useState<"full" | "icons" | "hidden">(() => {
-    try { return (localStorage.getItem("auradesk_sidebar_mode") as "full" | "icons" | "hidden") ?? "full"; } catch { return "full"; }
-  });
-  const cycleSidebar = useCallback(() => {
+  // Sidebar collapse: "expanded" (240px) | "compact" (64px) + mobile drawer
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(loadSidebarMode);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const toggleSidebarMode = useCallback(() => {
     setSidebarMode((prev) => {
-      const next = prev === "full" ? "icons" : prev === "icons" ? "hidden" : "full";
-      try { localStorage.setItem("auradesk_sidebar_mode", next); } catch {}
+      const next: SidebarMode = prev === "expanded" ? "compact" : "expanded";
+      try {
+        localStorage.setItem(SIDEBAR_MODE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
       return next;
     });
   }, []);
-
-  // The top navigation can be folded away. The header always keeps a
-  // button to bring it back — a navigation that cannot be reached is a
-  // navigation that does not exist.
-  const [topNavHidden, setTopNavHidden] = useState(false);
-
-  // Core info floating menu
-  const [coreMenuOpen, setCoreMenuOpen] = useState(false);
-  const coreMenuRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!coreMenuOpen) return;
-    const handler = (e: globalThis.MouseEvent) => {
-      if (coreMenuRef.current && !coreMenuRef.current.contains(e.target as Node)) {
-        setCoreMenuOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [coreMenuOpen]);
 
   // Dashboard Customizer State
   const [customizingLayout, setCustomizingLayout] = useState(false);
@@ -283,11 +215,27 @@ export function AppShell() {
         // Reusing an empty conversation is the same as creating a new one,
         // and it keeps the history free of abandoned empty entries.
         if (newest && newest.messageCount === 0) {
-          if (active) setActiveSessionId(newest.id);
+          if (active) {
+            setActiveSessionId(newest.id);
+            const rawTitle = newest.title?.trim();
+            setActiveSessionTitle(
+              !rawTitle || rawTitle === "sessions.untitledSession"
+                ? t("sessions.untitledSession")
+                : rawTitle
+            );
+          }
           return;
         }
         const created = await sessionsApi.create(null);
-        if (active && created?.id) setActiveSessionId(created.id);
+        if (active && created?.id) {
+          setActiveSessionId(created.id);
+          const rawTitle = created.title?.trim();
+          setActiveSessionTitle(
+            !rawTitle || rawTitle === "sessions.untitledSession"
+              ? t("sessions.untitledSession")
+              : rawTitle
+          );
+        }
       } catch {
         // The backend is unreachable: keep the default session so the chat
         // still opens.
@@ -304,6 +252,50 @@ export function AppShell() {
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!activeSessionId || activeSessionId === "default") {
+      setActiveSessionTitle(null);
+      return;
+    }
+    let active = true;
+    void sessionsApi
+      .list(null, "active")
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const found = list.find((s) => s.id === activeSessionId);
+        const rawTitle = found?.title?.trim();
+        setActiveSessionTitle(
+          !rawTitle || rawTitle === "sessions.untitledSession"
+            ? t("sessions.untitledSession")
+            : rawTitle
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    let active = true;
+    void aiApi
+      .providerStatus()
+      .then((status) => {
+        if (!active || !status) return;
+        const provider = status.activeProvider?.trim();
+        const model = status.model?.trim();
+        if (provider && model) {
+          setAiProviderLabel(`${provider} · ${model}`);
+        } else if (provider || model) {
+          setAiProviderLabel(provider || model || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeTab]);
 
   // Settings-derived Pomodoro durations & alert behavior
   const focusMin = Math.max(1, Number(settingsMap["pomodoro.focus_min"] ?? 25) || 25);
@@ -796,12 +788,6 @@ export function AppShell() {
     await settingsApi.set("app.theme", next).catch(() => {});
   };
 
-  const handleToggleNavLayout = () => {
-    const nextLayout = visualPrefs.navLayout === "sidebar" ? "top" : "sidebar";
-    const updated = saveVisualPrefs({ navLayout: nextLayout });
-    setVisualPrefs(updated);
-  };
-
   const {
     importingGithub,
     newTaskTitle,
@@ -863,221 +849,29 @@ export function AppShell() {
     notify,
   });
 
-  const isPt = currentLang.startsWith("pt");
-  const isSidebar = visualPrefs.navLayout === "sidebar";
   const isAuraCockpit = activeTab === "hermes";
   const isLightTheme =
     typeof document !== "undefined" && document.documentElement.dataset.theme === "light";
 
-  const navItems = [
-    {
-      key: "hermes" as const,
-      group: "intelligence" as const,
-      label: t("nav.hermes"),
-      icon: Bot,
-      badge: proposals.length > 0 ? proposals.length : undefined,
-    },
-    {
-      key: "sessions" as const,
-      group: "intelligence" as const,
-      label: t("nav.sessions"),
-      icon: MessageSquareText,
-      badge: undefined,
-    },
-    {
-      key: "hindsight" as const,
-      group: "intelligence" as const,
-      label: t("nav.hindsight"),
-      icon: Brain,
-      badge: undefined,
-    },
-    {
-      key: "knowledge" as const,
-      group: "intelligence" as const,
-      label: t("nav.knowledge"),
-      icon: BookOpen,
-      badge: undefined,
-    },
-    {
-      key: "agents" as const,
-      group: "intelligence" as const,
-      label: t("nav.agents"),
-      icon: Cpu,
-      badge: undefined,
-    },
-    {
-      key: "dashboard" as const,
-      group: "productivity" as const,
-      label: t("nav.dashboard"),
-      icon: LayoutDashboard,
-      badge: undefined,
-    },
-    {
-      key: "kanban" as const,
-      group: "productivity" as const,
-      label: t("nav.kanban"),
-      icon: Kanban,
-      badge: tasks.length,
-    },
-    {
-      key: "pomodoro" as const,
-      group: "productivity" as const,
-      label: t("nav.pomodoro"),
-      icon: Timer,
-      badge: activePomo ? formatClock(timerSecondsLeft) : undefined,
-    },
-    {
-      key: "reminders" as const,
-      group: "productivity" as const,
-      label: t("nav.reminders"),
-      icon: Bell,
-      badge: alerts.length > 0 ? alerts.length : undefined,
-    },
-    {
-      key: "reports" as const,
-      group: "productivity" as const,
-      label: t("nav.reports"),
-      icon: BarChart3,
-      badge: undefined,
-    },
-    {
-      key: "settings" as const,
-      group: "system" as const,
-      label: t("nav.settings"),
-      icon: Settings,
-      badge: undefined,
-    },
-  ];
-
-  const renderNavSection = () => {
-    if (!isSidebar) {
-      // Top nav — the mode of the sidebar does not apply here: the top
-      // navigation is folded away by its own switch, not by the mode of a
-      // sidebar that does not exist.
-      if (topNavHidden) return null;
-      return (
-        <nav
-          aria-label={t("app.title")}
-          className="aura-shell-bar border-b border-slate-800/40 px-6 flex items-center justify-between gap-2 overflow-x-auto max-md:fixed max-md:bottom-0 max-md:inset-x-0 max-md:z-40 max-md:border-t max-md:border-b-0 max-md:border-aura-border/40 max-md:bg-aura-canvas/95 max-md:backdrop-blur-xl max-md:px-1.5 max-md:py-1.5"
-        >
-          <div className="flex items-center gap-1 max-md:flex max-md:overflow-x-auto max-md:w-full">
-            {navItems.map(({ key, label, icon: Icon, badge }) => {
-              const active = selectedNavTab === key;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => selectTab(key)}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative flex items-center justify-between gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus max-md:min-w-0 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-lg max-md:px-0.5 max-md:py-2 max-md:text-[10px] px-4 py-3 border-b-2 max-md:border-b-0 ${
-                    active
-                      ? "border-aura-accent text-aura-accent bg-aura-accent/10 max-md:bg-aura-accent/15"
-                      : "border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-700"
-                  }`}
-                >
-                  <span className="flex items-center gap-2 max-md:min-w-0 max-md:flex-col max-md:gap-0.5">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate max-md:max-w-[46px]">{label}</span>
-                  </span>
-                  {badge !== undefined && (
-                    <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums max-md:hidden">
-                      {badge}
-                    </Badge>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          {activeTab === "dashboard" && (
-            <button
-              type="button"
-              onClick={() => setCustomizingLayout((v) => !v)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
-                customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              {customizingLayout ? t("dashboard.closeCustomizer") : t("dashboard.customizeLayout")}
-            </button>
-          )}
-        </nav>
-      );
-    }
-
-    if (sidebarMode === "hidden") return null;
-
-    // Sidebar mode – icons-only or full
-    const iconsOnly = sidebarMode === "icons";
-    return (
-      <nav
-        aria-label={t("app.title")}
-        className={`aura-shell-bar border-b md:border-b-0 md:border-r border-slate-800/40 p-3 flex md:flex-col justify-between gap-2 shrink-0 md:overflow-y-auto transition-[width] duration-200 max-md:fixed max-md:bottom-0 max-md:inset-x-0 max-md:z-40 max-md:border-t max-md:border-b-0 max-md:border-aura-border/40 max-md:bg-aura-canvas/95 max-md:backdrop-blur-xl max-md:px-1.5 max-md:py-1.5 ${
-          iconsOnly ? "md:w-16" : "md:w-60"
-        }`}
-      >
-        <div className="flex md:flex-col gap-1 max-md:flex max-md:overflow-x-auto max-md:w-full">
-          {navItems.map(({ key, group, label, icon: Icon, badge }, idx) => {
-            const active = selectedNavTab === key;
-            const showGroupHeader =
-              !iconsOnly && (idx === 0 || navItems[idx - 1].group !== group);
-            return (
-              <div key={key} className="contents md:block">
-                {showGroupHeader && (
-                  <div
-                    className={`hidden md:block px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 ${
-                      idx === 0 ? "pt-0.5 pb-1" : "pt-3 pb-1 border-t border-slate-800/35 mt-2"
-                    }`}
-                  >
-                    {t(`nav.groups.${group}`)}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => selectTab(key)}
-                  aria-label={iconsOnly ? label : undefined}
-                  title={iconsOnly ? label : undefined}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative flex items-center gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus rounded-xl py-2.5 ${
-                    iconsOnly ? "justify-center px-2 w-full" : "justify-between px-3.5 w-full"
-                  } ${
-                    active
-                      ? "bg-aura-accent/15 text-aura-accent ring-1 ring-aura-accent/35"
-                      : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {!iconsOnly && <span className="truncate">{label}</span>}
-                  </span>
-                  {badge !== undefined && !iconsOnly && (
-                    <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums">
-                      {badge}
-                    </Badge>
-                  )}
-                  {badge !== undefined && iconsOnly && (
-                    <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-sky-400" />
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        {activeTab === "dashboard" && !iconsOnly && (
-          <button
-            type="button"
-            onClick={() => setCustomizingLayout((v) => !v)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
-              customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            {customizingLayout ? t("dashboard.closeCustomizer") : t("dashboard.customizeLayout")}
-          </button>
-        )}
-      </nav>
-    );
+  const activePomodoroClock = activePomo ? formatClock(timerSecondsLeft) : undefined;
+  const navBadges: Partial<Record<TabKey, string | number | undefined>> = {
+    hermes: proposals.length > 0 ? proposals.length : undefined,
+    kanban: tasks.length,
+    pomodoro: activePomodoroClock,
+    reminders: alerts.length > 0 ? alerts.length : undefined,
   };
+  const hasPendingUpdate = Boolean(
+    updateState &&
+      (updateState.status === "available" ||
+        updateState.status === "downloading" ||
+        updateState.status === "verifying" ||
+        updateState.status === "installing" ||
+        updateState.status === "error")
+  );
+  const recentSidebarProjects = projects.slice(0, 3).map((p) => ({
+    id: p.id,
+    name: p.name,
+  }));
 
   const renderMainContent = () => (
     <main
@@ -1086,7 +880,7 @@ export function AppShell() {
       tabIndex={-1}
       className={
         isAuraCockpit
-          ? "flex-1 relative min-h-0 flex flex-col overflow-hidden p-0 max-md:pb-16 focus:outline-none"
+          ? "flex-1 relative min-h-0 flex flex-col overflow-hidden p-0 focus:outline-none"
           : "flex-1 min-h-0 overflow-y-auto overflow-x-hidden focus:outline-none"
       }
     >
@@ -1094,7 +888,10 @@ export function AppShell() {
         <div key="hermes" className="aura-panel-enter flex-1 flex flex-col min-h-0">
           <AuraChatPanel
             sessionId={activeSessionId}
-            onSessionChange={setActiveSessionId}
+            onSessionChange={(nextId) => {
+              setActiveSessionId(nextId);
+              setActiveSessionTitle(null);
+            }}
             liveToggleSeq={liveToggleSeq}
             focusMemory={galaxyFocusMemory}
             onFocusMemoryHandled={() => setGalaxyFocusMemory(null)}
@@ -1110,7 +907,7 @@ export function AppShell() {
       ) : (
         <div
           key={activeTab}
-          className="aura-panel-enter p-4 sm:p-6 pb-24 md:pb-6 max-w-7xl w-full mx-auto space-y-6"
+          className="aura-panel-enter p-4 sm:p-6 pb-6 max-w-7xl w-full mx-auto space-y-6"
         >
           {activeTab === "dashboard" && (
             <>
@@ -1314,7 +1111,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="aura-bg text-slate-100 flex flex-col relative isolate h-screen overflow-hidden">
+    <div className="aura-bg text-aura-primary flex flex-col relative isolate h-screen overflow-hidden">
       <div
         aria-hidden="true"
         className={`pointer-events-none fixed inset-0 -z-10 transition-opacity duration-300 ease-out ${
@@ -1330,170 +1127,124 @@ export function AppShell() {
         {t("app.skipToContent")}
       </a>
 
-      {/* Top Header with Winged Notebook Logo + Quick Controls + Language Switcher */}
-      {/* The header scrolls sideways instead of cutting the controls when
-          the window is narrow — the language switcher is the last one. */}
-      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0 overflow-x-auto">
-        <div className="flex items-center gap-3 min-w-0 shrink">
-          {/* Logo clicável – na barra lateral cicla o modo; na navegação
-              superior dobra e desdobra a própria navegação. */}
-          <button
-            type="button"
-            onClick={() => {
-              if (isSidebar) {
-                cycleSidebar();
-                return;
-              }
-              setTopNavHidden((hidden) => !hidden);
-            }}
-              title={
-                isSidebar
-                  ? sidebarMode === "full"
-                  ? t("app.collapseSidebar")
-                  : sidebarMode === "icons"
-                    ? t("app.hideSidebar")
-                    : t("app.showSidebar")
-                : topNavHidden
-                  ? t("app.showNavigation")
-                  : t("app.hideNavigation")
-            }
-            aria-label={
-              isSidebar
-                ? t("app.toggleSidebar")
-                : topNavHidden
-                  ? t("app.showNavigation")
-                  : t("app.hideNavigation")
-            }
-            className="inline-flex items-center justify-center rounded-xl shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
-          >
-            <AuraDeskLogo size={34} animated={false} />
-          </button>
-          {/* The way back to a folded navigation. */}
-          {!isSidebar && topNavHidden && (
-            <button
-              type="button"
-              onClick={() => setTopNavHidden(false)}
-              aria-label={t("app.showNavigation")}
-              title={t("app.showNavigation")}
-              data-testid="app-shell-show-nav"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
-            >
-              <PanelTop className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1
-                translate="no"
-                className="text-base font-extrabold tracking-tight aura-brand-gradient bg-clip-text text-transparent"
+      <div className="flex flex-1 min-h-0">
+        <SidebarNav
+          activeTab={selectedNavTab}
+          onSelectTab={selectTab}
+          sidebarMode={sidebarMode}
+          onToggleSidebarMode={toggleSidebarMode}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          badges={navBadges}
+          hasPendingUpdate={hasPendingUpdate}
+          activeSessionTitle={activeSessionTitle ?? undefined}
+          recentProjects={recentSidebarProjects}
+          currentLang={currentLang}
+          onChangeLang={(lang) => void handleLanguageChange(lang)}
+          isLightTheme={isLightTheme}
+          onToggleTheme={() => void handleQuickThemeToggle()}
+        />
+
+        <div className="flex flex-1 flex-col min-w-0 min-h-0">
+          <TopContextBar
+            activeTab={selectedNavTab}
+            onSelectTab={selectTab}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            activeSessionTitle={activeSessionTitle}
+            activeProviderLabel={aiProviderLabel}
+            activePomodoroClock={activePomodoroClock ?? null}
+            pendingAlertsCount={alerts.length}
+            customizingDashboard={customizingLayout}
+            onToggleDashboardCustomizer={() => setCustomizingLayout((v) => !v)}
+            onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+            onToggleCompact={() => void handleToggleCompactFromPalette()}
+          />
+
+          {updateState &&
+            !dismissedUpdateBanner &&
+            (updateState.status === "available" ||
+              updateState.status === "downloading" ||
+              updateState.status === "verifying" ||
+              updateState.status === "installing" ||
+              updateState.status === "error") && (
+              <div
+                role="status"
+                aria-label={t("updater.banner.releaseNotes")}
+                className="mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs text-slate-100"
               >
-                {t("app.title")}
-              </h1>
-              {/* Floating core info menu */}
-              <div className="relative" ref={coreMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setCoreMenuOpen((v) => !v)}
-                  aria-label={t("app.aiCoreInfo")}
-                  title={t("app.aiCoreInfo")}
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-800/70 text-slate-400 hover:text-sky-300 hover:bg-slate-700/70 transition-colors cursor-pointer"
-                >
-                  <ChevronRight className={`h-3 w-3 transition-transform duration-200 ${coreMenuOpen ? "rotate-90" : ""}`} aria-hidden="true" />
-                </button>
-                {coreMenuOpen && (
-                  <div className="absolute top-7 left-0 z-50 min-w-[220px] rounded-xl border border-slate-700/60 bg-slate-950/90 backdrop-blur-xl shadow-2xl p-3 flex flex-col gap-2">
-                    <Badge variant="success" className="rounded-full px-2.5 py-0.5 text-[11px] w-fit">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      {inTauri ? t("app.connectedTauri") : t("app.connectedBrowser")}
-                    </Badge>
-                    {!isAuraCockpit && (
-                      <p className="text-xs text-slate-400">{t("app.subtitle")}</p>
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  {updateState.status === "downloading" ||
+                  updateState.status === "verifying" ||
+                  updateState.status === "installing" ? (
+                    <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-indigo-300" />
+                  ) : (
+                    <Download className="h-4 w-4 shrink-0 text-indigo-300" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="truncate font-medium">
+                      {updateState.status === "available" &&
+                        t("updater.banner.available", {
+                          version: updateState.latestVersion ?? updateState.currentVersion,
+                        })}
+                      {updateState.status === "downloading" &&
+                        t("updater.banner.downloading", {
+                          version: updateState.latestVersion ?? updateState.currentVersion,
+                          pct: updateState.progressPct,
+                        })}
+                      {updateState.status === "verifying" &&
+                        t("updater.banner.verifying", {
+                          version: updateState.latestVersion ?? updateState.currentVersion,
+                        })}
+                      {updateState.status === "installing" &&
+                        t("updater.banner.installing", {
+                          version: updateState.latestVersion ?? updateState.currentVersion,
+                        })}
+                      {updateState.status === "error" &&
+                        t("updater.banner.error", {
+                          message: updateState.errorMessage ?? "",
+                        })}
+                    </p>
+                    {updateState.status === "downloading" && (
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800/80">
+                        <div
+                          className="h-full bg-indigo-400 transition-[width] duration-300"
+                          style={{ width: `${Math.max(4, updateState.progressPct)}%` }}
+                        />
+                      </div>
                     )}
                   </div>
-                )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {(updateState.status === "available" || updateState.status === "error") && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => void updaterApi.installNow().catch(() => {})}
+                      className="rounded-xl px-3 py-1 text-xs font-semibold"
+                    >
+                      {updateState.status === "error"
+                        ? t("updater.banner.retry")
+                        : t("updater.banner.installNow")}
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={t("updater.banner.dismiss")}
+                    onClick={() => setDismissedUpdateBanner(true)}
+                    className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCommandPaletteOpen(true)}
-            aria-label={t("commandPalette.title")}
-            title={t("commandPalette.title")}
-            className="inline-flex h-9 items-center gap-2 rounded-xl aura-glass-pill px-3 text-xs font-medium text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{t("commandPalette.button")}</span>
-            <kbd className="hidden sm:inline rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-              {t("commandPalette.shortcut")}
-            </kbd>
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleToggleCompactFromPalette()}
-            aria-label={t("app.compactMode")}
-            title={t("app.compactMode")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
-          >
-            <PictureInPicture2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleQuickThemeToggle()}
-            aria-label={t("app.toggleTheme")}
-            title={t("app.toggleTheme")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
-          >
-            {isLightTheme ? (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Sun className="h-4 w-4" aria-hidden="true" />
             )}
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleNavLayout}
-            aria-label={isSidebar ? t("app.navTop") : t("app.navSidebar")}
-            title={isSidebar ? t("app.navTop") : t("app.navSidebar")}
-            data-testid="app-shell-toggle-nav-layout"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
-          >
-            {isSidebar ? (
-              <PanelTop className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <PanelLeft className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-          <div className="inline-flex rounded-xl aura-glass-pill p-1">
-            <button
-              type="button"
-              onClick={() => void handleLanguageChange("pt-BR")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
-                isPt
-                  ? "bg-aura-accent text-aura-inverse shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              pt-BR
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleLanguageChange("en")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
-                !isPt
-                  ? "bg-aura-accent text-aura-inverse shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              en
-            </button>
-          </div>
-        </div>
-      </header>
 
-      <div className="fixed bottom-20 md:bottom-6 right-4 z-50 max-w-[calc(100vw-2rem)]">
+          {renderMainContent()}
+        </div>
+      </div>
+
+      <div className="fixed bottom-5 right-5 z-50 max-w-[calc(100vw-2rem)]">
         <Toast
           open={Boolean(statusBanner)}
           message={statusBanner?.text ?? ""}
@@ -1501,98 +1252,6 @@ export function AppShell() {
           onClose={() => setStatusBanner(null)}
         />
       </div>
-
-      {updateState &&
-        !dismissedUpdateBanner &&
-        (updateState.status === "available" ||
-          updateState.status === "downloading" ||
-          updateState.status === "verifying" ||
-          updateState.status === "installing" ||
-          updateState.status === "error") && (
-          <div
-            role="status"
-            aria-label={t("updater.banner.releaseNotes")}
-            className="mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs text-slate-100"
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              {updateState.status === "downloading" ||
-              updateState.status === "verifying" ||
-              updateState.status === "installing" ? (
-                <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-indigo-300" />
-              ) : (
-                <Download className="h-4 w-4 shrink-0 text-indigo-300" />
-              )}
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate font-medium">
-                  {updateState.status === "available" &&
-                    t("updater.banner.available", {
-                      version: updateState.latestVersion ?? updateState.currentVersion,
-                    })}
-                  {updateState.status === "downloading" &&
-                    t("updater.banner.downloading", {
-                      version: updateState.latestVersion ?? updateState.currentVersion,
-                      pct: updateState.progressPct,
-                    })}
-                  {updateState.status === "verifying" &&
-                    t("updater.banner.verifying", {
-                      version: updateState.latestVersion ?? updateState.currentVersion,
-                    })}
-                  {updateState.status === "installing" &&
-                    t("updater.banner.installing", {
-                      version: updateState.latestVersion ?? updateState.currentVersion,
-                    })}
-                  {updateState.status === "error" &&
-                    t("updater.banner.error", {
-                      message: updateState.errorMessage ?? "",
-                    })}
-                </p>
-                {updateState.status === "downloading" && (
-                  <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800/80">
-                    <div
-                      className="h-full bg-indigo-400 transition-[width] duration-300"
-                      style={{ width: `${Math.max(4, updateState.progressPct)}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {(updateState.status === "available" || updateState.status === "error") && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => void updaterApi.installNow().catch(() => {})}
-                  className="rounded-xl px-3 py-1 text-xs font-semibold"
-                >
-                  {updateState.status === "error"
-                    ? t("updater.banner.retry")
-                    : t("updater.banner.installNow")}
-                </Button>
-              )}
-              <button
-                type="button"
-                aria-label={t("updater.banner.dismiss")}
-                onClick={() => setDismissedUpdateBanner(true)}
-                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
-
-      {isSidebar ? (
-        <div className="flex flex-1 flex-col md:flex-row min-h-0">
-          {renderNavSection()}
-          {renderMainContent()}
-        </div>
-      ) : (
-        <>
-          {renderNavSection()}
-          {renderMainContent()}
-        </>
-      )}
 
       {!isTauriRuntime() && blockingPopupAlert && (
         <ReminderModal
