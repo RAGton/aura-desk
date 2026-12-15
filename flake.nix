@@ -82,7 +82,7 @@
           pname = "auradesk-mcp";
           inherit version src;
           cargoRoot = ".";
-          cargoHash = "sha256-Mji9l/zKK6iBRXw5vniokrrjosFB/Elt6lxSyeq1NmM=";
+          cargoHash = "sha256-8RuExL+WUK+283HTriTl/R6Se+Pa3QD8RO/rr2qlalA=";
           cargoBuildFlags = [ "--package" "auradesk-mcp" ];
           cargoInstallFlags = [ "--path" "crates/auradesk-mcp" ];
           nativeBuildInputs = [ pkgs.pkg-config ];
@@ -103,7 +103,7 @@
           inherit version src;
           cargoRoot = ".";
           buildAndTestSubdir = "crates/auradesk";
-          cargoHash = "sha256-Mji9l/zKK6iBRXw5vniokrrjosFB/Elt6lxSyeq1NmM=";
+          cargoHash = "sha256-8RuExL+WUK+283HTriTl/R6Se+Pa3QD8RO/rr2qlalA=";
 
           pnpmDeps = pnpmDeps;
           pnpmWorkspaces = [ "@auradesk/web" ];

@@ -111,6 +111,31 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
                 .map_err(|e| format!("create app data dir {data_dir:?}: {e}"))?;
             crate::logging::init(&data_dir);
 
+            #[cfg(target_os = "linux")]
+            if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.with_webview(|webview| {
+                    use webkit2gtk::glib::ObjectExt;
+                    use webkit2gtk::{
+                        PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, WebViewExt,
+                    };
+                    let wv = webview.inner();
+                    if let Some(settings) = wv.settings() {
+                        settings.set_enable_media_stream(true);
+                        settings.set_enable_webaudio(true);
+                    }
+                    wv.connect_permission_request(|_wv, request| {
+                        if request.is::<UserMediaPermissionRequest>() {
+                            crate::logging::log_info(
+                                "webkit2gtk: granting UserMediaPermissionRequest (microphone)",
+                            );
+                            request.allow();
+                            return true;
+                        }
+                        false
+                    });
+                });
+            }
+
             let show_flag = data_dir.join("auradesk.show");
             let instance_lock = try_acquire_instance_lock(&data_dir);
             if instance_lock.is_none() {

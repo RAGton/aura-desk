@@ -87,7 +87,7 @@ describe("AuraChatPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Transcribe Audio/i }));
     await waitFor(() => {
       expect(
-        screen.getByText(/Audio recording is not supported in this browser/i)
+        screen.getByText(/Audio capture is not supported in this environment/i)
       ).toBeInTheDocument();
     });
 
