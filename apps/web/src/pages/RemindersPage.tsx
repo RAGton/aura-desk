@@ -101,6 +101,9 @@ export function RemindersPage({
   const [sound, setSound] = useState<ReminderSound>("normal");
   const [repeatKind, setRepeatKind] = useState<RepeatKind>("none");
   const [customDateTime, setCustomDateTime] = useState("");
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [resolvingAll, setResolvingAll] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -163,26 +166,37 @@ export function RemindersPage({
 
   const submitWithOptions = async (delayMinutes: number, fireAtIso?: string) => {
     const trimmedTitle = newReminderTitle.trim();
+    if (!trimmedTitle) {
+      // The error belongs to the field, not to a toast the user has to
+      // connect back to the input.
+      setTitleError(t("reminders.titleRequired"));
+      return;
+    }
+    setTitleError(null);
     await onCreateReminder(delayMinutes, {
       body: body.trim() || undefined,
       sound,
       repeatKind,
       fireAtIso,
     });
-    if (trimmedTitle) {
-      setBody("");
-      if (fireAtIso) setCustomDateTime("");
-    }
+    setBody("");
+    if (fireAtIso) setCustomDateTime("");
   };
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (customDateTime) {
       const parsed = new Date(customDateTime);
-      if (!Number.isNaN(parsed.getTime())) {
-        void submitWithOptions(1, parsed.toISOString());
+      if (Number.isNaN(parsed.getTime())) {
+        // A broken date used to fall through to a one-minute reminder: the
+        // user asked for a specific moment and got a different one, with a
+        // success message.
+        setScheduleError(t("reminders.invalidDateTime"));
         return;
       }
+      setScheduleError(null);
+      void submitWithOptions(1, parsed.toISOString());
+      return;
     }
     void submitWithOptions(1);
   };
@@ -190,12 +204,27 @@ export function RemindersPage({
   const handleResolveAll = async () => {
     if (resolvingAll || alerts.length === 0) return;
     setResolvingAll(true);
+    let failed = 0;
     try {
       for (const item of alerts) {
-        await onResolveAlert(item.id);
+        try {
+          await onResolveAlert(item.id);
+        } catch {
+          failed += 1;
+        }
       }
     } finally {
       setResolvingAll(false);
+    }
+    if (failed > 0) {
+      setBulkError(
+        t("reminders.resolveAllPartial", {
+          failed,
+          total: alerts.length,
+        })
+      );
+    } else {
+      setBulkError(null);
     }
   };
 
@@ -264,8 +293,12 @@ export function RemindersPage({
               type="text"
               aria-label={t("reminders.titleLabel")}
               value={newReminderTitle}
-              onChange={(e) => onChangeTitle(e.target.value)}
+              onChange={(e) => {
+                setTitleError(null);
+                onChangeTitle(e.target.value);
+              }}
               placeholder={t("reminders.newPlaceholder")}
+              error={titleError ?? undefined}
               className="px-3.5 text-sm"
             />
             <Button
@@ -348,25 +381,33 @@ export function RemindersPage({
                 <option value="monthly">{t("reminders.repeats.monthly")}</option>
               </Select>
             </label>
-            <label className="inline-flex items-center gap-1.5 text-aura-text-muted">
+            <div className="inline-flex items-center gap-1.5 text-aura-text-muted">
               <span>{t("reminders.customDateTime")}</span>
               <Input
                 containerClassName="w-auto"
                 type="datetime-local"
+                aria-label={t("reminders.customDateTime")}
                 value={customDateTime}
-                onChange={(e) => setCustomDateTime(e.target.value)}
+                onChange={(e) => {
+                  setScheduleError(null);
+                  setCustomDateTime(e.target.value);
+                }}
+                error={scheduleError ?? undefined}
                 className="rounded-xl px-2.5 text-xs"
               />
-            </label>
+            </div>
             {customDateTime && (
               <Button
                 size="md"
                 variant="outline"
                 onClick={() => {
                   const parsed = new Date(customDateTime);
-                  if (!Number.isNaN(parsed.getTime())) {
-                    void submitWithOptions(1, parsed.toISOString());
+                  if (Number.isNaN(parsed.getTime())) {
+                    setScheduleError(t("reminders.invalidDateTime"));
+                    return;
                   }
+                  setScheduleError(null);
+                  void submitWithOptions(1, parsed.toISOString());
                 }}
                 className="rounded-xl bg-sky-500/20 text-xs font-semibold text-sky-300 border-sky-500/40 hover:bg-sky-500/30"
               >
@@ -427,6 +468,11 @@ export function RemindersPage({
             </Button>
           )}
         </section>
+        {bulkError && (
+          <p role="alert" className="text-xs text-aura-danger">
+            {bulkError}
+          </p>
+        )}
         {alerts.length === 0 ? (
           <EmptyState
             icon={<BellRing className="aura-icon-lg" />}

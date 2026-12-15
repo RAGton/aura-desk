@@ -40,6 +40,9 @@ export interface TasksController {
   setKanbanPriorityFilter: Dispatch<SetStateAction<string>>;
   kanbanProjectFilter: string;
   setKanbanProjectFilter: Dispatch<SetStateAction<string>>;
+  newTaskTitleError: string | null;
+  newTaskEstimateError: string | null;
+  newTaskDueAtError: string | null;
   handleCreateTask: (e: FormEvent) => Promise<void>;
   handleCreateProject: (name: string) => Promise<void>;
   handleMoveTask: (task: Task, targetStatus: TaskStatus) => Promise<void>;
@@ -83,31 +86,42 @@ export function useTasksController({
   const [kanbanSearch, setKanbanSearch] = useState("");
   const [kanbanPriorityFilter, setKanbanPriorityFilter] = useState<string>("all");
   const [kanbanProjectFilter, setKanbanProjectFilter] = useState<string>("all");
+  // The validation errors belong to the fields that produced them, not to a
+  // toast the user has to connect back to the input.
+  const [newTaskTitleError, setNewTaskTitleError] = useState<string | null>(null);
+  const [newTaskEstimateError, setNewTaskEstimateError] = useState<string | null>(null);
+  const [newTaskDueAtError, setNewTaskDueAtError] = useState<string | null>(null);
 
   const handleCreateTask = async (e: FormEvent) => {
     e.preventDefault();
     if (!newTaskTitle.trim()) {
+      setNewTaskTitleError(t("errors.taskTitleEmpty"));
       notify(t("errors.taskTitleEmpty"), true);
       return;
     }
+    setNewTaskTitleError(null);
     let parsedEstimate: number | undefined;
     if (newTaskEstimate.trim()) {
       const n = Number(newTaskEstimate.trim());
       if (!Number.isInteger(n) || n <= 0) {
+        setNewTaskEstimateError(t("errors.invalidEstimate"));
         notify(t("errors.invalidEstimate"), true);
         return;
       }
       parsedEstimate = n;
     }
+    setNewTaskEstimateError(null);
     let dueAt: string | undefined;
     if (newTaskDueAt.trim()) {
       const parsedDate = new Date(`${newTaskDueAt.trim()}T12:00:00`);
       if (Number.isNaN(parsedDate.getTime())) {
+        setNewTaskDueAtError(t("errors.invalidDueDate"));
         notify(t("errors.invalidDueDate"), true);
         return;
       }
       dueAt = parsedDate.toISOString();
     }
+    setNewTaskDueAtError(null);
     try {
       const parsedTags = newTaskTags
         .split(",")
@@ -322,6 +336,9 @@ export function useTasksController({
     setKanbanPriorityFilter,
     kanbanProjectFilter,
     setKanbanProjectFilter,
+    newTaskTitleError,
+    newTaskEstimateError,
+    newTaskDueAtError,
     handleCreateTask,
     handleCreateProject,
     handleMoveTask,

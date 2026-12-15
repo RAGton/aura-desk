@@ -269,6 +269,8 @@
       "monthly": "Monthly"
     },
     "customDateTime": "Date & time",
+    "invalidDateTime": "Invalid date or time.",
+    "resolveAllPartial": "{{failed}} of {{total}} alerts could not be resolved.",
     "scheduleCustom": "Schedule Time",
     "titleLabel": "Reminder title",
     "bodyLabel": "Reminder details",

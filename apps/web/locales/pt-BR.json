@@ -269,6 +269,8 @@
       "monthly": "Mensal"
     },
     "customDateTime": "Data e hora",
+    "invalidDateTime": "Data ou hora inválida.",
+    "resolveAllPartial": "{{failed}} de {{total}} alertas não puderam ser resolvidos.",
     "scheduleCustom": "Agendar Horário",
     "titleLabel": "Título do lembrete",
     "bodyLabel": "Detalhes do lembrete",

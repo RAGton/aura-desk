@@ -26,6 +26,9 @@ export interface KanbanPageProps {
   onChangeNewTags?: (v: string) => void;
   onChangeNewDueAt?: (v: string) => void;
   onChangeNewProjectId?: (v: string) => void;
+  newTaskTitleError?: string | null;
+  newTaskEstimateError?: string | null;
+  newTaskDueAtError?: string | null;
   onChangeSearch: (v: string) => void;
   onChangePriorityFilter: (v: string) => void;
   onChangeProjectFilter?: (v: string) => void;
@@ -70,6 +73,9 @@ export function KanbanPage({
   onChangeNewTags,
   onChangeNewDueAt,
   onChangeNewProjectId,
+  newTaskTitleError,
+  newTaskEstimateError,
+  newTaskDueAtError,
   onChangeSearch,
   onChangePriorityFilter,
   onChangeProjectFilter,
@@ -265,6 +271,7 @@ export function KanbanPage({
             value={newTaskTitle}
             onChange={(e) => onChangeNewTitle(e.target.value)}
             placeholder={t("kanban.newTaskPlaceholder")}
+            error={newTaskTitleError ?? undefined}
             className="h-9 px-3.5 py-1.5 text-sm"
           />
           <Input
@@ -276,6 +283,7 @@ export function KanbanPage({
             value={newTaskEstimate}
             onChange={(e) => onChangeNewEstimate(e.target.value)}
             placeholder={t("kanban.estimatePlaceholder")}
+            error={newTaskEstimateError ?? undefined}
             className="h-9 px-2.5 py-1.5 text-sm"
           />
           <Select
@@ -350,6 +358,7 @@ export function KanbanPage({
                   type="date"
                   value={newTaskDueAt}
                   onChange={(e) => onChangeNewDueAt(e.target.value)}
+                  error={newTaskDueAtError ?? undefined}
                   className="h-8 rounded-xl px-2.5 py-1 text-xs w-auto"
                 />
               </label>

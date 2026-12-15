@@ -122,4 +122,68 @@ describe("RemindersPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(onDeleteReminder).toHaveBeenCalledWith("r1");
   });
+
+  it("schedules a reminder for the chosen moment", async () => {
+    const onCreateReminder = vi.fn(async () => {});
+
+    render(
+      <RemindersPage
+        reminders={[]}
+        alerts={[]}
+        newReminderTitle="Check build"
+        dndUntil={null}
+        onChangeTitle={vi.fn()}
+        onCreateReminder={onCreateReminder}
+        onToggleDnd={vi.fn(async () => {})}
+        onResolveAlert={vi.fn(async () => {})}
+        onSnoozeAlert={vi.fn(async () => {})}
+        onExceptAlert={vi.fn(async () => {})}
+        onDismissAlert={vi.fn(async () => {})}
+        onSnoozeReminder={vi.fn(async () => {})}
+        onDismissReminder={vi.fn(async () => {})}
+        onDeleteReminder={vi.fn(async () => {})}
+        onUpdateReminder={vi.fn(async () => {})}
+      />
+    );
+
+    const dateInput = screen.getByLabelText("Date & time");
+    fireEvent.change(dateInput, { target: { value: "2026-12-20T09:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Schedule Time" }));
+
+    await waitFor(() => {
+      expect(onCreateReminder).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ fireAtIso: expect.any(String) })
+      );
+    });
+  });
+
+  it("refuses a reminder without a title and points at the field", async () => {
+    const onCreateReminder = vi.fn(async () => {});
+
+    render(
+      <RemindersPage
+        reminders={[]}
+        alerts={[]}
+        newReminderTitle=""
+        dndUntil={null}
+        onChangeTitle={vi.fn()}
+        onCreateReminder={onCreateReminder}
+        onToggleDnd={vi.fn(async () => {})}
+        onResolveAlert={vi.fn(async () => {})}
+        onSnoozeAlert={vi.fn(async () => {})}
+        onExceptAlert={vi.fn(async () => {})}
+        onDismissAlert={vi.fn(async () => {})}
+        onSnoozeReminder={vi.fn(async () => {})}
+        onDismissReminder={vi.fn(async () => {})}
+        onDeleteReminder={vi.fn(async () => {})}
+        onUpdateReminder={vi.fn(async () => {})}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Fire Now/i }));
+
+    expect(onCreateReminder).not.toHaveBeenCalled();
+    expect(await screen.findByText(/title/i)).toBeInTheDocument();
+  });
 });

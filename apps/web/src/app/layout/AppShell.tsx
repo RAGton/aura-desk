@@ -842,6 +842,9 @@ export function AppShell() {
     setKanbanPriorityFilter,
     kanbanProjectFilter,
     setKanbanProjectFilter,
+    newTaskTitleError,
+    newTaskEstimateError,
+    newTaskDueAtError,
     handleCreateTask,
     handleCreateProject,
     handleMoveTask,
@@ -1273,6 +1276,9 @@ export function AppShell() {
               onChangeNewTags={setNewTaskTags}
               onChangeNewDueAt={setNewTaskDueAt}
               onChangeNewProjectId={setNewTaskProjectId}
+              newTaskTitleError={newTaskTitleError}
+              newTaskEstimateError={newTaskEstimateError}
+              newTaskDueAtError={newTaskDueAtError}
               onChangeSearch={setKanbanSearch}
               onChangePriorityFilter={setKanbanPriorityFilter}
               onChangeProjectFilter={setKanbanProjectFilter}
