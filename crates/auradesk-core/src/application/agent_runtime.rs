@@ -1262,7 +1262,7 @@ impl AgentLoop {
                 tools: tools.clone(),
                 max_tokens: self.config.max_tokens,
                 temperature: None,
-                reasoning_effort: None,
+                reasoning_effort: self.config.reasoning_effort,
                 thinking: None,
             };
 

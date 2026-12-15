@@ -70,7 +70,9 @@ import {
 import {
   AuraModelSelector,
   buildAvailableModelGroups,
+  supportsReasoningEffort,
   type AvailableModelOption,
+  type ReasoningEffortLevel,
 } from "./AuraModelSelector";
 import {
   extractAgentSummaryReply,
@@ -297,6 +299,30 @@ export function AuraChatPanel({
   const [switchingModel, setSwitchingModel] = useState(false);
   const [modelSwitchFeedback, setModelSwitchFeedback] = useState<string | null>(null);
   const [modelSwitchError, setModelSwitchError] = useState<string | null>(null);
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffortLevel>("medium");
+
+  useEffect(() => {
+    let active = true;
+    void settingsApi?.get?.("ai.reasoning_effort").then((val) => {
+      if (!active) return;
+      const raw = String(val ?? "").trim().toLowerCase();
+      if (raw === "xhigh" || raw === "extra_high") {
+        setReasoningEffort("extra_high");
+      } else if (raw === "low" || raw === "medium" || raw === "high") {
+        setReasoningEffort(raw);
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSelectReasoningEffort = useCallback((level: ReasoningEffortLevel) => {
+    setReasoningEffort(level);
+    if (settingsApi?.set) {
+      void settingsApi.set("ai.reasoning_effort", level === "extra_high" ? "xhigh" : level);
+    }
+  }, []);
   const [hindsightStatus, setHindsightStatus] = useState<HindsightStatus | null>(null);
   const [hindsightMemories, setHindsightMemories] = useState<HindsightRecallItem[]>([]);
   const [galaxySnapshot, setGalaxySnapshot] = useState<HindsightGalaxySnapshot | null>(null);
@@ -1416,6 +1442,9 @@ export function AuraChatPanel({
             ...(activeSession?.model && activeSession.model !== "offline"
               ? { model: activeSession.model }
               : {}),
+            ...(supportsReasoningEffort(effectiveProvider, effectiveModel)
+              ? { reasoningEffort }
+              : {}),
             projectId: activeSession?.projectId ?? null,
             botRef: activeSession?.botId ?? null,
           });
@@ -1720,8 +1749,12 @@ export function AuraChatPanel({
 
   const startWavCapture = useCallback(
     async (silentIfUnsupported = false): Promise<boolean> => {
+      if (recordingRef.current) {
+        return true;
+      }
       const { mediaDevices, AudioCtx } = getAudioCaptureApis();
       if (!mediaDevices?.getUserMedia || !AudioCtx) {
+        console.warn("[AuraAudio] getUserMedia or AudioContext unavailable in this environment");
         if (!silentIfUnsupported) {
           setErrorMsg(t("hermes.voice.unsupported"));
         }
@@ -1731,6 +1764,7 @@ export function AuraChatPanel({
       setErrorMsg(null);
       if (!silentIfUnsupported) setVoiceBanner(null);
       try {
+        console.debug("[AuraAudio] requesting microphone access via getUserMedia");
         const stream = await mediaDevices.getUserMedia({ audio: true });
         const ctx = new AudioCtx();
         if (
@@ -1758,11 +1792,38 @@ export function AuraChatPanel({
         processorRef.current = processor;
         recordingRef.current = true;
         setRecording(true);
+        console.debug("[AuraAudio] microphone capture started", {
+          sampleRate: ctx.sampleRate,
+          tracks: stream.getAudioTracks().length,
+        });
         return true;
-      } catch {
+      } catch (err) {
         stopAudioTracks();
+        const errName =
+          err && typeof err === "object" && "name" in err
+            ? String((err as { name?: unknown }).name ?? "")
+            : "";
+        const errMessage = err instanceof Error ? err.message : String(err ?? "");
+        console.error("[AuraAudio] microphone capture failed", {
+          name: errName || "UnknownError",
+          message: errMessage,
+        });
         if (!silentIfUnsupported) {
-          setErrorMsg(t("hermes.voice.failed"));
+          if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+            setErrorMsg(t("hermes.voice.permissionDenied"));
+          } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+            setErrorMsg(t("hermes.voice.notFound"));
+          } else if (
+            errName === "NotReadableError" ||
+            errName === "TrackStartError" ||
+            errName === "AbortError"
+          ) {
+            setErrorMsg(t("hermes.voice.busyOrUnavailable"));
+          } else if (errName === "OverconstrainedError") {
+            setErrorMsg(t("hermes.voice.overconstrained"));
+          } else {
+            setErrorMsg(t("hermes.voice.failed"));
+          }
         }
         return false;
       }
@@ -2641,6 +2702,8 @@ export function AuraChatPanel({
               popoverSide={showTranscript ? "bottom" : "top"}
               popoverAlign={chatLayout.dock === "left" ? "start" : "end"}
               onSelectModel={handleSelectModel}
+              reasoningEffort={reasoningEffort}
+              onSelectReasoningEffort={handleSelectReasoningEffort}
               onOpenSettings={onOpenSettings}
             />
 

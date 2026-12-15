@@ -3085,6 +3085,7 @@ export const agentsApi = {
       model: input.model ?? null,
       projectId: input.projectId ?? null,
       botRef: input.botRef ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
     }),
   resumeRun: (runId: string): Promise<AgentExecutionSummary> =>
     wrapInvoke<AgentExecutionSummary>("agents_run_resume", { runId }),

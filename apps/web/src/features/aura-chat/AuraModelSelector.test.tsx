@@ -224,6 +224,82 @@ describe("AuraModelSelector", () => {
           model: "qwen3:8b",
         })
       );
+      const lastCall = runSpy.mock.calls[runSpy.mock.calls.length - 1]?.[0];
+      expect(lastCall?.reasoningEffort).toBeUndefined();
     });
+  });
+
+  it("renders reasoning effort selector for supported models, persists via settingsApi, and forwards to agents_run_with_model", async () => {
+    await providersApi.upsert({
+      name: "MiniMax",
+      kind: "minimax",
+      defaultModel: "MiniMax-M3.1",
+      models: ["MiniMax-M3.1"],
+      enabled: true,
+      priority: 10,
+    });
+    const setSpy = vi.spyOn(
+      (await import("../../lib/ipc")).settingsApi,
+      "set"
+    );
+    const runSpy = vi.spyOn(agentsApi, "runWithModel");
+
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AuraChatPanel />
+      </I18nextProvider>
+    );
+
+    const trigger = await screen.findByTestId("aura-model-selector-btn");
+    fireEvent.click(trigger);
+    await screen.findByTestId("aura-model-selector-popover");
+
+    const m31Opt = await screen.findByTestId("aura-model-option-minimax-MiniMax-M3.1");
+    fireEvent.click(m31Opt);
+    await waitFor(() => {
+      expect(screen.getByTestId("aura-model-selector-btn")).toHaveTextContent("MiniMax-M3.1");
+    });
+
+    fireEvent.click(screen.getByTestId("aura-model-selector-btn"));
+    const extraHighBtn = await screen.findByTestId("aura-reasoning-effort-extra_high");
+    fireEvent.click(extraHighBtn);
+
+    await waitFor(() => {
+      expect(setSpy).toHaveBeenCalledWith("ai.reasoning_effort", "xhigh");
+    });
+
+    const input = screen.getByPlaceholderText(/criar tarefa/i);
+    fireEvent.change(input, { target: { value: "Analise com extra high" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Enviar$/i }));
+
+    await waitFor(() => {
+      expect(runSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          goal: "Analise com extra high",
+          model: "MiniMax-M3.1",
+          reasoningEffort: "extra_high",
+        })
+      );
+    });
+  });
+
+  it("hides reasoning effort controls for unsupported models", () => {
+    const onSelectEffort = vi.fn();
+    const groups = buildAvailableModelGroups([], null, null);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AuraModelSelector
+          groups={groups}
+          activeProvider="ollama"
+          activeModel="qwen3:8b"
+          reasoningEffort="medium"
+          onSelectReasoningEffort={onSelectEffort}
+          onSelectModel={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    fireEvent.click(screen.getByTestId("aura-model-selector-btn"));
+    expect(screen.queryByTestId("aura-reasoning-effort-high")).not.toBeInTheDocument();
+    expect(screen.getByText(/não oferece controle de esforço/i)).toBeInTheDocument();
   });
 });

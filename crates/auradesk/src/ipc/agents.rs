@@ -116,6 +116,7 @@ pub async fn agents_run_with_model(
     model: Option<String>,
     project_id: Option<String>,
     bot_ref: Option<String>,
+    reasoning_effort: Option<String>,
 ) -> Result<AgentExecutionSummary, String> {
     let db = db_from(&state);
     let nexora = std::sync::Arc::clone(&state.nexora);
@@ -136,16 +137,56 @@ pub async fn agents_run_with_model(
         .map_err(|e| format!("agents_run_with_model auth: {e}"))?;
 
         let secret_store = auradesk_core::infrastructure::secret_store::SecretStore::default();
-        let api_key = secret_store
-            .get_secret("ai.minimax.api_key")
+        let registry =
+            auradesk_core::application::providers::ProviderRegistry::new(&db, &secret_store);
+        let resolved_candidate = registry
+            .resolve_candidates(&auradesk_core::application::providers::ProviderRequest {
+                preferred_model: model.clone(),
+                needs_tools: true,
+                preferred_provider_id: registry.active_provider_id(),
+            })
             .ok()
-            .flatten()
+            .and_then(|c| c.into_iter().next());
+
+        let api_key = resolved_candidate
+            .as_ref()
+            .and_then(|c| c.secret.clone())
             .filter(|s| !s.trim().is_empty())
+            .or_else(|| {
+                secret_store
+                    .get_secret("ai.minimax.api_key")
+                    .ok()
+                    .flatten()
+                    .filter(|s| !s.trim().is_empty())
+            })
             .or_else(|| std::env::var("MINIMAX_API_KEY").ok())
             .unwrap_or_default();
-        let cfg = MiniMaxConfig::new(api_key);
-        let model_name = model.unwrap_or_else(|| cfg.default_model.clone());
+        let mut cfg = MiniMaxConfig::new(api_key);
+        if let Some(base_url) = resolved_candidate
+            .as_ref()
+            .and_then(|c| c.base_url.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            cfg.base_url = base_url.to_string();
+        }
+        let model_name = model
+            .filter(|m| !m.trim().is_empty())
+            .or_else(|| resolved_candidate.as_ref().and_then(|c| c.model.clone()))
+            .unwrap_or_else(|| cfg.default_model.clone());
         let provider = MiniMaxModelProvider::new(cfg, ReqwestMiniMaxTransport);
+
+        let effective_effort = reasoning_effort
+            .as_deref()
+            .and_then(auradesk_core::domain::ai::ReasoningEffort::from_str)
+            .or_else(|| {
+                auradesk_core::application::settings::SettingsService::new(&db)
+                    .get(auradesk_core::domain::settings_key::SettingsKey::AiReasoningEffort)
+                    .ok()
+                    .flatten()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .and_then(|s| auradesk_core::domain::ai::ReasoningEffort::from_str(&s))
+            });
 
         let mut reg_svc = CapabilityRegistryService::load_unified(&db)
             .map_err(|e| format!("agents_run_with_model registry: {e}"))?;
@@ -168,7 +209,10 @@ pub async fn agents_run_with_model(
             session_id,
             "coding_agent",
             plan,
-            AgentLoopConfig::default(),
+            AgentLoopConfig {
+                reasoning_effort: effective_effort,
+                ..AgentLoopConfig::default()
+            },
         );
         let system_prompt = build_aura_system_prompt("pt-BR", "", None);
 

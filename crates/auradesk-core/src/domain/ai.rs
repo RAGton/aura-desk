@@ -150,7 +150,7 @@ impl ReasoningEffort {
             "low" => Self::Low,
             "medium" => Self::Medium,
             "high" => Self::High,
-            "xhigh" => Self::XHigh,
+            "xhigh" | "extra_high" => Self::XHigh,
             "max" => Self::Max,
             _ => return None,
         })

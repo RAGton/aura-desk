@@ -560,6 +560,9 @@ pub struct AgentLoopConfig {
     /// Maximum repeated identical tool calls before halting as no-progress. Default: 2.
     #[serde(default = "default_max_no_progress_repeats")]
     pub max_no_progress_repeats: usize,
+    /// Optional reasoning effort forwarded to `ModelRequest.reasoning_effort`.
+    #[serde(default)]
+    pub reasoning_effort: Option<crate::domain::ai::ReasoningEffort>,
 }
 
 impl Default for AgentLoopConfig {
@@ -575,6 +578,7 @@ impl Default for AgentLoopConfig {
             max_history_messages: default_max_history_messages(),
             max_tokens: None,
             max_no_progress_repeats: default_max_no_progress_repeats(),
+            reasoning_effort: None,
         }
     }
 }

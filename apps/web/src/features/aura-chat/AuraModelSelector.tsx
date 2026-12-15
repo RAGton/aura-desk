@@ -108,6 +108,26 @@ export function buildAvailableModelGroups(
   return groups;
 }
 
+export type ReasoningEffortLevel = "low" | "medium" | "high" | "extra_high";
+
+const REASONING_EFFORT_OPTIONS: Array<{ value: ReasoningEffortLevel; label: string }> = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "extra_high", label: "Extra High" },
+];
+
+export function supportsReasoningEffort(providerKind: string, model: string): boolean {
+  const kind = providerKind.trim().toLowerCase();
+  const m = model.trim().toLowerCase();
+  if (!m || m === "offline" || kind === "offline") return false;
+  if (kind === "minimax") return m.includes("m3.1") || m.includes("m3");
+  if (kind === "openai" || kind === "openrouter" || kind === "codex") {
+    return /^o[134]\b|gpt-5|reasoning|deepseek-r1/.test(m);
+  }
+  return false;
+}
+
 export interface AuraModelSelectorProps {
   groups: AvailableModelGroup[];
   activeProvider: string;
@@ -120,6 +140,8 @@ export interface AuraModelSelectorProps {
   popoverSide?: "top" | "bottom";
   popoverAlign?: "start" | "end";
   onSelectModel: (option: AvailableModelOption) => Promise<void> | void;
+  reasoningEffort?: ReasoningEffortLevel;
+  onSelectReasoningEffort?: (level: ReasoningEffortLevel) => void;
   onOpenSettings?: () => void;
 }
 
@@ -135,6 +157,8 @@ export function AuraModelSelector({
   popoverSide = "bottom",
   popoverAlign = "end",
   onSelectModel,
+  reasoningEffort = "medium",
+  onSelectReasoningEffort,
   onOpenSettings,
 }: AuraModelSelectorProps) {
   const { t } = useTranslation();
@@ -292,6 +316,56 @@ export function AuraModelSelector({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Reasoning Effort Selector */}
+      {onSelectReasoningEffort && (
+        <div
+          data-testid="aura-reasoning-effort-section"
+          className="border-t border-aura-border/60 pt-2 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-aura-text-muted">
+              Esforço de raciocínio
+            </span>
+            {supportsReasoningEffort(displayProvider, displayModel) ? (
+              <Badge variant="info" className="text-[10px]">
+                {REASONING_EFFORT_OPTIONS.find((o) => o.value === reasoningEffort)?.label ?? "Medium"}
+              </Badge>
+            ) : (
+              <span className="text-[10px] text-aura-text-muted">Não suportado</span>
+            )}
+          </div>
+          {supportsReasoningEffort(displayProvider, displayModel) ? (
+            <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Esforço de raciocínio">
+              {REASONING_EFFORT_OPTIONS.map((opt) => {
+                const active = reasoningEffort === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={disabled}
+                    data-testid={`aura-reasoning-effort-${opt.value}`}
+                    onClick={() => onSelectReasoningEffort(opt.value)}
+                    className={`rounded-aura-sm border px-1.5 py-1 text-[10px] font-medium transition-colors ${
+                      active
+                        ? "border-aura-accent/70 bg-aura-accent/15 text-aura-text-primary"
+                        : "border-aura-border/40 text-aura-text-secondary hover:bg-aura-surface-hover"
+                    } ${disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"}`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[10px] text-aura-text-muted">
+              O modelo atual não oferece controle de esforço de raciocínio.
+            </p>
+          )}
         </div>
       )}
 

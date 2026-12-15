@@ -354,6 +354,7 @@ export interface RunAgentWithModelInput {
   model?: string | null;
   projectId?: string | null;
   botRef?: string | null;
+  reasoningEffort?: "low" | "medium" | "high" | "extra_high" | "xhigh" | null;
 }
 
 export interface ChatSession {
