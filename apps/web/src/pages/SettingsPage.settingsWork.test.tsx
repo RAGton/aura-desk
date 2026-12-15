@@ -60,10 +60,13 @@ describe("SettingsPage — the settings really work", () => {
     });
   });
 
-  it("keeps the key of the API masked", async () => {
+  it("keeps the key of the API masked in the unified provider form", async () => {
     render(<SettingsPage initialSection="ai" />);
 
-    const field = await screen.findByLabelText("API key");
+    const newBtn = await screen.findByRole("button", { name: /New provider|Novo provider/i });
+    fireEvent.click(newBtn);
+
+    const field = await screen.findByPlaceholderText("sk-...");
     expect(field).toHaveAttribute("type", "password");
   });
 });

@@ -308,96 +308,6 @@ export const SETTINGS_DEF: SettingDef[] = [
     group: "routines",
   },
   {
-    key: "ai.provider",
-    labelKey: "settings.items.aiProvider.label",
-    descriptionKey: "settings.items.aiProvider.description",
-    type: "select",
-    options: [
-      { value: "auto", labelKey: "settings.items.aiProvider.auto" },
-      { value: "openai", labelKey: "settings.items.aiProvider.openai" },
-      { value: "minimax", labelKey: "settings.items.aiProvider.minimax" },
-      { value: "ollama", labelKey: "settings.items.aiProvider.ollama" },
-      { value: "openrouter", label: "OpenRouter" },
-      { value: "codex_cli", labelKey: "settings.items.aiProvider.codexCli" },
-      { value: "hermes_cli", labelKey: "settings.items.aiProvider.hermesCli" },
-      { value: "custom", labelKey: "settings.items.aiProvider.custom" },
-      { value: "offline", labelKey: "settings.items.aiProvider.offline" },
-    ],
-    group: "ai",
-  },
-  {
-    key: "ai.model",
-    labelKey: "settings.items.aiModel.label",
-    descriptionKey: "settings.items.aiModel.description",
-    type: "string",
-    placeholder: "MiniMax-M1 / gpt-4.1-mini / llama3.2",
-    group: "ai",
-  },
-  {
-    key: "ai.base_url",
-    labelKey: "settings.items.aiBaseUrl.label",
-    descriptionKey: "settings.items.aiBaseUrl.description",
-    type: "string",
-    placeholder: "https://api.minimax.io/v1",
-    group: "ai",
-  },
-  {
-    key: "ai.api_key",
-    labelKey: "settings.items.aiApiKey.label",
-    descriptionKey: "settings.items.aiApiKey.description",
-    type: "string",
-    placeholder: "sk-...",
-    secret: true,
-    group: "ai",
-  },
-  {
-    key: "ai.system_prompt",
-    labelKey: "settings.items.aiSystemPrompt.label",
-    descriptionKey: "settings.items.aiSystemPrompt.description",
-    type: "string",
-    placeholder: "rust, security",
-    group: "ai",
-  },
-  {
-    key: "ai.temperature",
-    labelKey: "settings.items.aiTemperature.label",
-    descriptionKey: "settings.items.aiTemperature.description",
-    type: "number",
-    group: "ai",
-  },
-  {
-    key: "ai.max_tokens",
-    labelKey: "settings.items.aiMaxTokens.label",
-    descriptionKey: "settings.items.aiMaxTokens.description",
-    type: "number",
-    group: "ai",
-  },
-  {
-    key: "ai.reasoning_effort",
-    labelKey: "settings.items.aiReasoningEffort.label",
-    descriptionKey: "settings.items.aiReasoningEffort.description",
-    type: "select",
-    options: [
-      { value: "low", labelKey: "settings.items.aiReasoningEffort.low" },
-      { value: "medium", labelKey: "settings.items.aiReasoningEffort.medium" },
-      { value: "high", labelKey: "settings.items.aiReasoningEffort.high" },
-      { value: "xhigh", labelKey: "settings.items.aiReasoningEffort.xhigh" },
-      { value: "max", labelKey: "settings.items.aiReasoningEffort.max" },
-    ],
-    group: "ai",
-  },
-  {
-    key: "ai.thinking",
-    labelKey: "settings.items.aiThinking.label",
-    descriptionKey: "settings.items.aiThinking.description",
-    type: "select",
-    options: [
-      { value: "adaptive", labelKey: "settings.items.aiThinking.adaptive" },
-      { value: "disabled", labelKey: "settings.items.aiThinking.disabled" },
-    ],
-    group: "ai",
-  },
-  {
     key: "github.repo",
     labelKey: "settings.items.githubRepo.label",
     descriptionKey: "settings.items.githubRepo.description",
@@ -478,7 +388,7 @@ export const SETTINGS_SECTIONS: SettingsSectionNavDef[] = [
     labelKey: "settings.nav.ai",
     descriptionKey: "settings.navDesc.ai",
     icon: Bot,
-    groups: ["ai", "github"],
+    groups: ["github"],
   },
   {
     key: "hindsight",
@@ -557,13 +467,7 @@ export function defaultFor(s: SettingDef): unknown {
       return 90;
     case "github.repo":
     case "github.filter_labels":
-    case "ai.base_url":
-    case "ai.model":
-    case "ai.api_key":
-    case "ai.system_prompt":
       return "";
-    case "ai.provider":
-      return "auto";
     case "github.auto_sync":
       return false;
     default:

@@ -89,7 +89,8 @@ describe("SettingsPage", () => {
     );
 
     openSettingsTab("settings-tab-ai");
-    expect(screen.getByText("Aura IA & Provedores")).toBeInTheDocument();
+    expect(screen.getByText("Providers e credenciais")).toBeInTheDocument();
+    expect(screen.queryByText("Aura IA & Provedores")).not.toBeInTheDocument();
     expect(screen.getByText("GitHub Issues")).toBeInTheDocument();
 
     openSettingsTab("settings-tab-hindsight");
