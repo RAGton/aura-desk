@@ -180,7 +180,7 @@ pub fn providers_resolve(state: State<'_, AppState>) -> Result<Vec<ProviderCandi
     Ok(candidates)
 }
 
-/// Test a credential against its provider with a minimal request.
+/// Test a registered provider (with an explicit credential or its highest-priority enabled credential).
 #[tauri::command]
 pub fn provider_test(
     state: State<'_, AppState>,
@@ -196,25 +196,107 @@ pub fn provider_test(
         .find(|p| p.id == provider_id)
         .ok_or_else(|| format!("provider_test: provider not found: {provider_id}"))?;
 
-    let secret = match credential_id.as_deref() {
-        Some(id) => provider
-            .credentials
-            .iter()
-            .find(|c| c.id == id)
-            .and_then(|c| {
+    let secret = match credential_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(id) => {
+            let cred = provider
+                .credentials
+                .iter()
+                .find(|c| c.id == id)
+                .ok_or_else(|| format!("provider_test: credential not found: {id}"))?;
+            secret_store
+                .get_secret(&format!("ai:credential:{}", cred.id))
+                .ok()
+                .flatten()
+                .filter(|s| !s.trim().is_empty())
+        }
+        None => {
+            let mut creds: Vec<_> = provider.credentials.iter().filter(|c| c.enabled).collect();
+            creds.sort_by_key(|c| c.priority);
+            creds.into_iter().find_map(|c| {
                 secret_store
                     .get_secret(&format!("ai:credential:{}", c.id))
                     .ok()
                     .flatten()
-            }),
-        None => None,
+                    .filter(|s| !s.trim().is_empty())
+            })
+        }
     };
 
-    crate::provider_probe::probe(
-        &provider.kind,
-        provider.base_url.as_deref(),
-        provider.default_model.as_deref(),
+    Ok(crate::provider_probe::probe_provider(
+        &provider,
+        secret,
+        std::sync::Arc::new(crate::ai::ReqwestProviderTransport),
+    ))
+}
+
+/// Discover available models for a registered provider using its SecretStore credential.
+///
+/// Merges discovered models with existing manual models (never deleting manual entries)
+/// and never returns any secret to the frontend.
+#[tauri::command]
+pub fn provider_list_models(
+    state: State<'_, AppState>,
+    provider_id: String,
+) -> Result<auradesk_core::infrastructure::model_discovery::ModelDiscoveryResult, String> {
+    let db = db_from(&state);
+    let secret_store = SecretStore::default();
+    let registry = ProviderRegistry::new(&db, &secret_store);
+    let providers = registry
+        .list()
+        .map_err(|e| format!("provider_list_models: {e}"))?;
+    let provider = providers
+        .into_iter()
+        .find(|p| p.id == provider_id)
+        .ok_or_else(|| format!("provider_list_models: provider not found: {provider_id}"))?;
+
+    let mut creds: Vec<_> = provider.credentials.iter().filter(|c| c.enabled).collect();
+    creds.sort_by_key(|c| c.priority);
+    let secret = creds.into_iter().find_map(|c| {
+        secret_store
+            .get_secret(&format!("ai:credential:{}", c.id))
+            .ok()
+            .flatten()
+            .filter(|s| !s.trim().is_empty())
+    });
+
+    let result = auradesk_core::infrastructure::model_discovery::discover_provider_models(
+        &provider,
         secret.as_deref(),
+        &crate::ai::ReqwestProviderTransport,
     )
-    .map_err(|e| format!("provider_test: {e}"))
+    .map_err(|e| format!("provider_list_models ({:?}): {}", e.kind, e.message))?;
+
+    if !result.manual_only && !result.models.is_empty() {
+        let mut merged: Vec<String> = Vec::new();
+        for m in &result.models {
+            if !merged.contains(&m.model_id) {
+                merged.push(m.model_id.clone());
+            }
+        }
+        // Preserve existing manual models without removing them.
+        for existing in &provider.models {
+            let trimmed = existing.trim();
+            if !trimmed.is_empty() && !merged.iter().any(|m| m == trimmed) {
+                merged.push(trimmed.to_string());
+            }
+        }
+        let _ = registry.upsert_provider(auradesk_core::application::providers::ProviderInput {
+            id: Some(provider.id.clone()),
+            name: provider.name.clone(),
+            kind: provider.kind.clone(),
+            base_url: provider.base_url.clone(),
+            default_model: provider.default_model.clone(),
+            models: merged,
+            priority: Some(provider.priority),
+            enabled: Some(provider.enabled),
+            supports_tools: Some(provider.supports_tools),
+            supports_vision: Some(provider.supports_vision),
+        });
+    }
+
+    Ok(result)
 }

@@ -52,6 +52,7 @@ import type {
   CredentialRecord,
   ProviderCandidate,
   ProviderInput,
+  ModelDiscoveryResult,
   ProviderProbeResult,
   ProviderRecord,
   EventDispatchResult,
@@ -3021,6 +3022,9 @@ export const providersApi = {
       providerId,
       credentialId: credentialId ?? null,
     }),
+  /** Discovers available models and known capabilities for a provider. */
+  listModels: (providerId: string): Promise<ModelDiscoveryResult> =>
+    wrapInvoke<ModelDiscoveryResult>("provider_list_models", { providerId }),
 };
 
 export const contextEngineApi = {

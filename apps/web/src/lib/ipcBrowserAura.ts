@@ -2963,6 +2963,35 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       return { handled: true, result };
     }
 
+    case "provider_list_models": {
+      const providerId = String(args?.providerId ?? "");
+      const list = (db.aiProviders ?? []) as ProviderRecord[];
+      const found = list.find((p) => p.id === providerId);
+      const models = (found?.models ?? []).map((m) => ({
+        providerId,
+        modelId: m,
+        displayName: m,
+        supportsTools: null,
+        supportsReasoning: null,
+        supportsVision: null,
+        supportsStreaming: null,
+        contextWindow: null,
+        capabilitiesSource: "unknown",
+        capabilitiesConfidence: "unknown",
+      }));
+      return {
+        handled: true,
+        result: {
+          providerId,
+          providerKind: found?.kind ?? "unknown",
+          fetchedAt: new Date().toISOString(),
+          models,
+          manualOnly: true,
+          note: "Modo navegador: exibindo modelos configurados manualmente.",
+        },
+      };
+    }
+
     case "chat_sessions_create": {
       const sessions = ensureSessions(db, nowIso);
       const cleanProj = asStr(args.projectId ?? args.project_id);

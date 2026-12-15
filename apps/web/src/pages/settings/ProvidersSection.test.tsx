@@ -89,5 +89,34 @@ describe("ProvidersSection", () => {
     await waitFor(() => {
       expect(testSpy).toHaveBeenCalled();
     });
+
+    const listModelsSpy = vi.spyOn(providersApi, "listModels").mockResolvedValue({
+      providerId: "prov-1",
+      providerKind: "openai",
+      fetchedAt: "2026-12-15T18:00:00Z",
+      manualOnly: false,
+      note: null,
+      models: [
+        {
+          providerId: "prov-1",
+          modelId: "o3-mini",
+          displayName: "o3-mini",
+          supportsTools: true,
+          supportsReasoning: true,
+          supportsVision: null,
+          supportsStreaming: true,
+          contextWindow: 128000,
+          capabilitiesSource: "provider_api",
+          capabilitiesConfidence: "high",
+        },
+      ],
+    });
+    const discoverBtn = screen.getByRole("button", { name: /Atualizar modelos/i });
+    fireEvent.click(discoverBtn);
+    await waitFor(() => {
+      expect(listModelsSpy).toHaveBeenCalled();
+      expect(screen.getByText("o3-mini")).toBeInTheDocument();
+      expect(screen.getByText("Reasoning")).toBeInTheDocument();
+    });
   });
 });

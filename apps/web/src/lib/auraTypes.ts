@@ -888,3 +888,35 @@ export interface ProviderInput {
   supportsTools?: boolean | null;
   supportsVision?: boolean | null;
 }
+
+export type CapabilitiesSource =
+  | "provider_api"
+  | "official_metadata"
+  | "verified_test"
+  | "unknown";
+
+export type CapabilitiesConfidence = "high" | "medium" | "low" | "unknown";
+
+/** Typed model catalog entry returned by `provider_list_models`. */
+export interface DiscoveredModel {
+  providerId: string;
+  modelId: string;
+  displayName: string;
+  supportsTools: boolean | null;
+  supportsReasoning: boolean | null;
+  supportsVision: boolean | null;
+  supportsStreaming: boolean | null;
+  contextWindow: number | null;
+  capabilitiesSource: CapabilitiesSource;
+  capabilitiesConfidence: CapabilitiesConfidence;
+}
+
+/** Result of discovering models for a registered provider. */
+export interface ModelDiscoveryResult {
+  providerId: string;
+  providerKind: string;
+  fetchedAt: string;
+  models: DiscoveredModel[];
+  manualOnly: boolean;
+  note: string | null;
+}

@@ -18,6 +18,7 @@ import { Badge, Button, EmptyState, Input, Toast } from "@/components/ui";
 import {
   providersApi,
   type CredentialRecord,
+  type ModelDiscoveryResult,
   type ProviderCandidate,
   type ProviderRecord,
 } from "@/lib/ipc";
@@ -95,6 +96,13 @@ export function ProvidersSection() {
   const [credentialPriority, setCredentialPriority] = useState("100");
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [discoveringId, setDiscoveringId] = useState<string | null>(null);
+  const [discoveryByProvider, setDiscoveryByProvider] = useState<
+    Record<string, ModelDiscoveryResult>
+  >({});
+  const [discoveryErrorByProvider, setDiscoveryErrorByProvider] = useState<
+    Record<string, string>
+  >({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -194,6 +202,53 @@ export function ProvidersSection() {
       setActiveProviderId(providerId);
       await load();
       showToast(t("settings.providers.activated"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const discoverModels = async (provider: ProviderRecord) => {
+    setDiscoveringId(provider.id);
+    setDiscoveryErrorByProvider((prev) => {
+      const next = { ...prev };
+      delete next[provider.id];
+      return next;
+    });
+    try {
+      const result = await providersApi.listModels(provider.id);
+      setDiscoveryByProvider((prev) => ({ ...prev, [provider.id]: result }));
+      await load();
+      showToast(
+        `${result.models.length} modelo(s) ${result.manualOnly ? "configurados" : "descobertos"} para ${provider.name}`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setDiscoveryErrorByProvider((prev) => ({ ...prev, [provider.id]: msg }));
+    } finally {
+      setDiscoveringId(null);
+    }
+  };
+
+  const setDefaultModelForProvider = async (provider: ProviderRecord, modelId: string) => {
+    setBusyId(provider.id);
+    try {
+      const mergedModels = Array.from(new Set([modelId, ...(provider.models ?? [])]));
+      await providersApi.upsert({
+        id: provider.id,
+        name: provider.name,
+        kind: provider.kind,
+        baseUrl: provider.baseUrl,
+        defaultModel: modelId,
+        models: mergedModels,
+        priority: provider.priority,
+        enabled: provider.enabled,
+        supportsTools: provider.supportsTools,
+        supportsVision: provider.supportsVision,
+      });
+      await load();
+      showToast(`Modelo padrão definido: ${modelId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -531,6 +586,21 @@ export function ProvidersSection() {
                     type="button"
                     size="sm"
                     variant="secondary"
+                    disabled={discoveringId === provider.id || busyId === provider.id}
+                    onClick={() => void discoverModels(provider)}
+                    data-testid={`provider-discover-models-${provider.id}`}
+                    className="h-7 rounded-full px-2.5 text-[11px]"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${discoveringId === provider.id ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    Atualizar modelos
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
                     disabled={busyId === provider.id}
                     onClick={() => void toggleProvider(provider)}
                     className="h-7 rounded-full px-2.5 text-[11px]"
@@ -581,6 +651,71 @@ export function ProvidersSection() {
                 <p className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
                   {t("settings.providers.confirmRemove")}
                 </p>
+              )}
+
+              {discoveryErrorByProvider[provider.id] && (
+                <p
+                  role="alert"
+                  data-testid={`provider-discovery-error-${provider.id}`}
+                  className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200"
+                >
+                  Erro na descoberta de modelos: {discoveryErrorByProvider[provider.id]}
+                </p>
+              )}
+
+              {discoveryByProvider[provider.id] && (
+                <div
+                  data-testid={`provider-discovered-models-${provider.id}`}
+                  className="rounded-xl border border-aura-border/35 bg-aura-surface/40 p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-aura-text-muted">
+                    <span>
+                      Modelos descobertos ({discoveryByProvider[provider.id].models.length})
+                    </span>
+                    <span>
+                      Atualizado em{" "}
+                      {new Date(discoveryByProvider[provider.id].fetchedAt).toLocaleString()}
+                    </span>
+                  </div>
+                  {discoveryByProvider[provider.id].note && (
+                    <p className="text-[11px] text-aura-text-muted">
+                      {discoveryByProvider[provider.id].note}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {discoveryByProvider[provider.id].models.map((m) => {
+                      const isDefault = provider.defaultModel === m.modelId;
+                      return (
+                        <button
+                          key={m.modelId}
+                          type="button"
+                          onClick={() => void setDefaultModelForProvider(provider, m.modelId)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                            isDefault
+                              ? "border-aura-accent/70 bg-aura-accent/15 text-aura-primary"
+                              : "border-aura-border/40 bg-aura-surface/60 text-aura-secondary hover:border-aura-accent/50"
+                          }`}
+                        >
+                          <span className="font-medium">{m.displayName}</span>
+                          {m.supportsReasoning === true && (
+                            <span className="text-[9px] uppercase text-sky-300">Reasoning</span>
+                          )}
+                          {m.supportsTools === true && (
+                            <span className="text-[9px] uppercase text-emerald-300">Tools</span>
+                          )}
+                          {m.supportsVision === true && (
+                            <span className="text-[9px] uppercase text-violet-300">Vision</span>
+                          )}
+                          {m.contextWindow && (
+                            <span className="text-[9px] text-aura-text-muted">
+                              {Math.round(m.contextWindow / 1000)}k
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
 
               {provider.lastError && (

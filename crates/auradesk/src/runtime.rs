@@ -670,6 +670,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             crate::ipc::providers::provider_credential_delete,
             crate::ipc::providers::providers_resolve,
             crate::ipc::providers::provider_test,
+            crate::ipc::providers::provider_list_models,
             crate::ipc::plugins::plugins_discover,
             crate::ipc::plugins::plugins_install,
             crate::ipc::plugins::plugins_install_git,

@@ -896,6 +896,106 @@ fn emit_stream(app: &AppHandle, req_id: &str, chunk: String, done: bool, is_erro
 /// Concrete HTTP transport for `MiniMaxModelProvider` backed by `reqwest::blocking`.
 pub struct ReqwestMiniMaxTransport;
 
+/// Concrete HTTP transport for ADR-0017 multi-provider adapters backed by `reqwest::blocking`.
+pub struct ReqwestProviderTransport;
+
+impl auradesk_core::infrastructure::provider_runtime::ProviderHttpTransport
+    for ReqwestProviderTransport
+{
+    fn post_json(
+        &self,
+        url: &str,
+        headers: &[auradesk_core::infrastructure::provider_runtime::HttpRequestHeader],
+        body: &serde_json::Value,
+    ) -> Result<(u16, serde_json::Value), auradesk_core::domain::model_provider::ModelError> {
+        use auradesk_core::domain::model_provider::{ModelError, ModelErrorKind};
+
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .map_err(|e| {
+                ModelError::new(ModelErrorKind::Internal, format!("http client: {e}"), false)
+            })?;
+
+        let mut req = client.post(url).json(body);
+        for h in headers {
+            req = req.header(h.name.as_str(), h.value.as_str());
+        }
+
+        let resp = req.send().map_err(|e| {
+            let kind = if e.is_timeout() {
+                ModelErrorKind::Timeout
+            } else {
+                ModelErrorKind::Unavailable
+            };
+            ModelError::new(kind, format!("provider request failed: {e}"), true)
+        })?;
+
+        let status = resp.status().as_u16();
+        let text = resp.text().map_err(|e| {
+            ModelError::new(
+                ModelErrorKind::MalformedResponse,
+                format!("provider body read failed: {e}"),
+                false,
+            )
+        })?;
+        let json_body: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|_| {
+            serde_json::json!({ "error": { "message": text } })
+        });
+        Ok((status, json_body))
+    }
+}
+
+impl auradesk_core::infrastructure::model_discovery::ProviderHttpGetTransport
+    for ReqwestProviderTransport
+{
+    fn get_json(
+        &self,
+        url: &str,
+        headers: &[auradesk_core::infrastructure::provider_runtime::HttpRequestHeader],
+    ) -> Result<(u16, serde_json::Value), auradesk_core::domain::model_provider::ModelError> {
+        use auradesk_core::domain::model_provider::{ModelError, ModelErrorKind};
+
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .map_err(|e| {
+                ModelError::new(ModelErrorKind::Internal, format!("http client: {e}"), false)
+            })?;
+
+        let mut req = client.get(url);
+        for h in headers {
+            req = req.header(h.name.as_str(), h.value.as_str());
+        }
+
+        let resp = req.send().map_err(|e| {
+            let kind = if e.is_timeout() {
+                ModelErrorKind::Timeout
+            } else {
+                ModelErrorKind::Unavailable
+            };
+            ModelError::new(kind, format!("model discovery request failed: {e}"), true)
+        })?;
+
+        let status = resp.status().as_u16();
+        let text = resp.text().map_err(|e| {
+            ModelError::new(
+                ModelErrorKind::MalformedResponse,
+                format!("model discovery body read failed: {e}"),
+                false,
+            )
+        })?;
+        let json_body: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+            ModelError::new(
+                ModelErrorKind::MalformedResponse,
+                format!("model discovery invalid JSON: {e}"),
+                false,
+            )
+        })?;
+        Ok((status, json_body))
+    }
+}
+
 impl auradesk_core::infrastructure::minimax_provider::MiniMaxTransport for ReqwestMiniMaxTransport {
     fn post_chat_completions(
         &self,

@@ -16,11 +16,11 @@ use auradesk_core::domain::agent_runtime::{
 use auradesk_core::domain::ai::{build_aura_system_prompt, NewChatMessage};
 use auradesk_core::domain::tool_runtime::ToolExecutionContext;
 use auradesk_core::infrastructure::db::Db;
-use auradesk_core::infrastructure::minimax_provider::{MiniMaxConfig, MiniMaxModelProvider};
+use auradesk_core::infrastructure::provider_runtime::ProviderRuntimeResolver;
 use auradesk_core::CoreError;
 use tauri::State;
 
-use crate::ai::ReqwestMiniMaxTransport;
+use crate::ai::ReqwestProviderTransport;
 use crate::nexora::{BankAccessScope, BankAuthorizer};
 use crate::runtime::{db_from, AppState};
 
@@ -137,44 +137,17 @@ pub async fn agents_run_with_model(
         .map_err(|e| format!("agents_run_with_model auth: {e}"))?;
 
         let secret_store = auradesk_core::infrastructure::secret_store::SecretStore::default();
-        let registry =
-            auradesk_core::application::providers::ProviderRegistry::new(&db, &secret_store);
-        let resolved_candidate = registry
-            .resolve_candidates(&auradesk_core::application::providers::ProviderRequest {
-                preferred_model: model.clone(),
-                needs_tools: true,
-                preferred_provider_id: registry.active_provider_id(),
-            })
-            .ok()
-            .and_then(|c| c.into_iter().next());
-
-        let api_key = resolved_candidate
-            .as_ref()
-            .and_then(|c| c.secret.clone())
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| {
-                secret_store
-                    .get_secret("ai.minimax.api_key")
-                    .ok()
-                    .flatten()
-                    .filter(|s| !s.trim().is_empty())
-            })
-            .or_else(|| std::env::var("MINIMAX_API_KEY").ok())
-            .unwrap_or_default();
-        let mut cfg = MiniMaxConfig::new(api_key);
-        if let Some(base_url) = resolved_candidate
-            .as_ref()
-            .and_then(|c| c.base_url.as_deref())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            cfg.base_url = base_url.to_string();
-        }
-        let model_name = model
-            .filter(|m| !m.trim().is_empty())
-            .or_else(|| resolved_candidate.as_ref().and_then(|c| c.model.clone()))
-            .unwrap_or_else(|| cfg.default_model.clone());
-        let provider = MiniMaxModelProvider::new(cfg, ReqwestMiniMaxTransport);
+        let resolved_provider = ProviderRuntimeResolver::resolve(
+            &db,
+            &secret_store,
+            std::sync::Arc::new(ReqwestProviderTransport),
+            session_id.as_deref(),
+            model.as_deref(),
+        )
+        .map_err(|e| format!("agents_run_with_model provider ({:?}): {}", e.kind, e.message))?;
+        let model_name = resolved_provider.model.clone();
+        let provider_kind = resolved_provider.kind.clone();
+        let provider = resolved_provider.provider;
 
         let effective_effort = reasoning_effort
             .as_deref()
@@ -218,7 +191,7 @@ pub async fn agents_run_with_model(
 
         let summary = agent
             .run_with_model_context(
-                &provider,
+                provider.as_ref(),
                 &tool_runtime,
                 reg_svc.registry_mut(),
                 Some(&db),
@@ -235,7 +208,7 @@ pub async fn agents_run_with_model(
                 session_id: sid.to_string(),
                 role: "user".to_string(),
                 content: goal,
-                provider: Some("agent_engine".to_string()),
+                provider: Some(provider_kind.clone()),
                 model: Some(model_name.clone()),
                 area_id: None,
                 reasoning_content: None,
@@ -245,7 +218,7 @@ pub async fn agents_run_with_model(
                     session_id: sid.to_string(),
                     role: "assistant".to_string(),
                     content: reply_text,
-                    provider: Some("agent_engine".to_string()),
+                    provider: Some(provider_kind),
                     model: Some(model_name),
                     area_id: None,
                     reasoning_content: None,

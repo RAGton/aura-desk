@@ -166,6 +166,11 @@ export function AuraModelSelector({
 
   const displayModel = activeModel.trim() || t("hermes.modelSelector.unknownModel");
   const displayProvider = activeProvider.trim();
+  const isModelMissingFromCatalog =
+    Boolean(activeModel.trim()) &&
+    activeModel.trim().toLowerCase() !== "offline" &&
+    groups.length > 0 &&
+    !groups.some((g) => g.options.some((o) => o.model === activeModel.trim()));
   const fullLabel = displayProvider
     ? t("hermes.modelSelector.activeLabel", {
         provider: displayProvider,
@@ -247,6 +252,14 @@ export function AuraModelSelector({
       </div>
 
       {/* Execution Lock Notice */}
+      {isModelMissingFromCatalog && (
+        <div
+          data-testid="aura-model-selector-missing-notice"
+          className="rounded-aura-sm border border-aura-warning/40 bg-aura-warning/10 px-2.5 py-1.5 text-[11px] text-aura-warning"
+        >
+          O modelo selecionado ({displayModel}) não está mais disponível na lista atual do provider.
+        </div>
+      )}
       {disabled && (
         <div
           data-testid="aura-model-selector-busy-notice"

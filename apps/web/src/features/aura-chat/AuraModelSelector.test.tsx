@@ -302,4 +302,44 @@ describe("AuraModelSelector", () => {
     expect(screen.queryByTestId("aura-reasoning-effort-high")).not.toBeInTheDocument();
     expect(screen.getByText(/não oferece controle de esforço/i)).toBeInTheDocument();
   });
+
+  it("warns when the currently selected model is no longer in the provider catalog", () => {
+    const groups = buildAvailableModelGroups(
+      [
+        {
+          id: "p-1",
+          name: "OpenAI",
+          kind: "openai",
+          baseUrl: null,
+          defaultModel: "gpt-4.1-mini",
+          models: ["gpt-4.1-mini"],
+          priority: 10,
+          enabled: true,
+          supportsTools: true,
+          supportsVision: false,
+          status: "ok",
+          lastError: null,
+          createdAt: "2026-12-15T10:00:00Z",
+          updatedAt: "2026-12-15T10:00:00Z",
+          credentials: [],
+        },
+      ],
+      null,
+      null
+    );
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AuraModelSelector
+          groups={groups}
+          activeProvider="openai"
+          activeModel="removed-model-v1"
+          onSelectModel={vi.fn()}
+        />
+      </I18nextProvider>
+    );
+    fireEvent.click(screen.getByTestId("aura-model-selector-btn"));
+    expect(screen.getByTestId("aura-model-selector-missing-notice")).toHaveTextContent(
+      /removed-model-v1/i
+    );
+  });
 });
