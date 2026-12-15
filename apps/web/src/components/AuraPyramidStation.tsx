@@ -2123,7 +2123,7 @@ export function AuraPyramidStation({
             className={`h-7 ${hudBtnPadClass} text-[11px] rounded-full backdrop-blur-md bg-aura-surface/45 border border-aura-border/35 text-aura-secondary hover:text-aura-primary`}
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            <span className={hudLabelClass}>{t("hermes.station.resetView")}</span>
+            <span className="hidden 2xl:inline">{t("hermes.station.resetView")}</span>
           </Button>
 
           {onOpenSettings && (
