@@ -3739,7 +3739,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       found.status = blocked ? "awaiting_approval" : "completed";
       found.resultSummary = blocked
         ? `planned_steps:${nextPlan.length}:approval_required`
-        : `goal: ${found.goal} | steps: ${nextPlan.length}/${nextPlan.length} | status: completed`;
+        : "agentsHub.browserSandboxNotice";
       recordAgentEvent(
         db,
         {
@@ -3764,7 +3764,9 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
           completedSteps: blocked ? 0 : nextPlan.length,
           totalSteps: nextPlan.length,
           finalResult: { executedIn: "browser_sandbox", steps: nextPlan.length },
-          error: null,
+          // The plan was simulated, not executed against real tools. The UI
+          // renders this as the run summary, so the user reads what happened.
+          error: blocked ? null : "agentsHub.browserSandboxNotice",
           eventsCount: nextPlan.length + 1,
         } satisfies AgentExecutionSummary,
       };
@@ -4056,28 +4058,24 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       if (!plugin || !plugin.enabled) {
         throw new Error(`Plugin ${input.plugin_id} is disabled or not found`);
       }
+      // A plugin action runs inside the desktop host. The browser build never
+      // reaches it, so the attempt is recorded as what it is — an attempt
+      // that could not run — and the caller is told, instead of receiving a
+      // success that changed nothing.
       const audits = db.privatePluginAudits ? [...db.privatePluginAudits] : [];
       audits.unshift({
         id: genId(),
         plugin_id: input.plugin_id ?? "unknown",
         action: input.action ?? "action",
         resource: input.action ?? "action",
-        status: "success",
+        status: "unavailable_in_browser",
         user_confirmed: Boolean(input.confirmed_by_user),
         details_json: JSON.stringify(input.params ?? {}),
         created_at: nowIso,
       });
       db.privatePluginAudits = audits.slice(0, 50);
       saveBrowserDb(db);
-      return {
-        handled: true,
-        result: {
-          status: "success",
-          plugin_id: input.plugin_id,
-          action: input.action,
-          executed_at: nowIso,
-        },
-      };
+      throw new Error("errors.pluginActionUnavailableInBrowser");
     }
 
     case "plugins_ingest_event": {

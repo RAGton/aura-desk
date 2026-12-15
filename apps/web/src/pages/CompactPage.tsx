@@ -26,6 +26,7 @@ import {
   type PomodoroSession,
 } from "../lib/ipc";
 import { applyTheme, loadVisualPrefs } from "../lib/theme";
+import { localizeError } from "../lib/errors";
 import { asArray } from "../lib/utils";
 
 function formatClock(secs: number): string {
@@ -47,6 +48,7 @@ export function CompactPage() {
   const [paused, setPaused] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -87,8 +89,10 @@ export function CompactPage() {
         setPaused(false);
         setSecondsLeft(cfgFocus * 60);
       }
-    } catch {
-      // keep existing UI state on transient IPC errors
+    } catch (err) {
+      // The compact window keeps whatever it already shows, but the user has
+      // to know the data behind it is stale.
+      if (mountedRef.current) setErrorMsg(localizeError(err));
     }
   }, [i18n]);
 
@@ -186,10 +190,19 @@ export function CompactPage() {
             {clockLabel}
           </span>
           {alerts.length > 0 && (
-            <Badge variant="warning" className="px-1.5 py-0 text-[10px] gap-1">
+            <Badge variant="warning" className="px-1.5 py-0 text-aura-2xs gap-1">
               <BellRing className="h-2.5 w-2.5" aria-hidden="true" />
               {t("compact.alertsBadge", { count: alerts.length })}
             </Badge>
+          )}
+          {errorMsg && (
+            <span
+              role="alert"
+              className="truncate text-aura-2xs text-aura-danger"
+              title={errorMsg}
+            >
+              {errorMsg}
+            </span>
           )}
         </div>
 

@@ -2,6 +2,7 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from "re
 import { useTranslation } from "react-i18next";
 
 import type { TaskEditExtra } from "../components/KanbanBoard";
+import { localizeError } from "../lib/errors";
 import {
   githubApi,
   projectsApi,
@@ -278,7 +279,7 @@ export function useTasksController({
         })
       );
     } catch (err) {
-      const msg = String(err);
+      const msg = localizeError(err);
       if (msg.includes("github.repo")) {
         notify(t("kanban.github.repoRequired"), true);
       } else if (msg.includes("authRequired") || msg.includes("cliMissing")) {

@@ -49,7 +49,9 @@
       "intelligence": "Intelligence",
       "productivity": "Productivity",
       "system": "System"
-    }
+    },
+    "more": "More",
+    "moreTitle": "More destinations"
   },
   "dashboard": {
     "welcome": "Today's Overview",
@@ -104,6 +106,7 @@
     "breakEvery": "Break every",
     "planningAt": "Daily plan at",
     "focusActive": "Focus Mode Active (routines muted)",
+    "taskCreated": "✓ Task created!",
     "startQuickFocus": "Start 25m Focus",
     "toggleRoutine": "Toggle routine",
     "routineEnabled": "Enabled",
@@ -758,6 +761,7 @@
       "description": "Manages personal memories, evolving preferences (superseding outdated facts), and automatic daily consolidation. Cross-platform for Windows, macOS, and any Linux distro.",
       "statusOnline": "Hindsight daemon online",
       "statusFallback": "Built-in SQLite mode (offline)",
+      "statusUnreachable": "Memory engine unreachable",
       "banksCount": "{{count}} active bank(s)",
       "localCount": "{{count}} local memory(ies)",
       "enableLabel": "Enable Hindsight memory in Aura",
@@ -830,7 +834,12 @@
     "reminderTitleRequired": "Reminder title is required",
     "exceptionNoteRequired": "A justification is required",
     "invalidEstimate": "Estimate must be a positive number of minutes.",
-    "invalidDueDate": "Invalid due date."
+    "invalidDueDate": "Invalid due date.",
+    "unavailableInBrowser": "Operation unavailable in the browser — use the desktop app.",
+    "githubUnavailableInBrowser": "GitHub can only be reached from the desktop app.",
+    "updaterUnavailableInBrowser": "The updater only runs in the desktop app.",
+    "pluginActionUnavailableInBrowser": "The plugin action can only run in the desktop app.",
+    "hindsightMaintenanceUnavailableInBrowser": "Hindsight maintenance only runs in the desktop app."
   },
   "hermes": {
     "title": "Aura AI — Central Orchestrator",
@@ -995,6 +1004,7 @@
       "raglightOnline": "Online ({{folders}} folders)",
       "raglightReady": "Configured ({{folders}} folders)",
       "raglightIdle": "Disabled",
+      "bankCategoryAll": "All",
       "configureHint": "Configure in Settings",
       "dragHint": "Drag the pyramid to rotate in 3D/4D in real time",
       "resetView": "Reset view",
@@ -1391,6 +1401,8 @@
     "subtitle": "Aura's 8 specialized agents, granular permission policies, and safety validation guardrails.",
     "pendingProposals": "{{count}} proposals awaiting approval",
     "agentsSection": "Specialized Agents (8)",
+    "eventsError": "Failed to load the run events: {{message}}",
+    "browserSandboxNotice": "Simulated in the browser — real execution requires the desktop app.",
     "capabilities": "Capabilities",
     "safetyBoundary": "Safety Boundary",
     "registrySection": "Tool Registry & Permission Policies",

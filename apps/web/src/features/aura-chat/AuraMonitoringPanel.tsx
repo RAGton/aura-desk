@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, History, Pencil, ShieldCheck, X } from "lucide-react";
 
 import { Badge, Button, EmptyState, Input, Select } from "../../components/ui";
+import { localizeError } from "../../lib/errors";
 import {
   isTauriRuntime,
   proposalsApi,
@@ -57,16 +58,33 @@ export function AuraMonitoringPanel({ onProposalApplied }: AuraMonitoringPanelPr
 
   const loadData = useCallback(async () => {
     try {
-      const [recentProps, auditEntries] = await Promise.all([
-        proposalsApi.listRecent(50).catch(() => [] as ProposalItem[]),
-        proposalsApi.listCommands(50).catch(() => [] as IaCommandEntry[]),
+      // The two lists are independent: one failing must not blank the other.
+      // But a failure still has to reach the user — an empty audit trail that
+      // looks like "nothing happened" is worse than an error.
+      const [recentProps, auditEntries] = await Promise.allSettled([
+        proposalsApi.listRecent(50),
+        proposalsApi.listCommands(50),
       ]);
       if (!mountedRef.current) return;
-      setProposals(Array.isArray(recentProps) ? [...recentProps] : []);
-      setCommands(Array.isArray(auditEntries) ? [...auditEntries] : []);
+      const failures: string[] = [];
+      if (recentProps.status === "fulfilled") {
+        setProposals(
+          Array.isArray(recentProps.value) ? [...recentProps.value] : []
+        );
+      } else {
+        failures.push(localizeError(recentProps.reason));
+      }
+      if (auditEntries.status === "fulfilled") {
+        setCommands(
+          Array.isArray(auditEntries.value) ? [...auditEntries.value] : []
+        );
+      } else {
+        failures.push(localizeError(auditEntries.reason));
+      }
+      setErrorMsg(failures.length > 0 ? failures.join(" · ") : null);
     } catch (err) {
       if (!mountedRef.current) return;
-      setErrorMsg(String(err));
+      setErrorMsg(localizeError(err));
     }
   }, []);
 

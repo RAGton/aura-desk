@@ -12,6 +12,7 @@ import {
   Kanban,
   LayoutDashboard,
   MessageSquareText,
+  MoreHorizontal,
   Moon,
   PanelLeft,
   PanelTop,
@@ -29,7 +30,7 @@ import { AuraDeskLogo } from "../../components/AuraDeskLogo";
 import { AuraSpaceBackdrop } from "../../components/AuraSpaceBackdrop";
 import { CommandPalette } from "../../components/CommandPalette";
 import { ReminderModal } from "../../components/ReminderModal";
-import { Badge, Button, Toast } from "../../components/ui";
+import { Badge, Button, Dialog, Toast } from "../../components/ui";
 import { AuraChatPanel } from "../../features/aura-chat/AuraChatPanel";
 import { AuraMonitoringPanel } from "../../features/aura-chat/AuraMonitoringPanel";
 import {
@@ -63,6 +64,7 @@ import {
   type Task,
   type UpdateStateSnapshot,
 } from "../../lib/ipc";
+import { localizeError } from "../../lib/errors";
 import { useAlertsController } from "../../hooks/useAlertsController";
 import { usePomodoroController } from "../../hooks/usePomodoroController";
 import { useTasksController } from "../../hooks/useTasksController";
@@ -256,6 +258,10 @@ export function AppShell() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [coreMenuOpen]);
+
+  // Mobile navigation sheet: the bottom bar keeps four destinations and the
+  // rest live behind "More", so nothing is hidden in a silent scroller.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Dashboard Customizer State
   const [customizingLayout, setCustomizingLayout] = useState(false);
@@ -697,7 +703,14 @@ export function AppShell() {
   const handleLanguageChange = async (lng: "pt-BR" | "en") => {
     await i18n.changeLanguage(lng);
     setCurrentLang(lng);
-    await settingsApi.set("app.locale", lng).catch(() => {});
+    // Persisting the choice is what makes it survive a restart: if that
+    // fails, the user has to be told, or the next launch silently reverts
+    // to the old language.
+    try {
+      await settingsApi.set("app.locale", lng);
+    } catch (err) {
+      notify(localizeError(err), true);
+    }
   };
 
   useEffect(() => {
@@ -949,6 +962,25 @@ export function AppShell() {
     },
   ];
 
+  // The bottom bar on narrow screens keeps four destinations; the rest live
+  // behind "More". A silent horizontal scroller used to hide eight of the
+  // eleven destinations with no affordance that they existed.
+  const MOBILE_PRIMARY_KEYS = new Set(["hermes", "dashboard", "kanban", "pomodoro"]);
+  const mobileMoreItems = navItems.filter((item) => !MOBILE_PRIMARY_KEYS.has(item.key));
+
+  const renderMobileMoreButton = () => (
+    <button
+      type="button"
+      onClick={() => setMobileNavOpen(true)}
+      aria-haspopup="dialog"
+      aria-expanded={mobileNavOpen}
+      className="relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[10px] font-semibold text-slate-400 transition-colors duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus hover:text-slate-200 max-md:flex"
+    >
+      <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="truncate max-w-[64px]">{t("nav.more")}</span>
+    </button>
+  );
+
   const renderNavSection = () => {
     if (!isSidebar) {
       // Top nav — the mode of the sidebar does not apply here: the top
@@ -960,16 +992,19 @@ export function AppShell() {
           aria-label={t("app.title")}
           className="aura-shell-bar border-b border-slate-800/40 px-6 flex items-center justify-between gap-2 overflow-x-auto max-md:fixed max-md:bottom-0 max-md:inset-x-0 max-md:z-40 max-md:border-t max-md:border-b-0 max-md:border-aura-border/40 max-md:bg-aura-canvas/95 max-md:backdrop-blur-xl max-md:px-1.5 max-md:py-1.5"
         >
-          <div className="flex items-center gap-1 max-md:flex max-md:overflow-x-auto max-md:w-full">
+          <div className="flex items-center gap-1 max-md:flex max-md:w-full">
             {navItems.map(({ key, label, icon: Icon, badge }) => {
               const active = selectedNavTab === key;
+              const isMobilePrimary = MOBILE_PRIMARY_KEYS.has(key);
               return (
                 <button
                   key={key}
                   type="button"
                   onClick={() => selectTab(key)}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex items-center justify-between gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus max-md:min-w-0 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-lg max-md:px-0.5 max-md:py-2 max-md:text-[10px] px-4 py-3 border-b-2 max-md:border-b-0 ${
+                  className={`relative flex items-center justify-between gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus max-md:min-w-0 max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-lg max-md:px-0.5 max-md:py-2 max-md:text-aura-2xs px-4 py-3 border-b-2 max-md:border-b-0 ${
+                    isMobilePrimary ? "" : "max-md:hidden"
+                  } ${
                     active
                       ? "border-aura-accent text-aura-accent bg-aura-accent/10 max-md:bg-aura-accent/15"
                       : "border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-700"
@@ -977,16 +1012,17 @@ export function AppShell() {
                 >
                   <span className="flex items-center gap-2 max-md:min-w-0 max-md:flex-col max-md:gap-0.5">
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate max-md:max-w-[46px]">{label}</span>
+                    <span className="truncate max-md:max-w-full">{label}</span>
                   </span>
                   {badge !== undefined && (
-                    <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums max-md:hidden">
+                    <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-aura-xs tabular-nums max-md:hidden">
                       {badge}
                     </Badge>
                   )}
                 </button>
               );
             })}
+            {renderMobileMoreButton()}
           </div>
           {activeTab === "dashboard" && (
             <button
@@ -1015,16 +1051,20 @@ export function AppShell() {
           iconsOnly ? "md:w-16" : "md:w-60"
         }`}
       >
-        <div className="flex md:flex-col gap-1 max-md:flex max-md:overflow-x-auto max-md:w-full">
+        <div className="flex md:flex-col gap-1 max-md:flex max-md:w-full">
           {navItems.map(({ key, group, label, icon: Icon, badge }, idx) => {
             const active = selectedNavTab === key;
+            const isMobilePrimary = MOBILE_PRIMARY_KEYS.has(key);
             const showGroupHeader =
               !iconsOnly && (idx === 0 || navItems[idx - 1].group !== group);
             return (
-              <div key={key} className="contents md:block">
+              <div
+                key={key}
+                className={`contents md:block ${isMobilePrimary ? "" : "max-md:hidden"}`}
+              >
                 {showGroupHeader && (
                   <div
-                    className={`hidden md:block px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 ${
+                    className={`hidden md:block px-3 text-aura-2xs font-semibold uppercase tracking-wider text-slate-500 ${
                       idx === 0 ? "pt-0.5 pb-1" : "pt-3 pb-1 border-t border-slate-800/35 mt-2"
                     }`}
                   >
@@ -1039,18 +1079,26 @@ export function AppShell() {
                   aria-current={active ? "page" : undefined}
                   className={`relative flex items-center gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus rounded-xl py-2.5 ${
                     iconsOnly ? "justify-center px-2 w-full" : "justify-between px-3.5 w-full"
-                  } ${
+                  } max-md:flex-1 max-md:min-w-0 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-lg max-md:px-0.5 max-md:py-2 max-md:text-aura-2xs ${
                     active
                       ? "bg-aura-accent/15 text-aura-accent ring-1 ring-aura-accent/35"
                       : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
                   }`}
                 >
-                  <span className="flex items-center gap-2">
+                  <span className="flex items-center gap-2 max-md:min-w-0 max-md:flex-col max-md:gap-0.5">
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {!iconsOnly && <span className="truncate">{label}</span>}
+                    <span
+                      className={
+                        iconsOnly
+                          ? "hidden truncate max-md:block max-md:max-w-full max-md:text-center"
+                          : "truncate max-md:max-w-full max-md:text-center"
+                      }
+                    >
+                      {label}
+                    </span>
                   </span>
                   {badge !== undefined && !iconsOnly && (
-                    <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-[11px] tabular-nums">
+                    <Badge variant="info" className="ml-1 rounded-full px-2 py-0.5 text-aura-xs tabular-nums max-md:hidden">
                       {badge}
                     </Badge>
                   )}
@@ -1061,6 +1109,7 @@ export function AppShell() {
               </div>
             );
           })}
+          {renderMobileMoreButton()}
         </div>
 
         {activeTab === "dashboard" && !iconsOnly && (
@@ -1087,7 +1136,7 @@ export function AppShell() {
       className={
         isAuraCockpit
           ? "flex-1 relative min-h-0 flex flex-col overflow-hidden p-0 max-md:pb-16 focus:outline-none"
-          : "flex-1 min-h-0 overflow-y-auto overflow-x-hidden focus:outline-none"
+          : "flex-1 min-h-0 overflow-y-auto overflow-x-hidden focus:outline-none max-md:pb-16"
       }
     >
       {activeTab === "hermes" ? (
@@ -1317,7 +1366,7 @@ export function AppShell() {
     <div className="aura-bg text-slate-100 flex flex-col relative isolate h-screen overflow-hidden">
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 -z-10 transition-opacity duration-300 ease-out ${
+        className={`aura-space-canvas pointer-events-none fixed inset-0 -z-10 transition-opacity duration-300 ease-out ${
           isAuraCockpit ? "opacity-0 invisible" : "opacity-100 visible"
         }`}
       >
@@ -1331,9 +1380,9 @@ export function AppShell() {
       </a>
 
       {/* Top Header with Winged Notebook Logo + Quick Controls + Language Switcher */}
-      {/* The header scrolls sideways instead of cutting the controls when
-          the window is narrow — the language switcher is the last one. */}
-      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0 overflow-x-auto">
+      {/* The brand wordmark is hidden on narrow screens: at 390px it used to
+          overlap the control cluster. The logo carries the identity there. */}
+      <header className="aura-shell-bar relative z-30 border-b border-slate-800/40 px-4 sm:px-6 h-14 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0 shrink">
           {/* Logo clicável – na barra lateral cicla o modo; na navegação
               superior dobra e desdobra a própria navegação. */}
@@ -1385,7 +1434,7 @@ export function AppShell() {
             <div className="flex flex-wrap items-center gap-2.5">
               <h1
                 translate="no"
-                className="text-base font-extrabold tracking-tight aura-brand-gradient bg-clip-text text-transparent"
+                className="hidden md:block text-base font-extrabold tracking-tight aura-brand-gradient bg-clip-text text-transparent"
               >
                 {t("app.title")}
               </h1>
@@ -1593,6 +1642,51 @@ export function AppShell() {
           {renderMainContent()}
         </>
       )}
+
+      <Dialog
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        title={t("nav.moreTitle")}
+        className="max-w-sm"
+      >
+        <div className="flex flex-col gap-5">
+          {(["intelligence", "productivity", "system"] as const).map((group) => {
+            const items = mobileMoreItems.filter((item) => item.group === group);
+            if (items.length === 0) return null;
+            return (
+              <div key={group} className="flex flex-col gap-1">
+                <div className="px-1 text-aura-2xs font-semibold uppercase tracking-wider text-aura-text-muted">
+                  {t(`nav.groups.${group}`)}
+                </div>
+                {items.map(({ key, label, icon: Icon, badge }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      selectTab(key);
+                      setMobileNavOpen(false);
+                    }}
+                    aria-current={selectedNavTab === key ? "page" : undefined}
+                    className={`flex items-center gap-3 rounded-aura-md px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+                      selectedNavTab === key
+                        ? "bg-aura-accent/15 text-aura-accent"
+                        : "text-aura-secondary hover:bg-aura-muted/40 hover:text-aura-primary"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{label}</span>
+                    {badge !== undefined && (
+                      <Badge variant="info" className="ml-auto rounded-full px-2 py-0.5 text-aura-xs tabular-nums">
+                        {badge}
+                      </Badge>
+                    )}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </Dialog>
 
       {!isTauriRuntime() && blockingPopupAlert && (
         <ReminderModal

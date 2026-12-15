@@ -34,6 +34,7 @@ import type { ChatSession } from "../../lib/auraTypes";
 
 import { AuraPyramidStation } from "../../components/AuraPyramidStation";
 import { Badge, Button, Input, Switch } from "../../components/ui";
+import { localizeError } from "../../lib/errors";
 import {
   aiApi,
   audioApi,
@@ -245,6 +246,18 @@ function getAudioCaptureApis() {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       : undefined;
   return { mediaDevices, AudioCtx };
+}
+
+/**
+ * Wraps a panel load that is allowed to degrade. The fallback keeps the panel
+ * usable; the failure is recorded so the user is told that the source is
+ * down instead of only seeing an empty panel.
+ */
+function withLoadError<T>(failures: string[], fallback: T): (err: unknown) => T {
+  return (err) => {
+    failures.push(localizeError(err));
+    return fallback;
+  };
 }
 
 export function AuraChatPanel({
@@ -693,6 +706,11 @@ export function AuraChatPanel({
   const loadData = useCallback(async () => {
     // The failure of the history — it is kept to be shown to the user.
     let historyError: unknown = null;
+    // Every other panel degrades to an empty state when its source is down.
+    // Those failures are collected here so the user learns that the memory,
+    // the knowledge base or the provider is unreachable — an empty panel
+    // reads as "nothing to show", not as "the source is broken".
+    const loadFailures: string[] = [];
     try {
       const targetSession = activeSessionId || "default";
       const [
@@ -706,23 +724,32 @@ export function AuraChatPanel({
         ctxInfo,
         sessionsList,
       ] = await Promise.all([
-        hermesApi.status().catch(() => ({ available: false, binaryPath: null })),
-        aiApi?.providerStatus?.()?.catch(() => null) ?? Promise.resolve(null),
-        hindsightApi?.status?.()?.catch(() => null) ?? Promise.resolve(null),
-        hindsightApi?.recall?.("", null, 24)?.catch(() => [] as HindsightRecallItem[]) ??
-          Promise.resolve([] as HindsightRecallItem[]),
-        raglightApi?.status?.()?.catch(() => null) ?? Promise.resolve(null),
+        hermesApi.status().catch(
+          withLoadError(loadFailures, { available: false, binaryPath: null })
+        ),
+        aiApi?.providerStatus?.()?.catch(withLoadError(loadFailures, null)) ??
+          Promise.resolve(null),
+        hindsightApi?.status?.()?.catch(withLoadError(loadFailures, null)) ??
+          Promise.resolve(null),
+        hindsightApi?.recall?.("", null, 24)?.catch(
+          withLoadError(loadFailures, [] as HindsightRecallItem[])
+        ) ?? Promise.resolve([] as HindsightRecallItem[]),
+        raglightApi?.status?.()?.catch(withLoadError(loadFailures, null)) ??
+          Promise.resolve(null),
         !historyLoadedRef.current && aiApi?.chatHistory
           ? aiApi.chatHistory(50, targetSession).catch((err: unknown) => {
               historyError = err;
               return [] as PersistedChatMessage[];
             })
           : Promise.resolve(null),
-        hindsightExploreApi?.galaxySnapshot?.(null, 14)?.catch(() => null) ??
+        hindsightExploreApi?.galaxySnapshot?.(null, 14)?.catch(
+          withLoadError(loadFailures, null)
+        ) ?? Promise.resolve(null),
+        contextEngineApi?.inspect?.(targetSession)?.catch(
+          withLoadError(loadFailures, null)
+        ) ?? Promise.resolve(null),
+        sessionsApi?.list?.(null, "active")?.catch(withLoadError(loadFailures, null)) ??
           Promise.resolve(null),
-        contextEngineApi?.inspect?.(targetSession)?.catch(() => null) ??
-          Promise.resolve(null),
-        sessionsApi?.list?.(null, "active")?.catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mountedRef.current) return;
       setStatus(hermesInfo);
@@ -745,9 +772,9 @@ export function AuraChatPanel({
         historyLoadedRef.current = true;
         setHistoryLoading(false);
         if (historyError) {
-          setErrorMsg(
-            historyError instanceof Error ? historyError.message : String(historyError)
-          );
+          setErrorMsg(localizeError(historyError));
+        } else if (loadFailures.length > 0) {
+          setErrorMsg(loadFailures.join(" · "));
         }
         if (Array.isArray(persistedHistory)) {
           const mapped = persistedHistory
@@ -766,7 +793,7 @@ export function AuraChatPanel({
     } catch (err) {
       if (!mountedRef.current) return;
       setHistoryLoading(false);
-      setErrorMsg(String(err));
+      setErrorMsg(localizeError(err));
     }
   }, [activeSessionId]);
 

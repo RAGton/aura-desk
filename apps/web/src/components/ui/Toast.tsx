@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
 
@@ -8,6 +9,8 @@ export interface ToastProps {
   open: boolean;
   message: string;
   variant?: ToastVariant;
+  /** Milliseconds before the toast closes itself. `0` keeps it on screen. */
+  duration?: number;
   onClose?: () => void;
   className?: string;
 }
@@ -23,10 +26,19 @@ export function Toast({
   open,
   message,
   variant = "info",
+  duration = 4000,
   onClose,
   className,
 }: ToastProps) {
   const { t } = useTranslation();
+
+  // The toast owns its own lifetime: every caller that forgets to dismiss it
+  // used to leave the message on screen forever.
+  useEffect(() => {
+    if (!open || !message || duration <= 0 || !onClose) return;
+    const timer = window.setTimeout(onClose, duration);
+    return () => window.clearTimeout(timer);
+  }, [open, message, duration, onClose]);
 
   if (!open || !message) {
     return null;

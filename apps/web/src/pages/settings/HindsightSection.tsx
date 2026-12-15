@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { Badge, Button, Input, Switch } from "@/components/ui";
+import { localizeError } from "@/lib/errors";
 import {
   hindsightApi,
   type HindsightRecallItem,
@@ -30,6 +31,7 @@ export function HindsightSection({
 }: HindsightSectionProps) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<HindsightStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -44,8 +46,12 @@ export function HindsightSection({
     try {
       const s = await hindsightApi?.status?.();
       if (s) setStatus(s);
-    } catch {
-      // ignore in mocked environments
+      setStatusError(null);
+    } catch (err) {
+      // The memory engine being unreachable is a fact the user needs to see,
+      // not something to swallow: everything below this point reads from the
+      // status.
+      setStatusError(localizeError(err));
     }
   }, []);
 
@@ -79,7 +85,7 @@ export function HindsightSection({
       setFeedback(res.message);
       await refreshStatus();
     } catch (err) {
-      setFeedback(String(err));
+      setFeedback(localizeError(err));
     } finally {
       setBusy(null);
     }
@@ -116,18 +122,23 @@ export function HindsightSection({
           {t("settings.hindsight.title")}
         </h3>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={status?.online ? "success" : "info"} className="text-[11px]">
-            {status?.online
-              ? t("settings.hindsight.statusOnline")
-              : t("settings.hindsight.statusFallback")}
+          <Badge
+            variant={statusError ? "danger" : status?.online ? "success" : "info"}
+            className="text-aura-xs"
+          >
+            {statusError
+              ? t("settings.hindsight.statusUnreachable")
+              : status?.online
+                ? t("settings.hindsight.statusOnline")
+                : t("settings.hindsight.statusFallback")}
           </Badge>
           {status && (
-            <Badge variant="default" className="text-[11px]">
+            <Badge variant="default" className="text-aura-xs">
               {t("settings.hindsight.banksCount", { count: status.banks.length })}
             </Badge>
           )}
           {status && (
-            <Badge variant="neutral" className="text-[11px]">
+            <Badge variant="neutral" className="text-aura-xs">
               {t("settings.hindsight.localCount", { count: status.localCount })}
             </Badge>
           )}

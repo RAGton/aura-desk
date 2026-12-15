@@ -45,7 +45,9 @@ export function formatUpdateStatusMessage(
       return t("settings.updates.installing", { version });
     case "error":
       return t("settings.updates.error", {
-        message: state.errorMessage ?? "",
+        message: state.errorMessage
+          ? t(state.errorMessage, { defaultValue: state.errorMessage })
+          : "",
       });
   }
 }

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { Badge, Button, Toast } from "@/components/ui";
+import { localizeError } from "@/lib/errors";
 import {
   ipc,
   type PrivatePluginAuditEntry,
@@ -35,7 +36,7 @@ export function PluginsSection() {
   const [installingGit, setInstallingGit] = useState(false);
   const [secretInput, setSecretInput] = useState<{ [pluginId: string]: string }>({});
   const [hasSecretMap, setHasSecretMap] = useState<{ [pluginId: string]: boolean }>({});
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; isError: boolean } | null>(null);
   // A plugin can carry a secret and its own permissions: the removal asks
   // for a second click.
   const [pendingUninstallId, setPendingUninstallId] = useState<string | null>(null);
@@ -78,10 +79,10 @@ export function PluginsSection() {
       // The id of the manifest — the backend knows the directory the
       // plugins live in, so the interface does not have to guess a path.
       await ipc.plugins.install(manifest.id);
-      setToastMsg(t("settings.plugins.toast.installed", { name: manifest.name }));
+      setToast({ text: t("settings.plugins.toast.installed", { name: manifest.name }), isError: false });
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.installError", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.installError", { message: localizeError(e) }), isError: true });
     }
   };
 
@@ -91,11 +92,11 @@ export function PluginsSection() {
     setInstallingGit(true);
     try {
       const record = await ipc.plugins.installGit(url);
-      setToastMsg(t("settings.plugins.toast.gitInstalled", { name: record.name }));
+      setToast({ text: t("settings.plugins.toast.gitInstalled", { name: record.name }), isError: false });
       setGitUrlInput("");
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.gitError", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.gitError", { message: localizeError(e) }), isError: true });
     } finally {
       setInstallingGit(false);
     }
@@ -104,14 +105,15 @@ export function PluginsSection() {
   const handleToggle = async (plugin: PrivatePluginRecord) => {
     try {
       await ipc.plugins.setEnabled(plugin.id, !plugin.enabled);
-      setToastMsg(
-        plugin.enabled
+      setToast({
+        text: plugin.enabled
           ? t("settings.plugins.toast.disabled", { name: plugin.name })
-          : t("settings.plugins.toast.enabled", { name: plugin.name })
-      );
+          : t("settings.plugins.toast.enabled", { name: plugin.name }),
+        isError: false,
+      });
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.toggleError", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.toggleError", { message: localizeError(e) }), isError: true });
     }
   };
 
@@ -122,10 +124,10 @@ export function PluginsSection() {
   ) => {
     try {
       await ipc.plugins.setPermission(pluginId, permission, !currentGranted);
-      setToastMsg(t("settings.plugins.toast.permissionUpdated", { permission }));
+      setToast({ text: t("settings.plugins.toast.permissionUpdated", { permission }), isError: false });
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.permissionError", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.permissionError", { message: localizeError(e) }), isError: true });
     }
   };
 
@@ -135,10 +137,10 @@ export function PluginsSection() {
     try {
       await ipc.plugins.setSecret(pluginId, "credentials", val);
       setSecretInput((prev) => ({ ...prev, [pluginId]: "" }));
-      setToastMsg(t("settings.plugins.toast.secretSaved"));
+      setToast({ text: t("settings.plugins.toast.secretSaved"), isError: false });
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.secretError", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.secretError", { message: localizeError(e) }), isError: true });
     }
   };
 
@@ -150,10 +152,10 @@ export function PluginsSection() {
         params: { test: true },
         confirmed_by_user: true,
       });
-      setToastMsg(t("settings.plugins.toast.actionExecuted", { action: actionName }));
+      setToast({ text: t("settings.plugins.toast.actionExecuted", { action: actionName }), isError: false });
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.actionFailed", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.actionFailed", { message: localizeError(e) }), isError: true });
       loadData();
     }
   };
@@ -161,11 +163,11 @@ export function PluginsSection() {
   const handleUninstall = async (pluginId: string) => {
     try {
       await ipc.plugins.uninstall(pluginId);
-      setToastMsg(t("settings.plugins.toast.uninstalled", { id: pluginId }));
+      setToast({ text: t("settings.plugins.toast.uninstalled", { id: pluginId }), isError: false });
       setPendingUninstallId(null);
       loadData();
     } catch (e) {
-      setToastMsg(t("settings.plugins.toast.uninstallError", { message: String(e) }));
+      setToast({ text: t("settings.plugins.toast.uninstallError", { message: localizeError(e) }), isError: true });
     }
   };
 
@@ -500,9 +502,10 @@ export function PluginsSection() {
       </div>
 
       <Toast
-        open={Boolean(toastMsg)}
-        message={toastMsg ?? ""}
-        onClose={() => setToastMsg(null)}
+        open={Boolean(toast)}
+        message={toast?.text ?? ""}
+        variant={toast?.isError ? "error" : "info"}
+        onClose={() => setToast(null)}
       />
     </div>
   );

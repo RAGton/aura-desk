@@ -574,6 +574,9 @@ interface BrowserDbState {
   agentBots?: AgentBotRecord[];
   agentSkills?: AgentSkillRecord[];
   mcpPlugins?: McpPluginRecord[];
+  privatePlugins?: PrivatePluginRecord[];
+  privatePluginAudits?: PrivatePluginAuditEntry[];
+  privatePluginEvents?: NormalizedPluginEvent[];
 }
 
 const STORAGE_KEY = "auradesk_browser_db_v1";
@@ -676,6 +679,13 @@ function loadBrowserDb(): BrowserDbState {
         agentBots: Array.isArray(parsed.agentBots) ? parsed.agentBots : undefined,
         agentSkills: Array.isArray(parsed.agentSkills) ? parsed.agentSkills : undefined,
         mcpPlugins: Array.isArray(parsed.mcpPlugins) ? parsed.mcpPlugins : undefined,
+        privatePlugins: Array.isArray(parsed.privatePlugins) ? parsed.privatePlugins : [],
+        privatePluginAudits: Array.isArray(parsed.privatePluginAudits)
+          ? parsed.privatePluginAudits
+          : [],
+        privatePluginEvents: Array.isArray(parsed.privatePluginEvents)
+          ? parsed.privatePluginEvents
+          : [],
       };
     }
   } catch {
@@ -1818,11 +1828,14 @@ async function invokeBrowserFallback(
     }
 
     case "github_check_auth":
+      // The browser build has no GitHub credentials and no path to the API.
+      // Reporting an authenticated account here would be a lie the UI would
+      // then act on.
       return {
-        available: true,
-        authenticated: Boolean(db.settings["github.repo"]),
-        account: db.settings["github.repo"] ? "browser-demo" : null,
-        message: db.settings["github.repo"] ? null : "github.authRequired",
+        available: false,
+        authenticated: false,
+        account: null,
+        message: "errors.githubUnavailableInBrowser",
       } satisfies GithubAuthStatus;
 
     case "github_issues_list":
@@ -1833,13 +1846,10 @@ async function invokeBrowserFallback(
       if (!repo) {
         throw new IpcError("kanban.github.repoRequired", "validation");
       }
-      const links = db.githubLinks ?? [];
-      return {
-        created: 0,
-        updated: 0,
-        skipped: links.length,
-        issues: links,
-      } satisfies GithubSyncSummary;
+      // Syncing needs the GitHub CLI and the desktop credentials. The browser
+      // build has neither: reporting "skipped: N" reads as a successful sync
+      // that moved nothing.
+      throw new IpcError("errors.githubUnavailableInBrowser", "application");
     }
 
     case "github_link_task": {
@@ -2174,15 +2184,13 @@ async function invokeBrowserFallback(
       return null;
 
     case "hindsight_run_maintenance": {
-      const today = new Date().toISOString().slice(0, 10);
-      db.settings["hindsight.last_maintenance_date"] = today;
-      saveBrowserDb(db);
-      return {
-        ok: true,
-        message: "maintenance_completed",
-        date: today,
-        banksProcessed: 1,
-      } satisfies HindsightMaintenanceResult;
+      // The maintenance job walks the banks in the desktop database. The
+      // browser build has no such engine: reporting "ok: true" would claim a
+      // compaction that never happened.
+      throw new IpcError(
+        "errors.hindsightMaintenanceUnavailableInBrowser",
+        "application"
+      );
     }
 
     case "audio_capture_save": {
@@ -2301,21 +2309,39 @@ async function invokeBrowserFallback(
         errorMessage: null,
       } satisfies UpdateStateSnapshot;
 
-    case "updater_check_now":
-    case "updater_install_now": {
+    case "updater_check_now": {
+      // The release feed lives behind the desktop updater. The browser build
+      // cannot reach it, so the honest answer is "no", not "up to date".
       const version = String(db.settings["app.version"] ?? "0.2.2");
       return {
-        status: "up_to_date",
+        status: "error",
         currentVersion: version,
-        latestVersion: version,
+        latestVersion: null,
         releaseNotes: null,
         releaseUrl: null,
         assetName: null,
-        progressPct: 100,
+        progressPct: 0,
         autoUpdateEnabled: db.settings["updates.auto_update"] !== false,
-        lastCheckedAt: new Date().toISOString(),
+        lastCheckedAt: null,
         downloadedPath: null,
-        errorMessage: null,
+        errorMessage: "errors.updaterUnavailableInBrowser",
+      } satisfies UpdateStateSnapshot;
+    }
+
+    case "updater_install_now": {
+      const version = String(db.settings["app.version"] ?? "0.2.2");
+      return {
+        status: "error",
+        currentVersion: version,
+        latestVersion: null,
+        releaseNotes: null,
+        releaseUrl: null,
+        assetName: null,
+        progressPct: 0,
+        autoUpdateEnabled: db.settings["updates.auto_update"] !== false,
+        lastCheckedAt: null,
+        downloadedPath: null,
+        errorMessage: "errors.updaterUnavailableInBrowser",
       } satisfies UpdateStateSnapshot;
     }
 

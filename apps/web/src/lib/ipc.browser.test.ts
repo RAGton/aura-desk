@@ -19,6 +19,7 @@ import {
   desktopApi,
   githubApi,
   hermesApi,
+  hindsightApi,
   integrationApi,
   ipc,
   parseDailyPlanNotes,
@@ -424,8 +425,12 @@ describe("browser fallback (localStorage engine)", () => {
     it("handles github issue links and zip export/import roundtrip", async () => {
       await expect(githubApi.syncIssues()).rejects.toThrow(/repoRequired/);
       await settingsApi.set("github.repo", "RAGton/AuraDesk");
+      // The browser build holds no GitHub credentials, so it must not claim to
+      // be authenticated, and a sync must fail loudly instead of "succeeding"
+      // with zero changes.
       const auth = await githubApi.checkAuth();
-      expect(auth.authenticated).toBe(true);
+      expect(auth.authenticated).toBe(false);
+      await expect(githubApi.syncIssues()).rejects.toThrow(/unavailableInBrowser/i);
 
       const task = await tasksApi.create({ title: "Fix kanban drag", priority: "high" });
       const linked = await githubApi.linkTask(task.id, "RAGton/AuraDesk", 42);
@@ -672,12 +677,40 @@ describe("browser fallback (localStorage engine)", () => {
       expect(initial.autoUpdateEnabled).toBe(true);
 
       const checked = await updaterApi.checkNow(false);
-      expect(checked.status).toBe("up_to_date");
-      expect(checked.lastCheckedAt).toBeTruthy();
+      // The browser build cannot reach the release feed. Reporting
+      // "up_to_date" would claim a check that never happened.
+      expect(checked.status).toBe("error");
+      expect(checked.latestVersion).toBeNull();
+      expect(checked.errorMessage).toBe("errors.updaterUnavailableInBrowser");
+      expect(checked.lastCheckedAt).toBeNull();
       expect(ipc.updater).toBe(updaterApi);
 
       expect(await updaterApi.openLogsDir()).toBe("browser://logs");
       expect(await updaterApi.getLogsTail(10)).toEqual([]);
+    });
+
+    it("never reports a success for an operation the browser cannot perform", async () => {
+      // A plugin action runs inside the desktop host. The browser build must
+      // say so instead of returning a success that changed nothing.
+      await ipc.plugins.install("/local/plugins/demo-ops");
+      await ipc.plugins.setEnabled("demo-ops", true);
+      await expect(
+        ipc.plugins.executeAction({
+          plugin_id: "demo-ops",
+          action: "ping",
+          params: {},
+          confirmed_by_user: true,
+        })
+      ).rejects.toThrow(/unavailableInBrowser/i);
+
+      // The audit trail records the attempt as what it was.
+      const audits = await ipc.plugins.auditLog("demo-ops");
+      expect(audits[0]?.status).toBe("unavailable_in_browser");
+
+      // The Hindsight maintenance job walks the desktop database.
+      await expect(hindsightApi.runMaintenance()).rejects.toThrow(
+        /unavailableInBrowser/i
+      );
     });
   });
 });
