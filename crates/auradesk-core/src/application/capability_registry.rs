@@ -116,6 +116,11 @@ impl CapabilityRegistry {
         }
     }
 
+    /// Ingest the 16 P0 Coding Agent tools into the unified capability registry.
+    pub fn register_p0_coding_tools(&mut self) {
+        crate::application::tool_runtime::register_p0_tools(self);
+    }
+
     /// Ingest tools discovered by MCP server plugins.
     pub fn register_mcp_plugins(&mut self, plugins: &[McpPluginRecord]) {
         for plugin in plugins {
@@ -585,6 +590,7 @@ impl<'a> CapabilityRegistryService<'a> {
         let mut registry = CapabilityRegistry::new();
         registry.register_builtin_tools();
         registry.register_memory_tools();
+        registry.register_p0_coding_tools();
 
         let agent_svc = crate::application::agents::AgentOrchestratorService::new(db);
         if let Ok(plugins) = agent_svc.list_mcp_plugins() {

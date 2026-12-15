@@ -49,6 +49,7 @@ pub struct AppState {
     pub github_fetcher: Arc<GhCliIssueFetcher>,
     pub updater: Arc<crate::updater::UpdaterManager>,
     pub raglight: Arc<crate::raglight::RaglightManager>,
+    pub nexora: Arc<crate::nexora::NexoraRuntime>,
     #[allow(dead_code)]
     pub instance_lock: Option<std::fs::File>,
 }
@@ -153,6 +154,10 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             let updater_mgr = Arc::new(crate::updater::UpdaterManager::new(
                 crate::updater::read_auto_update_setting(&db),
             ));
+            let nexora = Arc::new(crate::nexora::NexoraRuntime::from_db_settings(Arc::clone(&db)));
+            if let Err(err) = nexora.start_once(&tauri::async_runtime::handle()) {
+                crate::logging::log_error(format!("nexora outbox worker startup failed: {err}"));
+            }
             app.manage(crate::ipc::plugins::PluginRuntimeState::default());
             app.manage(AppState {
                 db: Arc::clone(&db),
@@ -165,6 +170,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
                 github_fetcher: Arc::clone(&github_fetcher),
                 updater: Arc::clone(&updater_mgr),
                 raglight: Arc::new(crate::raglight::RaglightManager::new()),
+                nexora,
                 instance_lock,
             });
 
@@ -660,6 +666,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             crate::ipc::agents::agents_run_cancel,
             crate::ipc::agents::agents_step_approve,
             crate::ipc::agents::agents_events_list,
+            crate::ipc::agents::agents_run_with_model,
         ])
 }
 

@@ -25,6 +25,7 @@ use crate::application::chat::{ChatService, DEFAULT_CHAT_SESSION, MIN_TOKEN_BUDG
 use crate::application::memories::{LocalMemory, LocalMemoryService};
 use crate::application::settings::SettingsService;
 use crate::domain::ai::{build_aura_system_prompt, ChatMessage, ChatSession};
+use crate::domain::memory_port::MemoryPort;
 use crate::domain::settings_key::SettingsKey;
 use crate::infrastructure::db::Db;
 use crate::CoreError;
@@ -418,6 +419,30 @@ impl<'a> ContextEngineService<'a> {
         retrieved_memories: &[(String, String, String)],
         tool_outputs: &[String],
     ) -> Result<ContextPackage, CoreError> {
+        self.build_context_with_memory(
+            session_id,
+            user_prompt,
+            system_prompt,
+            workspace_context,
+            retrieved_memories,
+            tool_outputs,
+            None,
+        )
+    }
+
+    /// Assemble the 7-layer active context and route extracted cognitive facts
+    /// through `memory` (`MemoryPort`) when provided, avoiding new writes to `local_memories`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_context_with_memory(
+        &self,
+        session_id: Option<&str>,
+        user_prompt: &str,
+        system_prompt: &str,
+        workspace_context: &str,
+        retrieved_memories: &[(String, String, String)],
+        tool_outputs: &[String],
+        memory: Option<&dyn MemoryPort>,
+    ) -> Result<ContextPackage, CoreError> {
         let sid = session_id
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -474,7 +499,15 @@ impl<'a> ContextEngineService<'a> {
             let (new_summary, preserved_ids, extracted_facts) =
                 build_semantic_summary(&session.semantic_summary, older);
             for fact in extracted_facts {
-                let _ = LocalMemoryService::new(self.db).retain("aura-main", &fact, None);
+                if let Some(port) = memory {
+                    let _ = port.retain(
+                        "context_compression",
+                        &fact,
+                        &["context_compression".to_string()],
+                    );
+                } else {
+                    let _ = LocalMemoryService::new(self.db).retain("aura-main", &fact, None);
+                }
             }
 
             active.summary = new_summary.clone();

@@ -24,13 +24,14 @@ use auradesk_core::application::settings::SettingsService;
 use auradesk_core::application::tasks::TasksService;
 use auradesk_core::domain::ai::{
     build_aura_dynamic_context, build_aura_static_system_prompt, AiProviderKind, NewChatMessage,
-    ReasoningEffort, ThinkingMode,
+    ReasoningEffort, SessionScopeKind, ThinkingMode,
 };
 use auradesk_core::domain::settings_key::SettingsKey;
 use auradesk_core::domain::task::{TaskFilter, TaskStatus};
 use auradesk_core::infrastructure::clock::SystemClock;
 use auradesk_core::infrastructure::db::Db;
 use auradesk_core::infrastructure::secret_store::SecretStore;
+use auradesk_core::CoreError;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -295,6 +296,23 @@ fn build_live_workspace_context(db: &Db) -> String {
     lines.join("\n")
 }
 
+/// Prevent legacy `hermes_chat_send` from running on project-bound or bot-bound
+/// sessions so callers cannot bypass authoritative NEXORA session authorization.
+pub fn ensure_legacy_chat_session_allowed(db: &Db, session_id: &str) -> Result<(), CoreError> {
+    match ChatService::new(db).get_session_binding(session_id) {
+        Ok(binding) if binding.scope_kind != SessionScopeKind::Global => {
+            Err(CoreError::validation(
+                "session_id",
+                format!(
+                    "session '{session_id}' is bound to {} context; use agents_run_with_model so NEXORA authorization is enforced",
+                    binding.scope_kind.as_str()
+                ),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Send a user message through the configured AI provider (HTTP OpenAI-compatible,
 /// Codex CLI, Hermes CLI, or Offline fallback), persisting turns into `chat_messages`
 /// for the active session and orchestrating Context Engine compression.
@@ -314,6 +332,8 @@ pub fn send_chat_prompt(
         .filter(|s| !s.is_empty())
         .unwrap_or(DEFAULT_CHAT_SESSION)
         .to_string();
+
+    ensure_legacy_chat_session_allowed(db, &sid).map_err(|e| format!("hermes_chat_send: {e}"))?;
 
     let resolved = resolve_provider(db);
     let chat_svc = ChatService::new(db);
@@ -873,6 +893,49 @@ fn emit_stream(app: &AppHandle, req_id: &str, chunk: String, done: bool, is_erro
     );
 }
 
+/// Concrete HTTP transport for `MiniMaxModelProvider` backed by `reqwest::blocking`.
+pub struct ReqwestMiniMaxTransport;
+
+impl auradesk_core::infrastructure::minimax_provider::MiniMaxTransport for ReqwestMiniMaxTransport {
+    fn post_chat_completions(
+        &self,
+        url: &str,
+        api_key: &str,
+        body: &serde_json::Value,
+    ) -> Result<(u16, serde_json::Value), auradesk_core::domain::model_provider::ModelError> {
+        use auradesk_core::domain::model_provider::{ModelError, ModelErrorKind};
+
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .map_err(|e| ModelError::new(ModelErrorKind::Internal, format!("http client: {e}"), false))?;
+
+        let resp = client
+            .post(url)
+            .bearer_auth(api_key)
+            .json(body)
+            .send()
+            .map_err(|e| {
+                let kind = if e.is_timeout() {
+                    ModelErrorKind::Timeout
+                } else {
+                    ModelErrorKind::Unavailable
+                };
+                ModelError::new(kind, format!("minimax request failed: {e}"), true)
+            })?;
+
+        let status = resp.status().as_u16();
+        let json_body: serde_json::Value = resp.json().map_err(|e| {
+            ModelError::new(
+                ModelErrorKind::MalformedResponse,
+                format!("minimax response json: {e}"),
+                false,
+            )
+        })?;
+        Ok((status, json_body))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -993,5 +1056,104 @@ mod tests {
         assert_eq!(resolved.max_tokens, Some(2048));
         assert_eq!(resolved.reasoning_effort, Some(ReasoningEffort::XHigh));
         assert_eq!(resolved.thinking, ThinkingMode::Adaptive);
+    }
+
+    #[test]
+    fn reqwest_minimax_transport_roundtrip_and_errors_against_mock_http_server() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        use auradesk_core::domain::model_provider::{
+            ModelErrorKind, ModelMessage, ModelProvider, ModelRequest,
+        };
+        use auradesk_core::infrastructure::minimax_provider::{
+            MiniMaxConfig, MiniMaxModelProvider,
+        };
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server = std::thread::spawn(move || {
+            // Serve 3 requests: 200 tool_call+reasoning, 401 auth error, 429 rate limit.
+            for (idx, (status_line, body_json)) in [
+                (
+                    "HTTP/1.1 200 OK",
+                    serde_json::json!({
+                        "model": "MiniMax-M3.1-Flash",
+                        "choices": [{
+                            "finish_reason": "tool_calls",
+                            "message": {
+                                "role": "assistant",
+                                "content": "",
+                                "reasoning_content": "Need read_file.",
+                                "tool_calls": [{
+                                    "id": "call_http_1",
+                                    "type": "function",
+                                    "function": { "name": "read_file", "arguments": "{\"path\":\"a.rs\"}" }
+                                }]
+                            }
+                        }]
+                    }),
+                ),
+                (
+                    "HTTP/1.1 401 Unauthorized",
+                    serde_json::json!({ "error": { "message": "invalid key" } }),
+                ),
+                (
+                    "HTTP/1.1 429 Too Many Requests",
+                    serde_json::json!({ "error": { "message": "rate limited" } }),
+                ),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap();
+                let req_str = String::from_utf8_lossy(&buf[..n]);
+                if idx == 0 {
+                    assert!(req_str
+                        .to_ascii_lowercase()
+                        .contains("authorization: bearer test-http-key"));
+                    assert!(req_str.contains("POST /v1/chat/completions"));
+                }
+                let body_str = body_json.to_string();
+                let resp = format!(
+                    "{status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_str}",
+                    body_str.len()
+                );
+                stream.write_all(resp.as_bytes()).unwrap();
+            }
+        });
+
+        let mut cfg = MiniMaxConfig::new("test-http-key");
+        cfg.base_url = format!("http://{addr}/v1");
+        let provider = MiniMaxModelProvider::new(cfg, super::ReqwestMiniMaxTransport);
+
+        let req = ModelRequest {
+            model: "MiniMax-M3.1-Flash".to_string(),
+            messages: vec![ModelMessage::user("check a.rs")],
+            tools: Vec::new(),
+            max_tokens: Some(256),
+            temperature: None,
+            reasoning_effort: None,
+            thinking: None,
+        };
+
+        let ok = provider.generate(&req).unwrap();
+        assert_eq!(ok.reasoning_content.as_deref(), Some("Need read_file."));
+        assert_eq!(ok.tool_calls.len(), 1);
+        assert_eq!(ok.tool_calls[0].id, "call_http_1");
+
+        assert_eq!(
+            provider.generate(&req).unwrap_err().kind,
+            ModelErrorKind::AuthFailed
+        );
+        assert_eq!(
+            provider.generate(&req).unwrap_err().kind,
+            ModelErrorKind::RateLimited
+        );
+
+        server.join().unwrap();
     }
 }

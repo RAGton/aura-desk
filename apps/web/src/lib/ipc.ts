@@ -15,6 +15,7 @@ import type {
   ContextEventRecord,
   ContextInspection,
   ContextPackage,
+  CreateSessionInput,
   HindsightBankStats,
   HindsightBankSummary,
   HindsightDirective,
@@ -47,6 +48,7 @@ import type {
   PrivatePluginAuditEntry,
   PrivatePluginManifest,
   PrivatePluginRecord,
+  RunAgentWithModelInput,
   CredentialRecord,
   ProviderCandidate,
   ProviderInput,
@@ -2889,8 +2891,18 @@ export const sessionsApi = {
       dateFrom: dateFrom ?? null,
       dateTo: dateTo ?? null,
     }),
-  create: (title?: string | null): Promise<ChatSession> =>
-    wrapInvoke<ChatSession>("chat_sessions_create", { title: title ?? null }),
+  create: (titleOrInput?: string | CreateSessionInput | null): Promise<ChatSession> => {
+    const opts: CreateSessionInput =
+      typeof titleOrInput === "string" || titleOrInput == null
+        ? { title: titleOrInput ?? null }
+        : titleOrInput;
+    return wrapInvoke<ChatSession>("chat_sessions_create", {
+      title: opts.title ?? null,
+      projectId: opts.projectId ?? null,
+      botRef: opts.botRef ?? null,
+      allowGlobalRead: opts.allowGlobalRead ?? null,
+    });
+  },
   get: (sessionId: string): Promise<ChatSession | null> =>
     wrapInvoke<ChatSession | null>("chat_sessions_get", { sessionId }),
   rename: (sessionId: string, title: string): Promise<ChatSession> =>
@@ -3063,6 +3075,15 @@ export const agentsApi = {
     }),
   executeRun: (runId: string): Promise<AgentExecutionSummary> =>
     wrapInvoke<AgentExecutionSummary>("agents_run_execute", { runId }),
+  runWithModel: (input: RunAgentWithModelInput): Promise<AgentExecutionSummary> =>
+    wrapInvoke<AgentExecutionSummary>("agents_run_with_model", {
+      goal: input.goal,
+      workspaceRoot: input.workspaceRoot ?? null,
+      sessionId: input.sessionId,
+      model: input.model ?? null,
+      projectId: input.projectId ?? null,
+      botRef: input.botRef ?? null,
+    }),
   resumeRun: (runId: string): Promise<AgentExecutionSummary> =>
     wrapInvoke<AgentExecutionSummary>("agents_run_resume", { runId }),
   /** Cancels a running (or gated) agent run. */

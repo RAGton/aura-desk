@@ -14,6 +14,7 @@ pub mod idle;
 pub mod ipc;
 pub mod logging;
 pub mod memory;
+pub mod nexora;
 pub mod provider_probe;
 pub mod raglight;
 pub mod routines;

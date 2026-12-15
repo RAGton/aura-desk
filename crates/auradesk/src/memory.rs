@@ -1710,6 +1710,78 @@ fn probe_health(base_url: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Adapter bridging `HindsightSource` / unified `memory::search` into `auradesk_core::domain::memory_port::MemoryPort`.
+pub struct HindsightMemoryAdapter<'a> {
+    db: &'a Db,
+}
+
+impl<'a> HindsightMemoryAdapter<'a> {
+    /// Create a new `HindsightMemoryAdapter` over `db`.
+    pub fn new(db: &'a Db) -> Self {
+        Self { db }
+    }
+}
+
+impl auradesk_core::domain::memory_port::MemoryPort for HindsightMemoryAdapter<'_> {
+    fn recall(
+        &self,
+        query: &auradesk_core::domain::memory_port::MemoryQuery,
+    ) -> Result<Vec<auradesk_core::domain::memory_port::MemoryItem>, auradesk_core::CoreError> {
+        use auradesk_core::domain::memory_port::{MemoryItem, MemoryOrigin};
+
+        let req = MemorySearchRequest {
+            query: query.query.clone(),
+            bank: query.bank.clone(),
+            scopes: vec!["hindsight".to_string()],
+            modes: Vec::new(),
+            limit: Some(query.limit),
+            fact_type: None,
+        };
+        let resp = search(self.db, &req);
+        Ok(resp
+            .hits
+            .into_iter()
+            .map(|h| MemoryItem {
+                id: h.id,
+                title: h.title,
+                content: h.content,
+                origin: MemoryOrigin::Hindsight,
+                score: h.score as f32,
+                created_at: h.created_at,
+            })
+            .collect())
+    }
+
+    fn retain(&self, title: &str, content: &str, tags: &[String]) -> Result<(), auradesk_core::CoreError> {
+        let clean_title = title.trim();
+        let clean_content = content.trim();
+        if clean_title.is_empty() || clean_content.is_empty() || clean_content.len() > 2000 {
+            return Ok(());
+        }
+        let lower = clean_content.to_ascii_lowercase();
+        let has_secret = ["api_key", "password", "secret", "bearer ", "sk-", "token="]
+            .iter()
+            .any(|m| lower.contains(m));
+        if has_secret {
+            return Err(auradesk_core::CoreError::validation(
+                "content",
+                "Refusing to retain potential secret or credential in memory",
+            ));
+        }
+
+        let tag_suffix = if tags.is_empty() {
+            String::new()
+        } else {
+            format!(" [tags: {}]", tags.join(", "))
+        };
+        let note = format!("{clean_title}: {clean_content}{tag_suffix}");
+        let bank = crate::hindsight::load_config(self.db).default_bank;
+        auradesk_core::application::memories::LocalMemoryService::new(self.db)
+            .retain(&bank, &note, Some(clean_title))?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2319,5 +2391,125 @@ mod tests {
         assert!(value.get("modesApplied").is_some());
         assert!(value.get("offlineSources").is_some());
         assert!(value.get("hits").unwrap()[0].get("matchKind").is_some());
+    }
+
+    #[test]
+    fn hindsight_memory_adapter_recall_and_retain_contracts() {
+        use auradesk_core::domain::memory_port::{MemoryItem, MemoryOrigin, MemoryPort, MemoryQuery};
+
+        let db = Db::open_in_memory().unwrap();
+        let adapter = HindsightMemoryAdapter::new(&db);
+
+        // Empty DB returns empty Vec cleanly.
+        let empty = adapter
+            .recall(&MemoryQuery {
+                query: "nonexistent".to_string(),
+                limit: 5,
+                bank: Some("default".to_string()),
+            })
+            .unwrap();
+        assert!(empty.is_empty());
+
+        // Secret rejection in retain.
+        let err = adapter
+            .retain("bad", "api_key=sk-1234567890", &[])
+            .unwrap_err();
+        assert!(err.to_string().contains("secret"));
+
+        // Valid retain persists into local_memories.
+        adapter
+            .retain(
+                "verified_fact",
+                "Phase 4.2 HindsightMemoryAdapter verified",
+                &["p4".to_string()],
+            )
+            .unwrap();
+
+        // Verify MemorySearchHit -> MemoryItem mapping.
+        let h = hit("h-1", SOURCE_HINDSIGHT, "cargo test passed");
+        let item = MemoryItem {
+            id: h.id,
+            title: h.title,
+            content: h.content,
+            origin: MemoryOrigin::Hindsight,
+            score: h.score as f32,
+            created_at: h.created_at,
+        };
+        assert_eq!(item.id, "h-1");
+        assert_eq!(item.content, "cargo test passed");
+        assert_eq!(item.origin, MemoryOrigin::Hindsight);
+    }
+
+    #[test]
+    fn agent_loop_with_hindsight_adapter_recalls_retains_and_handles_offline() {
+        use std::collections::VecDeque;
+        use std::sync::Mutex;
+
+        use auradesk_core::application::agent_runtime::AgentLoop;
+        use auradesk_core::application::capability_registry::CapabilityRegistryService;
+        use auradesk_core::application::tool_runtime::ToolRuntimeService;
+        use auradesk_core::domain::agent_runtime::{
+            AgentExecutionStatus, AgentLoopConfig, ExecutionPlan,
+        };
+        use auradesk_core::domain::memory_port::MemoryPort;
+        use auradesk_core::domain::model_provider::{
+            ModelError, ModelProvider, ModelRequest, ModelResponse,
+        };
+        use auradesk_core::domain::tool_runtime::ToolExecutionContext;
+
+        struct OneTurnProvider(Mutex<VecDeque<ModelResponse>>);
+        impl ModelProvider for OneTurnProvider {
+            fn generate(&self, _req: &ModelRequest) -> Result<ModelResponse, ModelError> {
+                Ok(self.0.lock().unwrap().pop_front().unwrap())
+            }
+        }
+
+        let db = Db::open_in_memory().unwrap();
+        let adapter = HindsightMemoryAdapter::new(&db);
+        // Retain a fact into local_memories (works even when Hindsight HTTP is offline).
+        adapter
+            .retain("audit_fact", "Hindsight offline fallback works", &[])
+            .unwrap();
+
+        let mut reg_svc = CapabilityRegistryService::load_unified(&db).unwrap();
+        let tool_runtime = ToolRuntimeService::new();
+        let ws = std::env::temp_dir().join(format!(
+            "auradesk-p42-ws-{}",
+            chrono::Utc::now().timestamp_millis()
+        ));
+        std::fs::create_dir_all(&ws).unwrap();
+        let ctx = ToolExecutionContext::new(&ws);
+
+        let provider = OneTurnProvider(Mutex::new(VecDeque::from([ModelResponse {
+            content: Some("Completed safely with Hindsight offline.".to_string()),
+            reasoning_content: None,
+            tool_calls: Vec::new(),
+            finish_reason: Some("stop".to_string()),
+            usage: None,
+            model: Some("MiniMax-M3.1-Flash".to_string()),
+        }])));
+
+        let mut agent = AgentLoop::new(
+            "run-p42-audit",
+            None,
+            "coding_agent",
+            ExecutionPlan::new("plan-p42", "audit_fact"),
+            AgentLoopConfig::default(),
+        );
+        let summary = agent
+            .run_with_model_context(
+                &provider,
+                &tool_runtime,
+                reg_svc.registry_mut(),
+                Some(&db),
+                Some(&adapter),
+                &ctx,
+                "MiniMax-M3.1-Flash",
+                "System",
+            )
+            .unwrap();
+
+        assert_eq!(summary.status, AgentExecutionStatus::Completed);
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }

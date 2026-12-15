@@ -49,3 +49,6 @@ Thumbs.db
 .idea
 *.swp
 *.swo
+
+# Local agent worktrees (never commit as gitlinks)
+.claude/worktrees/

@@ -89,6 +89,7 @@ export interface BrowserAuraStateSlice {
   alerts: Array<{ resolution?: string | null; title: string }>;
   proposals?: ProposalItem[];
   settings: Record<string, unknown>;
+  projects?: Array<{ id: string; name: string; status?: string }>;
   chatSessions?: ChatSession[];
   chatMessages?: PersistedChatMessage[];
   contextEvents?: ContextEventRecord[];
@@ -364,9 +365,24 @@ function defaultChatSession(nowIso: string, settings: Record<string, unknown>): 
     toolsUsed: [],
     messageCount: 0,
     lastMessagePreview: null,
+    scopeKind: "global",
+    projectId: null,
+    botId: null,
+    allowGlobalRead: false,
     createdAt: nowIso,
     updatedAt: nowIso,
     lastActivityAt: nowIso,
+  };
+}
+
+function normalizeLegacySession(sess: ChatSession): ChatSession {
+  const scopeKind = sess.scopeKind ?? "global";
+  return {
+    ...sess,
+    scopeKind,
+    projectId: sess.projectId ?? null,
+    botId: sess.botId ?? null,
+    allowGlobalRead: Boolean(sess.allowGlobalRead),
   };
 }
 
@@ -2841,7 +2857,9 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       });
       return {
         handled: true,
-        result: [...filtered].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt)),
+        result: [...filtered]
+          .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
+          .map(normalizeLegacySession),
       };
     }
 
@@ -2947,10 +2965,43 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
 
     case "chat_sessions_create": {
       const sessions = ensureSessions(db, nowIso);
+      const cleanProj = asStr(args.projectId ?? args.project_id);
+      const cleanBot = asStr(args.botRef ?? args.bot_ref);
+      const allowGlobalRead = Boolean(args.allowGlobalRead ?? args.allow_global_read);
+      let scopeKind: "global" | "project" | "bot" = "global";
+      let resolvedProj: string | null = null;
+      let resolvedBotId: string | null = null;
+
+      if (cleanBot) {
+        const bots = ensureAgentBots(db, nowIso);
+        const bot = bots.find((b) => b.id === cleanBot || b.slug === cleanBot);
+        if (!bot) throw new Error(`not_found agent_bot: ${cleanBot}`);
+        if (!bot.enabled) throw new Error(`validation bot_id: agent '${bot.slug}' is disabled`);
+        if (!bot.hindsightBank?.trim()) {
+          throw new Error(`validation bot_id: agent '${bot.slug}' has no persisted hindsight_bank configured`);
+        }
+        if (cleanProj) {
+          const exists = (db.projects ?? []).some((p) => p.id === cleanProj);
+          if (!exists) throw new Error(`not_found project: ${cleanProj}`);
+          resolvedProj = cleanProj;
+        }
+        scopeKind = "bot";
+        resolvedBotId = bot.id;
+      } else if (cleanProj) {
+        const exists = (db.projects ?? []).some((p) => p.id === cleanProj);
+        if (!exists) throw new Error(`not_found project: ${cleanProj}`);
+        scopeKind = "project";
+        resolvedProj = cleanProj;
+      }
+
       const created: ChatSession = {
         ...defaultChatSession(nowIso, db.settings),
         id: genId(),
         title: asStr(args.title) ?? "sessions.untitledSession",
+        scopeKind,
+        projectId: resolvedProj,
+        botId: resolvedBotId,
+        allowGlobalRead: scopeKind === "global" ? false : allowGlobalRead,
       };
       sessions.unshift(created);
       saveBrowserDb(db);
@@ -2960,7 +3011,8 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
     case "chat_sessions_get": {
       const sessions = ensureSessions(db, nowIso);
       const sid = String(args.sessionId ?? args.session_id ?? DEFAULT_SESSION_ID);
-      return { handled: true, result: sessions.find((s) => s.id === sid) ?? null };
+      const found = sessions.find((s) => s.id === sid) ?? null;
+      return { handled: true, result: found ? normalizeLegacySession(found) : null };
     }
 
     case "chat_sessions_rename": {
@@ -3122,6 +3174,12 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       if (!prompt.trim()) throw new Error("prompt is required");
       const sid = asStr(args.sessionId ?? args.session_id) ?? DEFAULT_SESSION_ID;
       const sessions = ensureSessions(db, nowIso);
+      const existing = sessions.find((s) => s.id === sid);
+      if (existing && (existing.scopeKind === "project" || existing.scopeKind === "bot")) {
+        throw new Error(
+          `hermes_chat_send: session '${sid}' is bound to ${existing.scopeKind} context; use agents_run_with_model so NEXORA authorization is enforced`
+        );
+      }
       const sess = ensureBrowserSession(sessions, sid, nowIso, db);
       const reply = runBrowserHermesPrompt(db, prompt, nowIso);
       if (!Array.isArray(db.chatMessages)) db.chatMessages = [];
@@ -3722,6 +3780,119 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       );
       saveBrowserDb(db);
       return { handled: true, result: record };
+    }
+
+    case "agents_run_with_model": {
+      const goal = String(args.goal ?? "").trim();
+      if (!goal) throw new Error("agents_run_with_model: goal is required");
+      const sid = asStr(args.sessionId ?? args.session_id);
+      if (!sid) {
+        throw new Error("agents_run_with_model auth: validation session_id is required");
+      }
+      const sessions = ensureSessions(db, nowIso);
+      const rawSess = sessions.find((s) => s.id === sid);
+      if (!rawSess) {
+        throw new Error(`agents_run_with_model auth: not_found chat_session: ${sid}`);
+      }
+      const sess = normalizeLegacySession(rawSess);
+      const reqProj = asStr(args.projectId ?? args.project_id);
+      const reqBot = asStr(args.botRef ?? args.bot_ref);
+
+      if (sess.scopeKind === "global") {
+        if (sess.projectId || sess.botId) {
+          throw new Error("agents_run_with_model auth: validation inconsistent global session binding");
+        }
+        if (reqProj) {
+          throw new Error("agents_run_with_model auth: validation cannot bind project context to a global session");
+        }
+        if (reqBot) {
+          throw new Error("agents_run_with_model auth: validation cannot bind specialized agent context to a global session");
+        }
+      } else if (sess.scopeKind === "project") {
+        if (!sess.projectId || sess.botId) {
+          throw new Error("agents_run_with_model auth: validation project session binding is missing or orphaned");
+        }
+        if (!(db.projects ?? []).some((p) => p.id === sess.projectId)) {
+          throw new Error(`agents_run_with_model auth: not_found project: ${sess.projectId}`);
+        }
+        if (reqBot) {
+          throw new Error("agents_run_with_model auth: validation cannot switch a project session to a specialized agent context");
+        }
+        if (reqProj && reqProj !== sess.projectId) {
+          throw new Error("agents_run_with_model auth: validation requested project_id does not match persisted session binding");
+        }
+      } else if (sess.scopeKind === "bot") {
+        if (!sess.botId) {
+          throw new Error("agents_run_with_model auth: validation bot session binding is missing or orphaned");
+        }
+        const bots = ensureAgentBots(db, nowIso);
+        const bot = bots.find((b) => b.id === sess.botId);
+        if (!bot) {
+          throw new Error(`agents_run_with_model auth: not_found agent_bot: ${sess.botId}`);
+        }
+        if (!bot.enabled) {
+          throw new Error(`agents_run_with_model auth: validation agent '${bot.slug}' is disabled`);
+        }
+        if (reqBot && reqBot !== bot.id && reqBot !== bot.slug) {
+          throw new Error("agents_run_with_model auth: validation requested agent does not match persisted session binding");
+        }
+        if (reqProj && reqProj !== (sess.projectId ?? null)) {
+          throw new Error("agents_run_with_model auth: validation requested project_id does not match persisted bot session binding");
+        }
+      }
+
+      const reply = runBrowserHermesPrompt(db, goal, nowIso);
+      const answer = reply.replyText?.trim() || `Processed: ${goal}`;
+      if (!Array.isArray(db.chatMessages)) db.chatMessages = [];
+      db.chatMessages.push({
+        id: genId(),
+        sessionId: sess.id,
+        role: "user",
+        content: goal,
+        provider: "agent_engine",
+        model: asStr(args.model) ?? sess.model ?? "MiniMax-M2.5",
+        areaId: null,
+        createdAt: nowIso,
+      });
+      db.chatMessages.push({
+        id: genId(),
+        sessionId: sess.id,
+        role: "assistant",
+        content: answer,
+        provider: "agent_engine",
+        model: asStr(args.model) ?? sess.model ?? "MiniMax-M2.5",
+        areaId: null,
+        createdAt: nowIso,
+      });
+
+      const sessMsgs = db.chatMessages.filter((m) => m.sessionId === sess.id);
+      const { totalTokens } = buildContextLayers(db, rawSess, sessMsgs);
+      rawSess.estimatedTokens = totalTokens;
+      rawSess.messageCount = sessMsgs.length;
+      rawSess.lastMessagePreview = compactPreview(answer, 140);
+      rawSess.updatedAt = nowIso;
+      rawSess.lastActivityAt = nowIso;
+      saveBrowserDb(db);
+
+      const runId = `run-${genId()}`;
+      return {
+        handled: true,
+        result: {
+          runId,
+          status: "completed",
+          goal,
+          completedSteps: 1,
+          totalSteps: 1,
+          finalResult: {
+            answer,
+            scopeKind: sess.scopeKind,
+            projectId: sess.projectId ?? null,
+            botId: sess.botId ?? null,
+          },
+          error: null,
+          eventsCount: 1,
+        } satisfies AgentExecutionSummary,
+      };
     }
 
     case "agents_run_execute":

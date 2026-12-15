@@ -15,7 +15,12 @@ import {
   X,
 } from "lucide-react";
 
-import type { ChatSession } from "../../lib/auraTypes";
+import type {
+  AgentBotRecord,
+  ChatSession,
+  CreateSessionInput,
+} from "../../lib/auraTypes";
+import type { Project } from "../../lib/ipc";
 import { Button, Input } from "../../components/ui";
 import {
   slugifyBankId,
@@ -39,9 +44,12 @@ export interface AuraChatSidebarProps {
   selectedProjectFilter: string | null;
   onSelectProjectFilter: (projectId: string | null) => void;
   availableBanks: string[];
+  backendProjects?: Project[];
+  backendBots?: AgentBotRecord[];
   creatingSession?: boolean;
   onSelectSession: (sessionId: string) => void;
   onNewChat: (projectIdOverride?: string | null) => void;
+  onNewBoundSession?: (input: CreateSessionInput) => void;
   onCreateProject: (payload: CreateProjectPayload) => Promise<void>;
   onDeleteProject: (projectId: string) => void;
   onAssignSessionProject: (sessionId: string, projectId: string | null) => void;
@@ -59,9 +67,12 @@ export function AuraChatSidebar({
   selectedProjectFilter,
   onSelectProjectFilter,
   availableBanks,
+  backendProjects = [],
+  backendBots = [],
   creatingSession = false,
   onSelectSession,
   onNewChat,
+  onNewBoundSession,
   onCreateProject,
   onDeleteProject,
   onAssignSessionProject,
@@ -468,6 +479,58 @@ export function AuraChatSidebar({
           )}
         </div>
 
+        {/* Backend Persisted Projects & Agents (4E-D authoritative bindings) */}
+        {(backendProjects.length > 0 || backendBots.length > 0) && onNewBoundSession && (
+          <div className="space-y-1.5 border-t border-sky-400/10 pt-2">
+            {backendProjects.length > 0 && (
+              <div className="space-y-0.5">
+                <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  {t("hermes.sidebar.persistedProjects", { defaultValue: "Workspaces" })}
+                </div>
+                {backendProjects.map((proj) => (
+                  <button
+                    key={proj.id}
+                    type="button"
+                    disabled={creatingSession}
+                    data-testid={`aura-new-project-session-${proj.id}`}
+                    onClick={() => onNewBoundSession({ projectId: proj.id, title: proj.name })}
+                    className="w-full flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-left text-[11px] text-slate-300 hover:bg-sky-500/15 hover:text-sky-100 transition-colors"
+                  >
+                    <span className="truncate">{proj.name}</span>
+                    <Plus className="h-3 w-3 shrink-0 text-sky-400" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {backendBots.length > 0 && (
+              <div className="space-y-0.5">
+                <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  {t("hermes.sidebar.agents", { defaultValue: "Agents" })}
+                </div>
+                {backendBots.map((bot) => (
+                  <button
+                    key={bot.id}
+                    type="button"
+                    disabled={creatingSession}
+                    data-testid={`aura-new-bot-session-${bot.slug}`}
+                    onClick={() =>
+                      onNewBoundSession({
+                        botRef: bot.id,
+                        title: t(bot.name, { defaultValue: bot.name }),
+                      })
+                    }
+                    className="w-full flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-left text-[11px] text-slate-300 hover:bg-cyan-500/15 hover:text-cyan-100 transition-colors"
+                  >
+                    <span className="truncate">{t(bot.name, { defaultValue: bot.name })}</span>
+                    <Plus className="h-3 w-3 shrink-0 text-cyan-400" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Recent Conversations */}
         <div className="space-y-1">
           <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
@@ -482,8 +545,25 @@ export function AuraChatSidebar({
             <div className="space-y-0.5">
               {filteredSessions.map((session) => {
                 const isActive = session.id === activeSessionId;
+                const isBound = session.scopeKind === "project" || session.scopeKind === "bot";
                 const assignedPid = projectsState.sessionProjectMap[session.id] ?? "";
                 const assignedProject = assignedPid ? projectMap.get(assignedPid) : undefined;
+                const boundBackendProj = session.projectId
+                  ? backendProjects.find((p) => p.id === session.projectId)
+                  : undefined;
+                const boundBackendBot = session.botId
+                  ? backendBots.find((b) => b.id === session.botId)
+                  : undefined;
+                const boundSubtitle =
+                  session.scopeKind === "bot"
+                    ? `bot: ${
+                        boundBackendBot
+                          ? t(boundBackendBot.name, { defaultValue: boundBackendBot.name })
+                          : session.botId ?? ""
+                      }`
+                    : session.scopeKind === "project"
+                      ? `project: ${boundBackendProj?.name ?? session.projectId ?? ""}`
+                      : null;
                 const label = t(session.title, { defaultValue: session.title });
                 return (
                   <div
@@ -501,18 +581,20 @@ export function AuraChatSidebar({
                       className="flex-1 min-w-0 text-left space-y-0.5"
                     >
                       <div className="truncate text-[11px] font-medium">{label}</div>
-                      {(assignedProject || session.lastMessagePreview) && (
+                      {(boundSubtitle || assignedProject || session.lastMessagePreview) && (
                         <div className="truncate text-[10px] text-slate-400">
-                          {assignedProject
-                            ? `${assignedProject.name}${
-                                assignedProject.bankId ? ` · ${assignedProject.bankId}` : ""
-                              }`
-                            : session.lastMessagePreview}
+                          {boundSubtitle
+                            ? boundSubtitle
+                            : assignedProject
+                              ? `${assignedProject.name}${
+                                  assignedProject.bankId ? ` · ${assignedProject.bankId}` : ""
+                                }`
+                              : session.lastMessagePreview}
                         </div>
                       )}
                     </button>
 
-                    {projectsState.projects.length > 0 && (
+                    {!isBound && projectsState.projects.length > 0 && (
                       <div
                         className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded opacity-45 group-hover:opacity-100 focus-within:opacity-100 hover:bg-slate-800/80 text-slate-400 hover:text-sky-300 transition-opacity"
                         title={t("hermes.sidebar.moveToProject")}

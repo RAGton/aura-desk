@@ -12,7 +12,7 @@ use auradesk_core::application::capability_registry::CapabilityRegistryService;
 use auradesk_core::application::chat::ChatService;
 use auradesk_core::application::context_engine::{ContextEngineService, ContextInspection};
 use auradesk_core::domain::agent_runtime::AgentExecutionSummary;
-use auradesk_core::domain::ai::ChatSession;
+use auradesk_core::domain::ai::{ChatSession, SessionBinding};
 use auradesk_core::domain::capability_registry::{SelectedCapability, UnifiedCapability};
 use tauri::State;
 
@@ -667,14 +667,37 @@ pub fn chat_sessions_list(
 pub fn chat_sessions_create(
     state: State<'_, AppState>,
     title: Option<String>,
+    project_id: Option<String>,
+    bot_ref: Option<String>,
+    allow_global_read: Option<bool>,
 ) -> Result<ChatSession, String> {
     let db = db_from(&state);
     let ai_status = crate::ai::provider_status(&db);
+    let clean_proj = project_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let clean_bot = bot_ref
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let share_global = allow_global_read.unwrap_or(false);
+
+    let binding = if let Some(bot) = clean_bot {
+        SessionBinding::bot(bot, share_global, clean_proj)
+    } else if let Some(proj) = clean_proj {
+        SessionBinding::project(proj, share_global)
+    } else {
+        SessionBinding::global()
+    };
+
     ChatService::new(&db)
-        .create_session(
+        .create_session_with_binding(
             title.as_deref(),
             Some(&ai_status.model),
             Some(&ai_status.active_provider),
+            binding,
         )
         .map_err(|e| format!("chat_sessions_create: {e}"))
 }

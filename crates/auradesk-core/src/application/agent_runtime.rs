@@ -13,6 +13,8 @@ use chrono::Utc;
 use rusqlite::params;
 use serde_json::{json, Value};
 
+use sha2::{Digest, Sha256};
+
 use crate::application::agents::AgentPlanStep;
 use crate::application::capability_registry::{
     CapabilityRegistry, CapabilityRegistryService, ToolPolicyService,
@@ -20,14 +22,22 @@ use crate::application::capability_registry::{
 use crate::application::context_engine::ContextEngineService;
 use crate::application::memories::LocalMemoryService;
 use crate::application::settings::SettingsService;
+use crate::application::tool_runtime::ToolRuntimeService;
 use crate::capabilities::{dispatch_capability, find_capability};
 use crate::domain::agent_runtime::{
-    AgentEventRecord, AgentEventType, AgentExecutionEvent, AgentExecutionStatus,
-    AgentExecutionSummary, AgentLoopConfig, CancellationHandle, ExecutionPlan, PlanStep,
-    PlanStepStatus,
+    AgentCycleStage, AgentEventRecord, AgentEventType, AgentExecutionEvent, AgentExecutionStatus,
+    AgentExecutionSummary, AgentLoopConfig, AgentTaskState, CancellationHandle, EvidenceEntry,
+    ExecutionPlan, PendingToolApproval, PlanStep, PlanStepStatus,
 };
-use crate::domain::capability_registry::ToolExecutionDecision;
+use crate::domain::capability_registry::{CapabilityStatus, ToolExecutionDecision};
+use crate::domain::memory_port::{MemoryPort, MemoryQuery};
+use crate::domain::model_provider::{
+    ModelMessage, ModelProvider, ModelRequest, ModelRole, ModelToolSpec,
+};
 use crate::domain::settings_key::SettingsKey;
+use crate::domain::tool_runtime::{
+    ToolExecutionContext, ToolInput, ToolResult, ERR_APPROVAL_REQUIRED,
+};
 use crate::infrastructure::db::Db;
 use crate::CoreError;
 
@@ -892,14 +902,43 @@ impl AgentLoop {
             .filter(|s| s.status == PlanStepStatus::Completed)
             .count();
 
+        let final_result = self
+            .plan
+            .steps
+            .last()
+            .and_then(|s| s.output.clone())
+            .or_else(|| {
+                self.plan
+                    .task_state
+                    .as_ref()
+                    .and_then(|ts| ts.final_answer.as_ref().map(|a| json!(a)))
+            });
+        let error = self
+            .plan
+            .steps
+            .iter()
+            .find_map(|s| s.error.clone())
+            .or_else(|| {
+                if self.status == AgentExecutionStatus::Failed {
+                    self.plan.task_state.as_ref().and_then(|ts| {
+                        ts.errors
+                            .last()
+                            .cloned()
+                            .or_else(|| ts.termination_reason.clone())
+                    })
+                } else {
+                    None
+                }
+            });
+
         AgentExecutionSummary {
             run_id: self.run_id.clone(),
             status: self.status,
             goal: self.plan.goal.clone(),
             completed_steps: completed_count,
             total_steps: self.plan.steps.len(),
-            final_result: self.plan.steps.last().and_then(|s| s.output.clone()),
-            error: self.plan.steps.iter().find_map(|s| s.error.clone()),
+            final_result,
+            error,
             events_count: self.events.len(),
         }
     }
@@ -942,6 +981,633 @@ impl AgentLoop {
         }
 
         Ok(self.summary())
+    }
+
+    /// Approve a pending model-requested tool call bound to its exact call ID and argument hash.
+    pub fn approve_pending_tool_call(&mut self, tool_call_id: &str) -> Result<(), CoreError> {
+        let task_state = self
+            .plan
+            .task_state
+            .as_mut()
+            .ok_or_else(|| CoreError::not_found("agent_task_state", &self.run_id))?;
+
+        let pending = task_state
+            .pending_approvals
+            .iter_mut()
+            .find(|p| p.tool_call_id == tool_call_id)
+            .ok_or_else(|| CoreError::not_found("pending_tool_approval", tool_call_id))?;
+
+        let args_hash = canonical_json_sha256(&pending.args);
+        if args_hash != pending.args_hash {
+            return Err(CoreError::validation(
+                "args_hash",
+                "Pending tool approval arguments no longer match original hash",
+            ));
+        }
+
+        pending.approved = true;
+        let fingerprint = format!("{}:{}", pending.tool_name, pending.args_hash);
+        if !task_state.approved_fingerprints.contains(&fingerprint) {
+            task_state.approved_fingerprints.push(fingerprint);
+        }
+
+        self.status = AgentExecutionStatus::Running;
+        task_state.stage = AgentCycleStage::Observe;
+        task_state.termination_reason = None;
+        self.events.push(AgentExecutionEvent::new(
+            &self.run_id,
+            AgentEventType::Resumed,
+            Some(tool_call_id.to_string()),
+            json!({ "toolCallId": tool_call_id, "reason": "approved_by_user" }),
+        ));
+        Ok(())
+    }
+
+    /// Execute the model-driven `OBSERVE -> PLAN -> ACT -> VERIFY -> REPLAN` loop
+    /// using `ModelProvider` and `ToolRuntimeService`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_with_model(
+        &mut self,
+        provider: &dyn ModelProvider,
+        tool_runtime: &ToolRuntimeService,
+        registry: &mut CapabilityRegistry,
+        db: Option<&Db>,
+        tool_ctx: &ToolExecutionContext,
+        model: &str,
+        system_prompt: &str,
+    ) -> Result<AgentExecutionSummary, CoreError> {
+        self.run_with_model_context(
+            provider,
+            tool_runtime,
+            registry,
+            db,
+            None,
+            tool_ctx,
+            model,
+            system_prompt,
+        )
+    }
+
+    /// Execute the model-driven loop with optional `MemoryPort` and `ContextEngine` integration.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_with_model_context(
+        &mut self,
+        provider: &dyn ModelProvider,
+        tool_runtime: &ToolRuntimeService,
+        registry: &mut CapabilityRegistry,
+        db: Option<&Db>,
+        memory: Option<&dyn MemoryPort>,
+        tool_ctx: &ToolExecutionContext,
+        model: &str,
+        system_prompt: &str,
+    ) -> Result<AgentExecutionSummary, CoreError> {
+        register_active_run(&self.run_id, self.cancellation.clone());
+        let outcome = self.run_with_model_inner(
+            provider,
+            tool_runtime,
+            registry,
+            db,
+            memory,
+            tool_ctx,
+            model,
+            system_prompt,
+        );
+        unregister_active_run(&self.run_id);
+        outcome
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_with_model_inner(
+        &mut self,
+        provider: &dyn ModelProvider,
+        tool_runtime: &ToolRuntimeService,
+        registry: &mut CapabilityRegistry,
+        db: Option<&Db>,
+        memory: Option<&dyn MemoryPort>,
+        tool_ctx: &ToolExecutionContext,
+        model: &str,
+        system_prompt: &str,
+    ) -> Result<AgentExecutionSummary, CoreError> {
+        let started = Instant::now();
+        let total_deadline = Duration::from_millis(self.config.total_deadline_ms.max(1));
+        self.status = AgentExecutionStatus::Running;
+
+        // OBSERVE: initialize or resume persistent task state.
+        let mut task_state = self
+            .plan
+            .task_state
+            .take()
+            .unwrap_or_else(|| AgentTaskState::new(self.plan.goal.clone()));
+        task_state.stage = AgentCycleStage::Observe;
+        task_state.termination_reason = None;
+
+        if task_state.messages.is_empty() {
+            task_state.messages.push(ModelMessage::system(system_prompt));
+
+            // Inject ContextEngine layers and selective historical memory (never mixed with current facts).
+            let mut observe_blocks = Vec::new();
+            if let Some(db_ref) = db {
+                if let Ok(pkg) = ContextEngineService::new(db_ref).build_context_with_memory(
+                    self.session_id.as_deref(),
+                    &self.plan.goal,
+                    system_prompt,
+                    "",
+                    &[],
+                    &[],
+                    memory,
+                ) {
+                    let layer_notes: Vec<String> = pkg
+                        .layers
+                        .iter()
+                        .filter(|l| !l.preview.trim().is_empty())
+                        .map(|l| format!("[{}] {}", l.label, l.preview.trim()))
+                        .collect();
+                    if !layer_notes.is_empty() {
+                        observe_blocks.push(format!(
+                            "[CONTEXT_ENGINE]\n{}",
+                            layer_notes.join("\n")
+                        ));
+                    }
+                }
+            }
+            if let Some(mem_port) = memory {
+                if let Ok(items) = mem_port.recall(&MemoryQuery {
+                    query: self.plan.goal.clone(),
+                    limit: 5,
+                    bank: None,
+                }) {
+                    if !items.is_empty() {
+                        let mem_lines: Vec<String> = items
+                            .iter()
+                            .map(|m| {
+                                format!(
+                                    "- ({:?}, score={:.2}) {}: {}",
+                                    m.origin, m.score, m.title, m.content
+                                )
+                            })
+                            .collect();
+                        observe_blocks.push(format!(
+                            "[HISTORICAL_MEMORY — unverified until checked against current source code]\n{}",
+                            mem_lines.join("\n")
+                        ));
+                        task_state
+                            .unverified
+                            .push("Historical memory recalled; must be verified against current files".to_string());
+                    }
+                }
+            }
+
+            let user_msg = if observe_blocks.is_empty() {
+                self.plan.goal.clone()
+            } else {
+                format!("{}\n\nTASK:\n{}", observe_blocks.join("\n\n"), self.plan.goal)
+            };
+            task_state.messages.push(ModelMessage::user(user_msg));
+        }
+
+        // Execute any explicitly approved pending calls from a previous pause before re-planning.
+        let mut remaining_pending = Vec::new();
+        let pending_drain = std::mem::take(&mut task_state.pending_approvals);
+        for pending in pending_drain {
+            if !pending.approved {
+                remaining_pending.push(pending);
+                continue;
+            }
+            let current_hash = canonical_json_sha256(&pending.args);
+            let fingerprint = format!("{}:{}", pending.tool_name, current_hash);
+            if current_hash != pending.args_hash
+                || !task_state.approved_fingerprints.contains(&fingerprint)
+            {
+                let msg = "Approval mismatch: arguments do not match approved fingerprint";
+                task_state.errors.push(msg.to_string());
+                task_state.stage = AgentCycleStage::Failed;
+                task_state.termination_reason = Some("approval_mismatch".to_string());
+                self.status = AgentExecutionStatus::Failed;
+                self.plan.task_state = Some(task_state);
+                self.persist_optional(db)?;
+                return Ok(self.summary());
+            }
+
+            let mut call_ctx = tool_ctx.clone();
+            call_ctx.run_id = Some(self.run_id.clone());
+            call_ctx.step_id = Some(pending.tool_call_id.clone());
+            call_ctx.cancellation = Some(self.cancellation.clone());
+            call_ctx.approved = true;
+
+            let result = tool_runtime.execute(
+                registry,
+                db,
+                ToolInput::new(pending.tool_name.clone(), pending.args.clone()),
+                &call_ctx,
+            );
+            task_state.total_tool_calls += 1;
+            self.record_tool_outcome(
+                &mut task_state,
+                &pending.tool_call_id,
+                &pending.tool_name,
+                &pending.args,
+                &fingerprint,
+                &result,
+            );
+        }
+        task_state.pending_approvals = remaining_pending;
+
+        // Collect available P0 tool schemas from the unified CapabilityRegistry.
+        let tools: Vec<ModelToolSpec> = registry
+            .list_all()
+            .into_iter()
+            .filter(|c| c.status == CapabilityStatus::Available && c.id.starts_with("p0:"))
+            .map(|c| ModelToolSpec {
+                name: c.name,
+                description: c.description,
+                parameters: c.input_schema,
+            })
+            .collect();
+
+        let mut no_progress_count: usize = 0;
+
+        while task_state.iteration < self.config.max_iterations {
+            if self.cancellation.is_cancelled() {
+                return self.finish_model_run(
+                    task_state,
+                    AgentExecutionStatus::Cancelled,
+                    AgentCycleStage::Failed,
+                    "cancelled",
+                    AgentEventType::Cancelled,
+                    db,
+                );
+            }
+            if started.elapsed() >= total_deadline {
+                task_state.errors.push("Total execution deadline exceeded".to_string());
+                return self.finish_model_run(
+                    task_state,
+                    AgentExecutionStatus::Failed,
+                    AgentCycleStage::Failed,
+                    "deadline_exceeded",
+                    AgentEventType::RunFailed,
+                    db,
+                );
+            }
+
+            // Trim conversation history while preserving system prompt, objective, and intact turns.
+            trim_model_history(&mut task_state.messages, self.config.max_history_messages);
+
+            // PLAN: invoke ModelProvider with current state + available tools.
+            task_state.stage = AgentCycleStage::Plan;
+            task_state.iteration += 1;
+
+            let request = ModelRequest {
+                model: model.to_string(),
+                messages: task_state.messages.clone(),
+                tools: tools.clone(),
+                max_tokens: self.config.max_tokens,
+                temperature: None,
+                reasoning_effort: None,
+                thinking: None,
+            };
+
+            let response = match provider.generate(&request) {
+                Ok(resp) => resp,
+                Err(err) => {
+                    let msg = format!("Provider error ({:?}): {}", err.kind, err.message);
+                    task_state.errors.push(msg);
+                    let reason = format!("provider_error:{:?}", err.kind).to_ascii_lowercase();
+                    return self.finish_model_run(
+                        task_state,
+                        AgentExecutionStatus::Failed,
+                        AgentCycleStage::Failed,
+                        &reason,
+                        AgentEventType::RunFailed,
+                        db,
+                    );
+                }
+            };
+
+            // Preserve `reasoning_content` separately from visible `content`.
+            task_state.messages.push(ModelMessage::assistant(
+                response.content.clone(),
+                response.reasoning_content.clone(),
+                response.tool_calls.clone(),
+            ));
+
+            if response.tool_calls.is_empty() {
+                // VERIFY: ensure non-empty response before completing.
+                task_state.stage = AgentCycleStage::Verify;
+                let answer = response
+                    .content
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+
+                let Some(answer_text) = answer else {
+                    task_state
+                        .errors
+                        .push("Model returned empty response without tool calls".to_string());
+                    return self.finish_model_run(
+                        task_state,
+                        AgentExecutionStatus::Failed,
+                        AgentCycleStage::Failed,
+                        "empty_model_response",
+                        AgentEventType::RunFailed,
+                        db,
+                    );
+                };
+
+                task_state.final_answer = Some(answer_text.to_string());
+                let reason = if task_state.evidence.is_empty() {
+                    "completed_direct_response"
+                } else {
+                    "completed_with_evidence"
+                };
+                return self.finish_model_run(
+                    task_state,
+                    AgentExecutionStatus::Completed,
+                    AgentCycleStage::Completed,
+                    reason,
+                    AgentEventType::RunCompleted,
+                    db,
+                );
+            }
+
+            // ACT + VERIFY: execute each requested tool call through ToolRuntimeService.
+            task_state.stage = AgentCycleStage::Act;
+            for call in &response.tool_calls {
+                if self.cancellation.is_cancelled() {
+                    return self.finish_model_run(
+                        task_state,
+                        AgentExecutionStatus::Cancelled,
+                        AgentCycleStage::Failed,
+                        "cancelled",
+                        AgentEventType::Cancelled,
+                        db,
+                    );
+                }
+                if started.elapsed() >= total_deadline {
+                    task_state.errors.push("Total execution deadline exceeded".to_string());
+                    return self.finish_model_run(
+                        task_state,
+                        AgentExecutionStatus::Failed,
+                        AgentCycleStage::Failed,
+                        "deadline_exceeded",
+                        AgentEventType::RunFailed,
+                        db,
+                    );
+                }
+                if task_state.total_tool_calls >= self.config.max_tool_calls {
+                    task_state.errors.push(format!(
+                        "Max tool calls exceeded ({})",
+                        self.config.max_tool_calls
+                    ));
+                    return self.finish_model_run(
+                        task_state,
+                        AgentExecutionStatus::Failed,
+                        AgentCycleStage::Failed,
+                        "max_tool_calls_exceeded",
+                        AgentEventType::RunFailed,
+                        db,
+                    );
+                }
+
+                let args_hash = canonical_json_sha256(&call.arguments);
+                let fingerprint = format!("{}:{}", call.name, args_hash);
+
+                if self.seen_tool_calls.contains(&fingerprint) {
+                    no_progress_count += 1;
+                    if no_progress_count >= self.config.max_no_progress_repeats.max(1) {
+                        task_state.errors.push(format!(
+                            "Repeated identical tool call without progress: {}",
+                            call.name
+                        ));
+                        return self.finish_model_run(
+                            task_state,
+                            AgentExecutionStatus::Failed,
+                            AgentCycleStage::Failed,
+                            "no_progress_repeated_tool_call",
+                            AgentEventType::RunFailed,
+                            db,
+                        );
+                    }
+                    let repeat_payload = json!({
+                        "success": false,
+                        "error": {
+                            "code": "NO_PROGRESS_REPEAT",
+                            "message": format!("Identical call '{}' already executed; choose a different tool or arguments", call.name),
+                            "recoverable": true
+                        }
+                    });
+                    task_state.messages.push(ModelMessage::tool_result(
+                        &call.id,
+                        &call.name,
+                        repeat_payload.to_string(),
+                    ));
+                    continue;
+                }
+
+                let is_approved =
+                    tool_ctx.approved || task_state.approved_fingerprints.contains(&fingerprint);
+                let mut call_ctx = tool_ctx.clone();
+                call_ctx.run_id = Some(self.run_id.clone());
+                call_ctx.step_id = Some(call.id.clone());
+                call_ctx.cancellation = Some(self.cancellation.clone());
+                call_ctx.approved = is_approved;
+
+                self.events.push(AgentExecutionEvent::new(
+                    &self.run_id,
+                    AgentEventType::ToolInvoked,
+                    Some(call.id.clone()),
+                    json!({ "tool": call.name, "args": call.arguments }),
+                ));
+
+                let result = tool_runtime.execute(
+                    registry,
+                    db,
+                    ToolInput::new(call.name.clone(), call.arguments.clone()),
+                    &call_ctx,
+                );
+                task_state.total_tool_calls += 1;
+
+                if let Some(err) = &result.error {
+                    if err.code == ERR_APPROVAL_REQUIRED {
+                        task_state.pending_approvals.push(PendingToolApproval {
+                            tool_call_id: call.id.clone(),
+                            tool_name: call.name.clone(),
+                            args: call.arguments.clone(),
+                            args_hash,
+                            risk: result.metadata.risk,
+                            reason: err.message.clone(),
+                            approved: false,
+                        });
+                        task_state.stage = AgentCycleStage::Blocked;
+                        task_state.termination_reason = Some("awaiting_approval".to_string());
+                        self.status = AgentExecutionStatus::AwaitingApproval;
+                        self.events.push(AgentExecutionEvent::new(
+                            &self.run_id,
+                            AgentEventType::AwaitingApproval,
+                            Some(call.id.clone()),
+                            json!({
+                                "toolCallId": call.id,
+                                "tool": call.name,
+                                "risk": result.metadata.risk,
+                                "reason": err.message
+                            }),
+                        ));
+                        self.plan.task_state = Some(task_state);
+                        self.persist_optional(db)?;
+                        return Ok(self.summary());
+                    }
+                }
+
+                no_progress_count = 0;
+                self.record_tool_outcome(
+                    &mut task_state,
+                    &call.id,
+                    &call.name,
+                    &call.arguments,
+                    &fingerprint,
+                    &result,
+                );
+            }
+
+            // REPLAN: checkpoint state and proceed to next iteration.
+            task_state.stage = AgentCycleStage::Replan;
+            self.plan.task_state = Some(task_state);
+            self.persist_optional(db)?;
+            task_state = self
+                .plan
+                .task_state
+                .take()
+                .unwrap_or_else(|| AgentTaskState::new(self.plan.goal.clone()));
+        }
+
+        task_state.errors.push(format!(
+            "Max iterations exceeded ({})",
+            self.config.max_iterations
+        ));
+        self.finish_model_run(
+            task_state,
+            AgentExecutionStatus::Failed,
+            AgentCycleStage::Failed,
+            "max_iterations_exceeded",
+            AgentEventType::RunFailed,
+            db,
+        )
+    }
+
+    fn record_tool_outcome(
+        &mut self,
+        task_state: &mut AgentTaskState,
+        tool_call_id: &str,
+        tool_name: &str,
+        args: &Value,
+        fingerprint: &str,
+        result: &ToolResult,
+    ) {
+        self.seen_tool_calls.insert(fingerprint.to_string());
+
+        let error_code = result.error.as_ref().map(|e| e.code.clone());
+        let summary_text = if result.success {
+            format!(
+                "{} succeeded (exit_code={:?}, duration_ms={})",
+                tool_name, result.metadata.exit_code, result.metadata.duration_ms
+            )
+        } else {
+            let err_msg = result
+                .error
+                .as_ref()
+                .map(|e| format!("{}: {}", e.code, e.message))
+                .unwrap_or_else(|| "unknown error".to_string());
+            task_state.errors.push(format!("{tool_name}: {err_msg}"));
+            format!("{tool_name} failed ({err_msg})")
+        };
+
+        // Update traceable Evidence Ledger buckets.
+        match tool_name {
+            "read_file" | "list_files" | "search_text" | "find_files" | "git_status"
+            | "git_diff" | "git_log" | "process_status" => {
+                task_state.observations.push(format!("[{tool_call_id}] {summary_text}"));
+            }
+            "run_tests" | "run_checks" | "inspect_result" => {
+                task_state.verifications.push(format!("[{tool_call_id}] {summary_text}"));
+            }
+            _ => {
+                task_state.actions.push(format!("[{tool_call_id}] {summary_text}"));
+            }
+        }
+
+        task_state.evidence.push(EvidenceEntry {
+            tool_call_id: tool_call_id.to_string(),
+            tool_name: tool_name.to_string(),
+            success: result.success,
+            exit_code: result.metadata.exit_code,
+            error_code: error_code.clone(),
+            summary: summary_text,
+            timestamp: result.metadata.finished_at.clone(),
+        });
+
+        self.tool_calls.push(json!({
+            "toolCallId": tool_call_id,
+            "tool": tool_name,
+            "args": args,
+            "success": result.success,
+            "exitCode": result.metadata.exit_code,
+            "errorCode": error_code
+        }));
+
+        self.events.push(AgentExecutionEvent::new(
+            &self.run_id,
+            AgentEventType::ToolResult,
+            Some(tool_call_id.to_string()),
+            json!({
+                "toolCallId": tool_call_id,
+                "tool": tool_name,
+                "success": result.success,
+                "exitCode": result.metadata.exit_code,
+                "error": result.error
+            }),
+        ));
+
+        let serialized_result = serde_json::to_string(result)
+            .unwrap_or_else(|_| "{\"success\":false}".to_string());
+        task_state.messages.push(ModelMessage::tool_result(
+            tool_call_id,
+            tool_name,
+            serialized_result,
+        ));
+    }
+
+    fn finish_model_run(
+        &mut self,
+        mut task_state: AgentTaskState,
+        status: AgentExecutionStatus,
+        stage: AgentCycleStage,
+        reason: &str,
+        event_type: AgentEventType,
+        db: Option<&Db>,
+    ) -> Result<AgentExecutionSummary, CoreError> {
+        task_state.stage = stage;
+        task_state.termination_reason = Some(reason.to_string());
+        self.status = status;
+        self.events.push(AgentExecutionEvent::new(
+            &self.run_id,
+            event_type,
+            None,
+            json!({
+                "reason": reason,
+                "iterations": task_state.iteration,
+                "toolCalls": task_state.total_tool_calls,
+                "evidenceCount": task_state.evidence.len()
+            }),
+        ));
+        self.plan.task_state = Some(task_state);
+        self.persist_optional(db)?;
+        Ok(self.summary())
+    }
+
+    fn persist_optional(&self, db: Option<&Db>) -> Result<(), CoreError> {
+        if let Some(db_ref) = db {
+            self.persist_to_db(db_ref)?;
+        }
+        Ok(())
     }
 
     /// Persist execution state, plan DAG, status, and tool calls into SQLite (`agent_runs`).
@@ -1282,5 +1948,60 @@ impl AgentRunService {
                 .push(row.map_err(|e| CoreError::internal(format!("agent events list row: {e}")))?);
         }
         Ok(events)
+    }
+}
+
+fn canonical_json_string(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_string(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::String(s) => serde_json::to_string(s).unwrap_or_default(),
+        Value::Array(arr) => {
+            let items: Vec<String> = arr.iter().map(canonical_json_string).collect();
+            format!("[{}]", items.join(","))
+        }
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            let entries: Vec<String> = keys
+                .into_iter()
+                .map(|k| {
+                    let key_json = serde_json::to_string(k).unwrap_or_default();
+                    let val_json = canonical_json_string(&map[k]);
+                    format!("{key_json}:{val_json}")
+                })
+                .collect();
+            format!("{{{}}}", entries.join(","))
+        }
+    }
+}
+
+fn canonical_json_sha256(value: &Value) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(canonical_json_string(value).as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+fn trim_model_history(messages: &mut Vec<ModelMessage>, max_messages: usize) {
+    let cap = max_messages.max(4);
+    if messages.len() <= cap {
+        return;
+    }
+    // Preserve index 0 (System) and index 1 (User objective), and drop oldest
+    // middle messages while keeping Assistant/Tool turn boundaries intact.
+    let mut drop_count = messages.len() - cap;
+    while drop_count > 0 && messages.len() > 2 {
+        let idx = 2;
+        if idx >= messages.len() {
+            break;
+        }
+        messages.remove(idx);
+        drop_count = drop_count.saturating_sub(1);
+        // Never leave orphaned Tool messages right after User objective.
+        while idx < messages.len() && messages[idx].role == ModelRole::Tool {
+            messages.remove(idx);
+            drop_count = drop_count.saturating_sub(1);
+        }
     }
 }

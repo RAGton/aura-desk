@@ -338,6 +338,24 @@ export interface KnowledgeSearchResult {
   diagnosticMessage?: string | null;
 }
 
+export type SessionScopeKind = "global" | "project" | "bot";
+
+export interface CreateSessionInput {
+  title?: string | null;
+  projectId?: string | null;
+  botRef?: string | null;
+  allowGlobalRead?: boolean | null;
+}
+
+export interface RunAgentWithModelInput {
+  goal: string;
+  workspaceRoot?: string | null;
+  sessionId: string;
+  model?: string | null;
+  projectId?: string | null;
+  botRef?: string | null;
+}
+
 export interface ChatSession {
   id: string;
   title: string;
@@ -354,6 +372,10 @@ export interface ChatSession {
   toolsUsed: string[];
   messageCount: number;
   lastMessagePreview?: string | null;
+  scopeKind?: SessionScopeKind;
+  projectId?: string | null;
+  botId?: string | null;
+  allowGlobalRead?: boolean;
   createdAt: string;
   updatedAt: string;
   lastActivityAt: string;

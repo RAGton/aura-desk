@@ -2,6 +2,7 @@
 
 #![allow(missing_docs)]
 
+use crate::CoreError;
 use serde::{Deserialize, Serialize};
 
 /// Supported AI provider backends for Aura.
@@ -221,6 +222,85 @@ pub struct NewChatMessage {
     pub area_id: Option<String>,
 }
 
+/// Authoritative persisted memory/execution binding category for a `chat_session`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionScopeKind {
+    #[default]
+    Global,
+    Project,
+    Bot,
+}
+
+impl SessionScopeKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::Project => "project",
+            Self::Bot => "bot",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, CoreError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "global" => Ok(Self::Global),
+            "project" => Ok(Self::Project),
+            "bot" => Ok(Self::Bot),
+            other => Err(CoreError::validation(
+                "scope_kind",
+                format!("unsupported chat_session scope_kind: {other}"),
+            )),
+        }
+    }
+}
+
+/// Persistent session binding specifying whether a session belongs to global,
+/// a specific project, or a specific persisted agent bot.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionBinding {
+    pub scope_kind: SessionScopeKind,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    #[serde(default)]
+    pub allow_global_read: bool,
+}
+
+impl SessionBinding {
+    pub fn global() -> Self {
+        Self {
+            scope_kind: SessionScopeKind::Global,
+            project_id: None,
+            bot_id: None,
+            allow_global_read: false,
+        }
+    }
+
+    pub fn project(project_id: impl Into<String>, allow_global_read: bool) -> Self {
+        Self {
+            scope_kind: SessionScopeKind::Project,
+            project_id: Some(project_id.into()),
+            bot_id: None,
+            allow_global_read,
+        }
+    }
+
+    pub fn bot(
+        bot_ref: impl Into<String>,
+        allow_global_read: bool,
+        shared_project_id: Option<String>,
+    ) -> Self {
+        Self {
+            scope_kind: SessionScopeKind::Bot,
+            project_id: shared_project_id,
+            bot_id: Some(bot_ref.into()),
+            allow_global_read,
+        }
+    }
+}
+
 /// Persistent conversation session with Context Engine telemetry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -240,6 +320,14 @@ pub struct ChatSession {
     pub tools_used: Vec<String>,
     pub message_count: i64,
     pub last_message_preview: Option<String>,
+    #[serde(default)]
+    pub scope_kind: SessionScopeKind,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    #[serde(default)]
+    pub bot_id: Option<String>,
+    #[serde(default)]
+    pub allow_global_read: bool,
     pub created_at: String,
     pub updated_at: String,
     pub last_activity_at: String,

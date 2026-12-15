@@ -30,11 +30,16 @@ import {
   X,
 } from "lucide-react";
 
-import type { ChatSession } from "../../lib/auraTypes";
+import type {
+  AgentBotRecord,
+  ChatSession,
+  CreateSessionInput,
+} from "../../lib/auraTypes";
 
 import { AuraPyramidStation } from "../../components/AuraPyramidStation";
 import { Badge, Button, Input, Switch } from "../../components/ui";
 import {
+  agentsApi,
   aiApi,
   audioApi,
   contextEngineApi,
@@ -43,6 +48,7 @@ import {
   hindsightApi,
   hindsightExploreApi,
   isTauriRuntime,
+  projectsApi,
   raglightApi,
   sessionsApi,
   type AiProviderStatus,
@@ -53,8 +59,15 @@ import {
   type HindsightRecallItem,
   type HindsightStatus,
   type PersistedChatMessage,
+  type Project,
   type RaglightStatus,
 } from "../../lib/ipc";
+import {
+  extractAgentSummaryReply,
+  formatSessionExecutionError,
+  isBoundSession,
+  isLegacyChatShortcut,
+} from "./sessionExecution";
 import { encodePcm16Wav, encodePcm16WavBase64 } from "../../lib/wav";
 import { AuraMarkdownView } from "./AuraMarkdownView";
 import { AuraThoughtBlock } from "./AuraThoughtBlock";
@@ -288,6 +301,9 @@ export function AuraChatPanel({
     });
   }, []);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [persistedActiveSession, setPersistedActiveSession] = useState<ChatSession | null>(null);
+  const [backendProjects, setBackendProjects] = useState<Project[]>([]);
+  const [backendBots, setBackendBots] = useState<AgentBotRecord[]>([]);
   const [projectsState, setProjectsState] = useState<AuraChatProjectsState>(loadChatProjects);
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string | null>(null);
   const [raglightStatus, setRaglightStatus] = useState<RaglightStatus | null>(null);
@@ -705,6 +721,9 @@ export function AuraChatPanel({
         snapshotInfo,
         ctxInfo,
         sessionsList,
+        currentSessionInfo,
+        backendProjectsList,
+        backendBotsList,
       ] = await Promise.all([
         hermesApi.status().catch(() => ({ available: false, binaryPath: null })),
         aiApi?.providerStatus?.()?.catch(() => null) ?? Promise.resolve(null),
@@ -723,6 +742,9 @@ export function AuraChatPanel({
         contextEngineApi?.inspect?.(targetSession)?.catch(() => null) ??
           Promise.resolve(null),
         sessionsApi?.list?.(null, "active")?.catch(() => null) ?? Promise.resolve(null),
+        sessionsApi?.get?.(targetSession)?.catch(() => null) ?? Promise.resolve(null),
+        projectsApi?.list?.()?.catch(() => null) ?? Promise.resolve(null),
+        agentsApi?.listBots?.()?.catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mountedRef.current) return;
       setStatus(hermesInfo);
@@ -740,6 +762,13 @@ export function AuraChatPanel({
       }
       if (Array.isArray(sessionsList)) {
         setSessions(sessionsList);
+      }
+      setPersistedActiveSession(currentSessionInfo ?? null);
+      if (Array.isArray(backendProjectsList)) {
+        setBackendProjects(backendProjectsList);
+      }
+      if (Array.isArray(backendBotsList)) {
+        setBackendBots(backendBotsList);
       }
       if (persistedHistory !== null) {
         historyLoadedRef.current = true;
@@ -784,9 +813,26 @@ export function AuraChatPanel({
   }, [galaxySnapshot?.banks, hindsightStatus?.banks, projectsState.projects]);
 
   const activeSession = useMemo(
-    () => sessions.find((s) => s.id === activeSessionId) ?? null,
-    [activeSessionId, sessions]
+    () =>
+      persistedActiveSession && persistedActiveSession.id === activeSessionId
+        ? persistedActiveSession
+        : sessions.find((s) => s.id === activeSessionId) ?? null,
+    [activeSessionId, persistedActiveSession, sessions]
   );
+
+  const activeSessionBindingLabel = useMemo(() => {
+    if (!activeSession) return null;
+    if (activeSession.scopeKind === "bot") {
+      const bot = backendBots.find((b) => b.id === activeSession.botId);
+      const name = bot ? t(bot.name, { defaultValue: bot.name }) : activeSession.botId ?? "bot";
+      return `Agent: ${name}`;
+    }
+    if (activeSession.scopeKind === "project") {
+      const proj = backendProjects.find((p) => p.id === activeSession.projectId);
+      return `Project: ${proj?.name ?? activeSession.projectId ?? ""}`;
+    }
+    return null;
+  }, [activeSession, backendBots, backendProjects, t]);
 
   const activeSessionDisplayTitle = useMemo(() => {
     if (activeSession && !isGenericSessionTitle(activeSession.title)) {
@@ -818,60 +864,91 @@ export function AuraChatPanel({
     [activeSessionId, onSessionChange]
   );
 
+  const activateCreatedSession = useCallback(
+    async (created: ChatSession, localProjectId: string | null = null) => {
+      if (!mountedRef.current) return;
+      if (localProjectId) {
+        setProjectsState((prev) => {
+          const next = assignSessionToProject(prev, created.id, localProjectId);
+          saveChatProjects(next);
+          return next;
+        });
+      }
+      historyLoadedRef.current = true;
+      loadedSessionRef.current = created.id;
+      setPersistedActiveSession(created);
+      setInternalSessionId(created.id);
+      onSessionChange?.(created.id);
+      setMessages([]);
+      setShowTranscript(true);
+      setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
+      setFeedback(
+        t("hermes.sessionBadge", { title: t(created.title, { defaultValue: created.title }) })
+      );
+      const ctx = await contextEngineApi?.inspect?.(created.id)?.catch(() => null);
+      if (mountedRef.current && ctx) {
+        setContextInspection(ctx);
+      }
+      // Initialise the context of the brand new session on the backend, so
+      // the first interaction already has its layers and token budget.
+      const builder = (
+        contextEngineApi as {
+          build?: (sessionId?: string | null) => Promise<unknown>;
+        }
+      ).build;
+      if (typeof builder === "function") {
+        await builder(created.id).catch(() => null);
+      }
+    },
+    [onSessionChange, t]
+  );
+
+  const handleNewBoundSession = useCallback(
+    async (input: CreateSessionInput) => {
+      if (creatingSession || !sessionsApi?.create) return;
+      setCreatingSession(true);
+      setErrorMsg(null);
+      try {
+        const created = await sessionsApi.create(input);
+        await activateCreatedSession(created, null);
+      } catch (err) {
+        if (mountedRef.current) {
+          setErrorMsg(formatSessionExecutionError(err));
+        }
+      } finally {
+        if (mountedRef.current) setCreatingSession(false);
+      }
+    },
+    [activateCreatedSession, creatingSession]
+  );
+
   const handleNewSession = useCallback(
     async (projectIdOverride?: string | null) => {
       if (creatingSession || !sessionsApi?.create) return;
       setCreatingSession(true);
       setErrorMsg(null);
       try {
-        const created = await sessionsApi.create();
-        if (!mountedRef.current) return;
         const targetProjectId =
           projectIdOverride !== undefined
             ? projectIdOverride
             : selectedProjectFilter && selectedProjectFilter !== "general"
               ? selectedProjectFilter
               : null;
-        if (targetProjectId) {
-          setProjectsState((prev) => {
-            const next = assignSessionToProject(prev, created.id, targetProjectId);
-            saveChatProjects(next);
-            return next;
-          });
-        }
-        historyLoadedRef.current = true;
-        loadedSessionRef.current = created.id;
-        setInternalSessionId(created.id);
-        onSessionChange?.(created.id);
-        setMessages([]);
-        setShowTranscript(true);
-        setSessions((prev) => [created, ...prev.filter((s) => s.id !== created.id)]);
-        setFeedback(
-          t("hermes.sessionBadge", { title: t(created.title, { defaultValue: created.title }) })
-        );
-        const ctx = await contextEngineApi?.inspect?.(created.id)?.catch(() => null);
-        if (mountedRef.current && ctx) {
-          setContextInspection(ctx);
-        }
-        // Initialise the context of the brand new session on the backend, so
-        // the first interaction already has its layers and token budget.
-        const builder = (
-          contextEngineApi as {
-            build?: (sessionId?: string | null) => Promise<unknown>;
-          }
-        ).build;
-        if (typeof builder === "function") {
-          await builder(created.id).catch(() => null);
-        }
+        const isBackendProject =
+          Boolean(targetProjectId) && backendProjects.some((p) => p.id === targetProjectId);
+        const created = isBackendProject && targetProjectId
+          ? await sessionsApi.create({ projectId: targetProjectId })
+          : await sessionsApi.create();
+        await activateCreatedSession(created, isBackendProject ? null : targetProjectId);
       } catch (err) {
         if (mountedRef.current) {
-          setErrorMsg(err instanceof Error ? err.message : String(err));
+          setErrorMsg(formatSessionExecutionError(err));
         }
       } finally {
         if (mountedRef.current) setCreatingSession(false);
       }
     },
-    [creatingSession, onSessionChange, selectedProjectFilter, t]
+    [activateCreatedSession, backendProjects, creatingSession, selectedProjectFilter]
   );
 
   const handleCreateProject = useCallback(
@@ -918,13 +995,21 @@ export function AuraChatPanel({
 
   const handleAssignSessionProject = useCallback(
     (sessionId: string, projectId: string | null) => {
+      const target =
+        persistedActiveSession?.id === sessionId
+          ? persistedActiveSession
+          : sessions.find((s) => s.id === sessionId);
+      if (isBoundSession(target)) {
+        setErrorMsg("Persisted project or agent session binding cannot be modified.");
+        return;
+      }
       setProjectsState((prev) => {
         const next = assignSessionToProject(prev, sessionId, projectId);
         saveChatProjects(next);
         return next;
       });
     },
-    []
+    [persistedActiveSession, sessions]
   );
 
   // The event listeners must survive a session change: they are registered
@@ -1119,10 +1204,14 @@ export function AuraChatPanel({
       setPulseTick((c) => c + 1);
 
       // Fire background Hindsight recall + optional RAGLight query immediately to light up 3D pulses
+      // (skip unscoped global recall when session has an isolated project/bot binding)
+      const sessionBound = isBoundSession(activeSession);
       const scopedBankId = activeSessionProject?.bankId ?? null;
       void Promise.all([
-        hindsightApi?.recall?.(raw, scopedBankId, 24)?.catch(() => null) ??
-          Promise.resolve(null),
+        !sessionBound
+          ? hindsightApi?.recall?.(raw, scopedBankId, 24)?.catch(() => null) ??
+            Promise.resolve(null)
+          : Promise.resolve(null),
         raglightStatus?.enabled
           ? raglightApi?.query?.(raw, 4)?.catch(() => null) ?? Promise.resolve(null)
           : Promise.resolve(null),
@@ -1153,58 +1242,106 @@ export function AuraChatPanel({
       if (!textOverride) setPrompt("");
 
       try {
-        const reply = await hermesApi.sendMessage(
-          raw,
-          status.available && useCli,
-          activeSessionId
-        );
-        if (!mountedRef.current) return;
-        if (
-          isFirstTurn &&
-          isGenericSessionTitle(activeSession?.title) &&
-          sessionsApi?.autoTitle
-        ) {
-          // The title is generated by the backend from the conversation
-          // itself. It runs in the background: the answer of the turn must
-          // never wait for it, and a failure only leaves the generic title.
-          void sessionsApi
-            .autoTitle(activeSessionId)
-            .then(() => {
-              if (mountedRef.current) void loadDataRef.current();
-            })
-            .catch(() => null);
-        }
-        activeRequestIdRef.current = reply.streaming ? reply.requestId : null;
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `assistant-${reply.requestId}`,
-            requestId: reply.requestId,
-            role: "assistant",
-            text: reply.replyText,
-            createdAt: new Date().toISOString(),
-            proposalId: reply.proposal?.id ?? null,
-            streaming: reply.streaming,
-          },
-        ]);
-        if (
-          (liveModeRef.current || voiceSettings.autoSpeak) &&
-          !reply.streaming &&
-          reply.replyText
-        ) {
-          // In the desktop app the answer also arrives through the stream
-          // event, and that handler is the one that speaks it: speaking it
-          // here as well would say everything twice. The browser build has
-          // no stream event, so it speaks the reply here.
-          if (!isTauriRuntime()) {
-            speakReply(reply.replyText);
+        const useAgentEngine =
+          Boolean(agentsApi?.runWithModel) &&
+          (sessionBound || (!(status.available && useCli) && !isLegacyChatShortcut(raw)));
+
+        if (useAgentEngine) {
+          const summary = await agentsApi.runWithModel({
+            goal: raw,
+            sessionId: activeSessionId,
+            projectId: activeSession?.projectId ?? null,
+            botRef: activeSession?.botId ?? null,
+          });
+          if (!mountedRef.current) return;
+          if (summary.status === "failed" && summary.error) {
+            throw new Error(summary.error);
           }
+          if (
+            isFirstTurn &&
+            isGenericSessionTitle(activeSession?.title) &&
+            sessionsApi?.autoTitle
+          ) {
+            void sessionsApi
+              .autoTitle(activeSessionId)
+              .then(() => {
+                if (mountedRef.current) void loadDataRef.current();
+              })
+              .catch(() => null);
+          }
+          const assistantText = extractAgentSummaryReply(summary);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `assistant-${summary.runId}`,
+              role: "assistant",
+              text: assistantText,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+          if (
+            (liveModeRef.current || voiceSettings.autoSpeak) &&
+            assistantText &&
+            !isTauriRuntime()
+          ) {
+            speakReply(assistantText);
+          }
+          await loadData();
+          optimisticUserIdRef.current = null;
+        } else {
+          const reply = await hermesApi.sendMessage(
+            raw,
+            status.available && useCli,
+            activeSessionId
+          );
+          if (!mountedRef.current) return;
+          if (
+            isFirstTurn &&
+            isGenericSessionTitle(activeSession?.title) &&
+            sessionsApi?.autoTitle
+          ) {
+            // The title is generated by the backend from the conversation
+            // itself. It runs in the background: the answer of the turn must
+            // never wait for it, and a failure only leaves the generic title.
+            void sessionsApi
+              .autoTitle(activeSessionId)
+              .then(() => {
+                if (mountedRef.current) void loadDataRef.current();
+              })
+              .catch(() => null);
+          }
+          activeRequestIdRef.current = reply.streaming ? reply.requestId : null;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `assistant-${reply.requestId}`,
+              requestId: reply.requestId,
+              role: "assistant",
+              text: reply.replyText,
+              createdAt: new Date().toISOString(),
+              proposalId: reply.proposal?.id ?? null,
+              streaming: reply.streaming,
+            },
+          ]);
+          if (
+            (liveModeRef.current || voiceSettings.autoSpeak) &&
+            !reply.streaming &&
+            reply.replyText
+          ) {
+            // In the desktop app the answer also arrives through the stream
+            // event, and that handler is the one that speaks it: speaking it
+            // here as well would say everything twice. The browser build has
+            // no stream event, so it speaks the reply here.
+            if (!isTauriRuntime()) {
+              speakReply(reply.replyText);
+            }
+          }
+          await loadData();
+          optimisticUserIdRef.current = null;
         }
-        await loadData();
-        optimisticUserIdRef.current = null;
       } catch (err) {
         if (!mountedRef.current) return;
-        setErrorMsg(err instanceof Error ? err.message : String(err));
+        setErrorMsg(formatSessionExecutionError(err));
       } finally {
         sendingRef.current = false;
         activeRequestIdRef.current = null;
@@ -1212,7 +1349,7 @@ export function AuraChatPanel({
       }
     },
     [
-      activeSession?.title,
+      activeSession,
       activeSessionId,
       activeSessionProject?.bankId,
       loadData,
@@ -2057,9 +2194,12 @@ export function AuraChatPanel({
               selectedProjectFilter={selectedProjectFilter}
               onSelectProjectFilter={setSelectedProjectFilter}
               availableBanks={availableBanks}
+              backendProjects={backendProjects}
+              backendBots={backendBots}
               creatingSession={creatingSession}
               onSelectSession={handleSelectSession}
               onNewChat={(pid) => void handleNewSession(pid)}
+              onNewBoundSession={(input) => void handleNewBoundSession(input)}
               onCreateProject={handleCreateProject}
               onDeleteProject={handleDeleteProject}
               onAssignSessionProject={handleAssignSessionProject}
@@ -2111,6 +2251,15 @@ export function AuraChatPanel({
             <span className="truncate text-xs font-semibold text-slate-100">
               {activeSessionDisplayTitle}
             </span>
+            {activeSessionBindingLabel && (
+              <Badge
+                variant="info"
+                data-testid="aura-session-binding-badge"
+                className="h-4 shrink-0 rounded-full px-1.5 py-0 text-[10px]"
+              >
+                {activeSessionBindingLabel}
+              </Badge>
+            )}
             {messages.length > 0 && (
               <Badge variant="neutral" className="h-4 shrink-0 rounded-full px-1.5 py-0 text-[10px]">
                 {messages.length}

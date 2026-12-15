@@ -1,0 +1,70 @@
+import type { AgentExecutionSummary, ChatSession } from "../../lib/auraTypes";
+
+const LEGACY_SHORTCUT_PREFIXES = [
+  "create task:",
+  "criar tarefa:",
+  "propose task:",
+  "remind me:",
+  "lembrar:",
+  "remember:",
+  "lembrar ",
+  "resumo",
+  "summary",
+  "today",
+  "hoje",
+  "agua",
+  "água",
+  "water",
+  "start focus",
+  "iniciar foco",
+  "pomodoro",
+];
+
+/**
+ * True when the session has a persistent backend project or specialized agent binding.
+ * Bound sessions MUST always run through `agents_run_with_model` (never `hermes_chat_send`).
+ */
+export function isBoundSession(session: ChatSession | null | undefined): boolean {
+  return session?.scopeKind === "project" || session?.scopeKind === "bot";
+}
+
+/**
+ * Deterministic local shortcuts handled by the legacy Hermes proposal / summary parser
+ * on global sessions (preserving existing interactive proposal & voice shortcuts).
+ */
+export function isLegacyChatShortcut(prompt: string): boolean {
+  const lower = prompt.trim().toLowerCase();
+  if (!lower) return false;
+  return LEGACY_SHORTCUT_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
+/**
+ * Extract readable assistant text from an `AgentExecutionSummary`.
+ */
+export function extractAgentSummaryReply(summary: AgentExecutionSummary): string {
+  const res = summary.finalResult;
+  if (typeof res === "string" && res.trim()) {
+    return res.trim();
+  }
+  if (res && typeof res === "object") {
+    const obj = res as Record<string, unknown>;
+    for (const key of ["answer", "content", "summary", "text"]) {
+      const val = obj[key];
+      if (typeof val === "string" && val.trim()) {
+        return val.trim();
+      }
+    }
+  }
+  if (summary.error && summary.error.trim()) {
+    return summary.error.trim();
+  }
+  return summary.status ? `Agent execution finished (${summary.status}).` : "";
+}
+
+/**
+ * Format backend session/authorization errors cleanly without obscuring the backend reason.
+ */
+export function formatSessionExecutionError(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return String(err);
+}

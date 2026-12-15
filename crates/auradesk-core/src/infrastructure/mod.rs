@@ -6,5 +6,8 @@ pub mod clock;
 pub mod db;
 pub mod event_bus;
 pub mod migrate;
+pub mod minimax_provider;
+pub mod nexora_outbox;
 pub mod scheduler;
 pub mod secret_store;
+pub mod tool_runtime;

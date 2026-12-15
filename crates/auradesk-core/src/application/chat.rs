@@ -6,8 +6,10 @@ use chrono::Utc;
 use rusqlite::params;
 use uuid::Uuid;
 
+use crate::application::agents::AgentOrchestratorService;
 use crate::application::context_engine::estimate_tokens;
-use crate::domain::ai::{ChatMessage, ChatSession, NewChatMessage};
+use crate::application::projects::ProjectsService;
+use crate::domain::ai::{ChatMessage, ChatSession, NewChatMessage, SessionBinding, SessionScopeKind};
 use crate::infrastructure::db::Db;
 use crate::CoreError;
 
@@ -267,13 +269,64 @@ impl<'a> ChatService<'a> {
         Self { db }
     }
 
-    /// Create a dedicated conversation session initialized with its own isolated state.
+    /// Create a dedicated global conversation session initialized with its own isolated state.
     pub fn create_session(
         &self,
         title: Option<&str>,
         model: Option<&str>,
         provider: Option<&str>,
     ) -> Result<ChatSession, CoreError> {
+        self.create_session_with_binding(title, model, provider, SessionBinding::global())
+    }
+
+    /// Create a project-bound conversation session (verified against persisted `projects`).
+    pub fn create_project_session(
+        &self,
+        title: Option<&str>,
+        project_id: &str,
+        allow_global_read: bool,
+        model: Option<&str>,
+        provider: Option<&str>,
+    ) -> Result<ChatSession, CoreError> {
+        self.create_session_with_binding(
+            title,
+            model,
+            provider,
+            SessionBinding::project(project_id, allow_global_read),
+        )
+    }
+
+    /// Create an agent-bound conversation session (verified against persisted `agent_bots`).
+    pub fn create_bot_session(
+        &self,
+        title: Option<&str>,
+        bot_ref: &str,
+        allow_global_read: bool,
+        shared_project_id: Option<&str>,
+        model: Option<&str>,
+        provider: Option<&str>,
+    ) -> Result<ChatSession, CoreError> {
+        let proj = shared_project_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        self.create_session_with_binding(
+            title,
+            model,
+            provider,
+            SessionBinding::bot(bot_ref, allow_global_read, proj),
+        )
+    }
+
+    /// Create a conversation session with a validated, immutable authoritative binding.
+    pub fn create_session_with_binding(
+        &self,
+        title: Option<&str>,
+        model: Option<&str>,
+        provider: Option<&str>,
+        binding: SessionBinding,
+    ) -> Result<ChatSession, CoreError> {
+        let canonical = self.validate_and_canonicalize_binding(binding)?;
         let id = format!("sess-{}", Uuid::new_v4());
         let now_iso = Utc::now().to_rfc3339();
         let clean_title = title
@@ -285,21 +338,153 @@ impl<'a> ChatService<'a> {
             .unwrap_or_else(|| "sessions.untitledSession".to_string());
         let clean_model = model.map(str::trim).filter(|s| !s.is_empty());
         let clean_provider = provider.map(str::trim).filter(|s| !s.is_empty());
+        let allow_global_flag: i64 = i64::from(canonical.allow_global_read);
 
         let conn = self.db.writer();
         conn.execute(
             "INSERT INTO chat_sessions (
                 id, title, status, semantic_summary, context_state, compression_state,
                 compression_count, estimated_tokens, token_budget, model, provider,
-                associated_memories_json, tools_used_json, created_at, updated_at, last_activity_at
-             ) VALUES (?1, ?2, 'active', '', 'healthy', 'none', 0, 0, ?3, ?4, ?5, '[]', '[]', ?6, ?6, ?6)",
-            params![id, clean_title, DEFAULT_TOKEN_BUDGET, clean_model, clean_provider, now_iso],
+                associated_memories_json, tools_used_json,
+                scope_kind, project_id, bot_id, allow_global_read,
+                created_at, updated_at, last_activity_at
+             ) VALUES (?1, ?2, 'active', '', 'healthy', 'none', 0, 0, ?3, ?4, ?5, '[]', '[]', ?6, ?7, ?8, ?9, ?10, ?10, ?10)",
+            params![
+                id,
+                clean_title,
+                DEFAULT_TOKEN_BUDGET,
+                clean_model,
+                clean_provider,
+                canonical.scope_kind.as_str(),
+                canonical.project_id,
+                canonical.bot_id,
+                allow_global_flag,
+                now_iso
+            ],
         )
         .map_err(|e| CoreError::internal(format!("create_session: {e}")))?;
         drop(conn);
 
         self.get_session(&id)?
             .ok_or_else(|| CoreError::internal("created session not found"))
+    }
+
+    fn validate_and_canonicalize_binding(
+        &self,
+        binding: SessionBinding,
+    ) -> Result<SessionBinding, CoreError> {
+        let raw_proj = binding
+            .project_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let raw_bot = binding
+            .bot_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+
+        match binding.scope_kind {
+            SessionScopeKind::Global => {
+                if raw_proj.is_some() || raw_bot.is_some() {
+                    return Err(CoreError::validation(
+                        "session",
+                        "global session cannot bind project_id or bot_id",
+                    ));
+                }
+                Ok(SessionBinding::global())
+            }
+            SessionScopeKind::Project => {
+                if raw_bot.is_some() {
+                    return Err(CoreError::validation(
+                        "bot_id",
+                        "project session cannot bind bot_id",
+                    ));
+                }
+                let pid = raw_proj.ok_or_else(|| {
+                    CoreError::validation("project_id", "project session requires project_id")
+                })?;
+                ProjectsService::new(self.db).get(&pid)?;
+                Ok(SessionBinding::project(pid, binding.allow_global_read))
+            }
+            SessionScopeKind::Bot => {
+                let bref = raw_bot.ok_or_else(|| {
+                    CoreError::validation("bot_id", "bot session requires bot_id or slug")
+                })?;
+                let bots = AgentOrchestratorService::new(self.db).list_bots()?;
+                let bot = bots
+                    .iter()
+                    .find(|b| b.id == bref || b.slug == bref)
+                    .ok_or_else(|| CoreError::not_found("agent_bot", &bref))?;
+                if !bot.enabled {
+                    return Err(CoreError::validation(
+                        "bot_id",
+                        format!("agent '{}' is disabled", bot.slug),
+                    ));
+                }
+                let has_bank = bot
+                    .hindsight_bank
+                    .as_deref()
+                    .map(str::trim)
+                    .is_some_and(|s| !s.is_empty());
+                if !has_bank {
+                    return Err(CoreError::validation(
+                        "bot_id",
+                        format!("agent '{}' has no persisted hindsight_bank configured", bot.slug),
+                    ));
+                }
+                if let Some(ref shared_pid) = raw_proj {
+                    ProjectsService::new(self.db).get(shared_pid)?;
+                }
+                Ok(SessionBinding {
+                    scope_kind: SessionScopeKind::Bot,
+                    project_id: raw_proj,
+                    // Always store canonical persistent agent_bots.id, never just mutable slug.
+                    bot_id: Some(bot.id.clone()),
+                    allow_global_read: binding.allow_global_read,
+                })
+            }
+        }
+    }
+
+    /// Fetch the authoritative persisted [`SessionBinding`] for `session_id` without auto-creating.
+    pub fn get_session_binding(&self, session_id: &str) -> Result<SessionBinding, CoreError> {
+        let sid = session_id.trim();
+        if sid.is_empty() {
+            return Err(CoreError::validation(
+                "session_id",
+                "session_id cannot be empty",
+            ));
+        }
+        let conn = self.db.reader();
+        let row = conn.query_row(
+            "SELECT scope_kind, project_id, bot_id, allow_global_read
+             FROM chat_sessions
+             WHERE id = ?1",
+            params![sid],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            },
+        );
+        match row {
+            Ok((scope_raw, project_id, bot_id, allow_global)) => Ok(SessionBinding {
+                scope_kind: SessionScopeKind::parse(&scope_raw)?,
+                project_id,
+                bot_id,
+                allow_global_read: allow_global != 0,
+            }),
+            Err(rusqlite::Error::QueryReturnedNoRows) => {
+                Err(CoreError::not_found("chat_session", sid))
+            }
+            Err(e) => Err(CoreError::internal(format!("get_session_binding: {e}"))),
+        }
     }
 
     /// Return a single session with current message stats.
@@ -351,7 +536,11 @@ impl<'a> ChatService<'a> {
                     s.updated_at,
                     s.last_activity_at,
                     (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS msg_count,
-                    (SELECT m.content FROM chat_messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_preview
+                    (SELECT m.content FROM chat_messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_preview,
+                    s.scope_kind,
+                    s.project_id,
+                    s.bot_id,
+                    s.allow_global_read
                  FROM chat_sessions s
                  ORDER BY CASE WHEN s.status = 'active' THEN 0 ELSE 1 END, s.last_activity_at DESC",
             )
@@ -361,6 +550,13 @@ impl<'a> ChatService<'a> {
             .query_map([], |row| {
                 let assoc_raw: String = row.get(11)?;
                 let tools_raw: String = row.get(12)?;
+                let scope_raw: String = row.get(18)?;
+                let allow_global: i64 = row.get(21)?;
+                let scope_kind = match scope_raw.trim().to_ascii_lowercase().as_str() {
+                    "project" => SessionScopeKind::Project,
+                    "bot" => SessionScopeKind::Bot,
+                    _ => SessionScopeKind::Global,
+                };
                 Ok(ChatSession {
                     id: row.get(0)?,
                     title: row.get(1)?,
@@ -380,6 +576,10 @@ impl<'a> ChatService<'a> {
                     last_activity_at: row.get(15)?,
                     message_count: row.get(16)?,
                     last_message_preview: row.get(17)?,
+                    scope_kind,
+                    project_id: row.get(19)?,
+                    bot_id: row.get(20)?,
+                    allow_global_read: allow_global != 0,
                 })
             })
             .map_err(|e| CoreError::internal(format!("list_sessions query: {e}")))?;

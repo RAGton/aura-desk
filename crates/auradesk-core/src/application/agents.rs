@@ -481,6 +481,27 @@ impl<'a> AgentOrchestratorService<'a> {
         }
 
         let mut tools = builtin_tools_catalog();
+        for def in crate::application::tool_runtime::p0_tool_definitions() {
+            if !tools.iter().any(|t| t.tool_name == def.name) {
+                let (permission, risk_level) = match def.default_risk {
+                    crate::domain::tool_runtime::ToolRisk::Low => ("allow", "read"),
+                    crate::domain::tool_runtime::ToolRisk::Medium => ("allow", "write"),
+                    crate::domain::tool_runtime::ToolRisk::High => {
+                        ("require_approval", "privileged")
+                    }
+                    crate::domain::tool_runtime::ToolRisk::Critical => ("deny", "destructive"),
+                };
+                tools.push(AgentToolEntry {
+                    tool_name: def.name,
+                    agent_role: "coding_agent".to_string(),
+                    description: def.description,
+                    permission: permission.to_string(),
+                    risk_level: risk_level.to_string(),
+                    enabled: true,
+                    source: format!("p0:{}", def.category),
+                });
+            }
+        }
         for plugin in mcp_plugins {
             for tool_name in &plugin.discovered_tools {
                 if !tools.iter().any(|t| t.tool_name == *tool_name) {

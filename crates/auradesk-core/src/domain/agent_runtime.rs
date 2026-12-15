@@ -11,6 +11,8 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use crate::domain::model_provider::ModelMessage;
+use crate::domain::tool_runtime::ToolRisk;
 use serde_json::Value;
 
 /// Status of an individual step in an execution plan.
@@ -148,6 +150,9 @@ pub struct ExecutionPlan {
     pub context_summary: String,
     /// Ordered steps forming the plan DAG.
     pub steps: Vec<PlanStep>,
+    /// Execution plan task state & evidence ledger for model-driven runs.
+    #[serde(default)]
+    pub task_state: Option<AgentTaskState>,
     /// Created timestamp in ISO 8601.
     pub created_at: String,
     /// Updated timestamp in ISO 8601.
@@ -163,6 +168,7 @@ impl ExecutionPlan {
             goal: goal.into(),
             context_summary: String::new(),
             steps: Vec::new(),
+            task_state: None,
             created_at: now.clone(),
             updated_at: now,
         }
@@ -383,6 +389,148 @@ pub struct AgentEventRecord {
     pub created_at: String,
 }
 
+/// Stage of the `OBSERVE -> PLAN -> ACT -> VERIFY -> REPLAN` cycle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentCycleStage {
+    Observe,
+    Plan,
+    Act,
+    Verify,
+    Replan,
+    Completed,
+    Blocked,
+    Failed,
+}
+
+/// Pending human approval bound to an exact tool call and argument hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingToolApproval {
+    pub tool_call_id: String,
+    pub tool_name: String,
+    pub args: Value,
+    pub args_hash: String,
+    pub risk: ToolRisk,
+    pub reason: String,
+    #[serde(default)]
+    pub approved: bool,
+}
+
+/// Structured evidence entry derived from an actual tool execution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceEntry {
+    pub tool_call_id: String,
+    pub tool_name: String,
+    pub success: bool,
+    pub exit_code: Option<i32>,
+    pub error_code: Option<String>,
+    pub summary: String,
+    pub timestamp: String,
+}
+
+/// Persistent execution state and evidence ledger for model-driven runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentTaskState {
+    pub objective: String,
+    pub stage: AgentCycleStage,
+    pub iteration: usize,
+    pub total_tool_calls: usize,
+    #[serde(default)]
+    pub messages: Vec<ModelMessage>,
+    #[serde(default)]
+    pub pending_approvals: Vec<PendingToolApproval>,
+    #[serde(default)]
+    pub approved_fingerprints: Vec<String>,
+    #[serde(default)]
+    pub evidence: Vec<EvidenceEntry>,
+    #[serde(default)]
+    pub observations: Vec<String>,
+    #[serde(default)]
+    pub actions: Vec<String>,
+    #[serde(default)]
+    pub verifications: Vec<String>,
+    #[serde(default)]
+    pub unverified: Vec<String>,
+    #[serde(default)]
+    pub errors: Vec<String>,
+    pub termination_reason: Option<String>,
+    pub final_answer: Option<String>,
+}
+
+impl AgentTaskState {
+    /// Initialize task state for a model-driven run.
+    pub fn new(objective: impl Into<String>) -> Self {
+        Self {
+            objective: objective.into(),
+            stage: AgentCycleStage::Observe,
+            iteration: 0,
+            total_tool_calls: 0,
+            messages: Vec::new(),
+            pending_approvals: Vec::new(),
+            approved_fingerprints: Vec::new(),
+            evidence: Vec::new(),
+            observations: Vec::new(),
+            actions: Vec::new(),
+            verifications: Vec::new(),
+            unverified: Vec::new(),
+            errors: Vec::new(),
+            termination_reason: None,
+            final_answer: None,
+        }
+    }
+
+    /// Format a traceable Evidence Ledger (`OBSERVATIONS / ACTIONS / VERIFICATION / UNVERIFIED`).
+    pub fn format_evidence_ledger(&self) -> String {
+        let mut out = format!("TASK: {}\n\nOBSERVATIONS:\n", self.objective);
+        if self.observations.is_empty() {
+            out.push_str("- (none)\n");
+        } else {
+            for item in &self.observations {
+                out.push_str(&format!("- {item}\n"));
+            }
+        }
+        out.push_str("\nACTIONS:\n");
+        if self.actions.is_empty() {
+            out.push_str("- (none)\n");
+        } else {
+            for item in &self.actions {
+                out.push_str(&format!("- {item}\n"));
+            }
+        }
+        out.push_str("\nVERIFICATION:\n");
+        if self.verifications.is_empty() {
+            out.push_str("- (none)\n");
+        } else {
+            for item in &self.verifications {
+                out.push_str(&format!("- {item}\n"));
+            }
+        }
+        if !self.unverified.is_empty() {
+            out.push_str("\nUNVERIFIED:\n");
+            for item in &self.unverified {
+                out.push_str(&format!("- {item}\n"));
+            }
+        }
+        out
+    }
+}
+
+fn default_max_tool_calls() -> usize {
+    20
+}
+fn default_total_deadline_ms() -> u64 {
+    120_000
+}
+fn default_max_history_messages() -> usize {
+    40
+}
+fn default_max_no_progress_repeats() -> usize {
+    2
+}
+
 /// Runtime configuration for the `AgentLoop`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -397,6 +545,21 @@ pub struct AgentLoopConfig {
     pub max_retries_per_step: usize,
     /// Enforce proposal gating for mutation tools. Default: true.
     pub require_approval_for_mutations: bool,
+    /// Maximum tool calls across a model-driven run. Default: 20.
+    #[serde(default = "default_max_tool_calls")]
+    pub max_tool_calls: usize,
+    /// Total wall-clock deadline for a model-driven run in ms. Default: 120_000.
+    #[serde(default = "default_total_deadline_ms")]
+    pub total_deadline_ms: u64,
+    /// Maximum conversation messages retained in the model request. Default: 40.
+    #[serde(default = "default_max_history_messages")]
+    pub max_history_messages: usize,
+    /// Optional token budget forwarded to the `ModelProvider`.
+    #[serde(default)]
+    pub max_tokens: Option<u32>,
+    /// Maximum repeated identical tool calls before halting as no-progress. Default: 2.
+    #[serde(default = "default_max_no_progress_repeats")]
+    pub max_no_progress_repeats: usize,
 }
 
 impl Default for AgentLoopConfig {
@@ -407,6 +570,11 @@ impl Default for AgentLoopConfig {
             auto_retry_errors: true,
             max_retries_per_step: 2,
             require_approval_for_mutations: true,
+            max_tool_calls: default_max_tool_calls(),
+            total_deadline_ms: default_total_deadline_ms(),
+            max_history_messages: default_max_history_messages(),
+            max_tokens: None,
+            max_no_progress_repeats: default_max_no_progress_repeats(),
         }
     }
 }

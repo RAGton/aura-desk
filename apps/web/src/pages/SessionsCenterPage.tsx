@@ -458,6 +458,16 @@ export function SessionsCenterPage({
                   {title}
                 </button>
                 <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+                {(session.scopeKind === "project" || session.scopeKind === "bot") && (
+                  <Badge
+                    variant="info"
+                    data-testid={`session-binding-badge-${session.id}`}
+                  >
+                    {session.scopeKind === "bot"
+                      ? `bot: ${session.botId ?? ""}`
+                      : `project: ${session.projectId ?? ""}`}
+                  </Badge>
+                )}
                 {(session.contextState === "approaching_limit" ||
                   (session.contextState === "compressed" &&
                     session.status !== "compressed")) && (
