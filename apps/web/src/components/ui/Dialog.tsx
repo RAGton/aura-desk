@@ -85,7 +85,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-aura-overlay/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-aura-scrim/70 p-4 backdrop-blur-sm"
       onClick={(event) => {
         if (closeOnBackdropClick && event.target === event.currentTarget) {
           onClose();

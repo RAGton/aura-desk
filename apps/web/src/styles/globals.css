@@ -31,6 +31,10 @@ html[data-theme="dark"] {
   --accent-primary: var(--aura-accent-rgb);
   --accent-secondary: 99 102 241;
 
+  /* Modal scrim. Always dark, in BOTH themes: a scrim that follows the
+     theme stops reading as a scrim. */
+  --aura-scrim: 2 6 23;
+
   --status-success: 16 185 129;
   --status-warning: 245 158 11;
   --status-danger: 244 63 94;
@@ -124,6 +128,16 @@ html[data-theme="light"] {
   --accent-primary: var(--aura-accent-rgb, 3 105 161);
   --accent-secondary: 67 56 202;
 
+  /* The accent follows the theme. The cyan of the dark theme measures 1.94:1
+     on the light canvas, so the light theme declares its own accent here.
+     lib/theme.ts writes the same value inline once the app is running; this
+     declaration covers the first paint, before the script takes over. */
+  --aura-accent-rgb: 3 105 161;
+  --aura-accent-soft: rgba(3, 105, 161, 0.14);
+  --aura-accent-glow: rgba(3, 105, 161, 0.28);
+
+  --aura-scrim: 2 6 23;
+
   --status-success: 6 95 70;
   --status-warning: 146 64 14;
   --status-danger: 159 18 57;
@@ -150,7 +164,7 @@ html[data-theme="light"] {
   --aura-galaxy-text: rgb(224, 249, 255);
   --aura-galaxy-text-muted: rgb(148, 178, 199);
 
-  --aura-bg-base: #040816;
+  --aura-bg-base: rgb(var(--bg-canvas));
   --aura-bg-mesh:
     radial-gradient(ellipse 80% 55% at 10% -5%, rgba(56, 189, 248, 0.20), transparent 62%),
     radial-gradient(ellipse 70% 55% at 92% 0%, rgba(129, 140, 248, 0.18), transparent 58%),
@@ -183,7 +197,6 @@ html[data-theme="light"] {
 
 html[data-theme="light"][data-preset="obsidian"] {
   --bg-canvas: 241 245 249;
-  --aura-bg-base: #030612;
   --aura-bg-mesh:
     radial-gradient(ellipse 70% 50% at 15% 0%, rgba(148, 163, 184, 0.16), transparent 60%),
     radial-gradient(ellipse 60% 45% at 85% 10%, rgba(56, 189, 248, 0.14), transparent 60%);
@@ -191,7 +204,6 @@ html[data-theme="light"][data-preset="obsidian"] {
 
 html[data-theme="light"][data-preset="emerald"] {
   --bg-canvas: 236 253 245;
-  --aura-bg-base: #020c0a;
   --aura-bg-mesh:
     radial-gradient(ellipse 80% 55% at 12% -5%, rgba(16, 185, 129, 0.22), transparent 60%),
     radial-gradient(ellipse 65% 50% at 88% 8%, rgba(20, 184, 166, 0.16), transparent 55%);
@@ -199,7 +211,6 @@ html[data-theme="light"][data-preset="emerald"] {
 
 html[data-theme="light"][data-preset="sunset"] {
   --bg-canvas: 255 241 242;
-  --aura-bg-base: #0d0611;
   --aura-bg-mesh:
     radial-gradient(ellipse 80% 55% at 15% -5%, rgba(244, 63, 94, 0.18), transparent 60%),
     radial-gradient(ellipse 65% 50% at 85% 5%, rgba(245, 158, 11, 0.16), transparent 55%);
@@ -223,7 +234,7 @@ select option {
 }
 
 body {
-  background-color: var(--aura-bg-base);
+  background-color: rgb(var(--bg-canvas));
   background-image: var(--aura-bg-mesh);
   background-attachment: fixed;
   color: rgb(var(--text-primary));
@@ -231,14 +242,18 @@ body {
 }
 
 .aura-bg {
-  background-color: var(--aura-bg-base);
+  background-color: rgb(var(--bg-canvas));
   background-image: var(--aura-bg-mesh);
   background-attachment: fixed;
 }
 
-html[data-theme="light"] .aura-bg {
-  background-color: transparent;
-  background-image: var(--aura-bg-mesh);
+/* The page canvas follows the theme. The cosmos is the Aura cockpit's
+   identity — it owns its own opaque surface there (`.aura-galaxy-surface`)
+   and keeps it in both themes. The page-level starfield behind the
+   productivity pages is atmosphere, and in the light theme it is reduced to
+   a whisper so the light glass has a light canvas to sit on. */
+html[data-theme="light"] .aura-space-canvas:not(.invisible) {
+  opacity: 0.06;
 }
 
 .aura-glass {

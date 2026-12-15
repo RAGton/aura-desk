@@ -26,6 +26,7 @@ export default {
           warning: "rgb(var(--status-warning) / <alpha-value>)",
           danger: "rgb(var(--status-danger) / <alpha-value>)",
           info: "rgb(var(--status-info) / <alpha-value>)",
+          scrim: "rgb(var(--aura-scrim) / <alpha-value>)",
         },
       },
       borderRadius: {
@@ -37,6 +38,14 @@ export default {
       boxShadow: {
         "aura-surface": "var(--shadow-surface)",
         "aura-elevated": "var(--shadow-elevated)",
+      },
+      fontSize: {
+        // The micro type ladder. It replaces the arbitrary `text-[Npx]`
+        // values so every micro label in the app comes from the same scale.
+        "aura-3xs": "9px",
+        "aura-2xs": "10px",
+        "aura-xs": "11px",
+        "aura-sm": "13px",
       },
     },
   },

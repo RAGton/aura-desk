@@ -281,7 +281,7 @@ export function ProvidersSection() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-aura-text-strong">
+          <h3 className="text-sm font-semibold text-aura-primary">
             {t("settings.providers.title")}
           </h3>
           <p className="mt-1 text-xs text-aura-text-muted">
@@ -340,7 +340,7 @@ export function ProvidersSection() {
               <select
                 value={draft.kind}
                 onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
-                className="h-9 rounded-xl border border-aura-border/60 bg-slate-950/60 px-2.5 text-xs text-aura-text-strong"
+                className="h-9 rounded-xl border border-aura-border/60 bg-slate-950/60 px-2.5 text-xs text-aura-primary"
               >
                 {PROVIDER_KINDS.map((kind) => (
                   <option key={kind} value={kind}>
@@ -433,7 +433,7 @@ export function ProvidersSection() {
                     aria-hidden="true"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-aura-text-strong">
+                    <p className="truncate text-sm font-semibold text-aura-primary">
                       {provider.name}
                     </p>
                     <p className="truncate text-[11px] text-aura-text-muted">
@@ -625,7 +625,7 @@ export function ProvidersSection() {
                           aria-hidden="true"
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-xs text-aura-text-strong">
+                          <p className="truncate text-xs text-aura-primary">
                             {credential.label}
                           </p>
                           <p className="truncate font-mono text-[10px] text-aura-text-muted">

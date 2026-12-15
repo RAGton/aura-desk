@@ -150,6 +150,23 @@ export function AuraVoiceSettingsModal({
     saveVoiceSettings(updated);
   }, [serviceVoices, settings, onSettingsChange]);
 
+  // Escape closes the dialog and the focus returns to whatever opened it.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previous?.focus?.();
+    };
+  }, [open, onClose]);
+
   const groupedVoices = useMemo(() => {
     const groups = new Map<string, AuraServiceVoice[]>();
     for (const voice of serviceVoices) {
@@ -242,7 +259,12 @@ export function AuraVoiceSettingsModal({
 
   return (
     <div className="aura-galaxy-chrome-scope fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4">
-      <div className="w-full max-w-md rounded-2xl border border-sky-400/30 bg-slate-950/90 backdrop-blur-2xl p-5 shadow-2xl shadow-sky-950/50 space-y-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("hermes.voiceConfigTitle")}
+        className="w-full max-w-md rounded-2xl border border-sky-400/30 bg-slate-950/90 backdrop-blur-2xl p-5 shadow-2xl shadow-sky-950/50 space-y-4"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sky-400/20 pb-3">
           <div className="flex items-center gap-2">

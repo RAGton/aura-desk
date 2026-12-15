@@ -173,21 +173,44 @@ describe("galaxy theme identity (CSS)", () => {
     expect(globalsCss).toContain('.aura-galaxy-surface .text-sky-300');
   });
 
-  it("applies Liquid Glass Cosmic tokens and keeps the background transparent over the 3D universe in the light theme", () => {
+  it("applies Liquid Glass Cosmic tokens and gives the light theme its own canvas", () => {
     const light = ruleBody(globalsCss, LIGHT_THEME_RULE);
-    const lightBgBase = cssVar(light, "--aura-bg-base");
-    expect(lightBgBase).toMatch(/^#[0-9a-fA-F]{3,8}$/);
-    expect(hexLuminance(lightBgBase)).toBeLessThan(0.25);
 
     expect(light).toContain("--aura-liquid-gradient:");
     expect(light).toContain("--aura-liquid-gradient-elevated:");
     expect(light).toContain("--aura-liquid-rim:");
 
-    const lightAuraBg = ruleBody(globalsCss, 'html[data-theme="light"] .aura-bg');
-    expect(lightAuraBg).toContain("background-color: transparent");
+    // The page canvas follows the theme. The galaxy keeps its identity in the
+    // cockpit (`.aura-galaxy-surface`), which owns an opaque cosmos of its
+    // own — the page-level starfield behind the productivity pages is only
+    // atmosphere, and in the light theme it has to step aside so the light
+    // glass has a light canvas to sit on.
+    const lightBgBase = cssVar(light, "--aura-bg-base");
+    expect(lightBgBase).toBe("rgb(var(--bg-canvas))");
+
+    const lightCanvas = ruleBody(globalsCss, "body");
+    expect(lightCanvas).toContain("background-color: rgb(var(--bg-canvas))");
 
     const lightAuraGlass = ruleBody(globalsCss, 'html[data-theme="light"] .aura-glass');
     expect(lightAuraGlass).toContain("var(--aura-liquid-gradient)");
     expect(lightAuraGlass).toContain("var(--aura-liquid-rim)");
+  });
+
+  it("keeps a modal scrim dark in both themes", () => {
+    const dark = ruleBody(globalsCss, DARK_THEME_RULE);
+    const light = ruleBody(globalsCss, LIGHT_THEME_RULE);
+    expect(cssVar(dark, "--aura-scrim")).toBe(cssVar(light, "--aura-scrim"));
+  });
+
+  it("gives the light theme an accent that reads on the light canvas", () => {
+    // The dark theme's cyan measures 1.94:1 against the light canvas, so the
+    // light theme declares its own accent. lib/theme.ts writes the same value
+    // inline at runtime; this declaration covers the first paint.
+    const light = ruleBody(globalsCss, LIGHT_THEME_RULE);
+    const accent = cssVar(light, "--aura-accent-rgb");
+    const rgb = accent.match(/\d+/g)!.map(Number);
+    const luminance =
+      (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    expect(luminance).toBeLessThan(0.35);
   });
 });
