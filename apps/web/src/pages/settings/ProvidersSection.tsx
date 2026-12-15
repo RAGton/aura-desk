@@ -4,6 +4,8 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Pencil,
   Plus,
@@ -22,6 +24,7 @@ import {
 
 const PROVIDER_KINDS = [
   "openai",
+  "codex",
   "anthropic",
   "gemini",
   "openrouter",
@@ -29,7 +32,19 @@ const PROVIDER_KINDS = [
   "minimax",
   "ollama",
   "custom",
+  "hermes-cli",
+  "offline",
 ];
+
+function getAuthMethodBadge(kind: string): { label: string; requiresKey: boolean } {
+  if (kind === "ollama" || kind === "offline") {
+    return { label: "Serviço local (sem API Key)", requiresKey: false };
+  }
+  if (kind === "codex" || kind === "hermes-cli") {
+    return { label: "CLI / Variável de ambiente", requiresKey: false };
+  }
+  return { label: "API Key (SecretStore)", requiresKey: true };
+}
 
 const STATUS_VARIANT: Record<string, "success" | "warning" | "danger" | "neutral"> = {
   ok: "success",
@@ -44,6 +59,8 @@ interface DraftProvider {
   kind: string;
   baseUrl: string;
   defaultModel: string;
+  models: string;
+  initialApiKey: string;
   priority: string;
   supportsTools: boolean;
   supportsVision: boolean;
@@ -55,6 +72,8 @@ const EMPTY_DRAFT: DraftProvider = {
   kind: "openai",
   baseUrl: "",
   defaultModel: "",
+  models: "",
+  initialApiKey: "",
   priority: "100",
   supportsTools: true,
   supportsVision: false,
@@ -69,6 +88,7 @@ export function ProvidersSection() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftProvider | null>(null);
+  const [showDraftSecret, setShowDraftSecret] = useState(false);
   const [credentialFor, setCredentialFor] = useState<string | null>(null);
   const [credentialLabel, setCredentialLabel] = useState("");
   const [credentialSecret, setCredentialSecret] = useState("");
@@ -81,9 +101,9 @@ export function ProvidersSection() {
     setError(null);
     try {
       const list = await providersApi.list();
-      setProviders(list);
+      setProviders(Array.isArray(list) ? list : []);
       const order = await providersApi.resolve();
-      setCandidates(order);
+      setCandidates(Array.isArray(order) ? order : []);
       const active = await providersApi.active();
       setActiveProviderId(active ?? "");
     } catch (err) {
@@ -111,17 +131,30 @@ export function ProvidersSection() {
     }
     setBusyId(draft.id ?? "new");
     try {
-      await providersApi.upsert({
+      const parsedModels = draft.models
+        .split(",")
+        .map((m) => m.trim())
+        .filter(Boolean);
+      const defaultModel = draft.defaultModel.trim() || null;
+      if (defaultModel && !parsedModels.includes(defaultModel)) {
+        parsedModels.unshift(defaultModel);
+      }
+      const saved = await providersApi.upsert({
         id: draft.id,
         name,
         kind: draft.kind,
         baseUrl: draft.baseUrl.trim() || null,
-        defaultModel: draft.defaultModel.trim() || null,
+        defaultModel,
+        models: parsedModels,
         priority: Number.parseInt(draft.priority, 10) || 100,
         supportsTools: draft.supportsTools,
         supportsVision: draft.supportsVision,
       });
+      if (!draft.id && draft.initialApiKey.trim()) {
+        await providersApi.addCredential(saved.id, "default", draft.initialApiKey.trim());
+      }
       setDraft(null);
+      setShowDraftSecret(false);
       await load();
       showToast(t("settings.providers.saved"));
     } catch (err) {
@@ -374,6 +407,42 @@ export function ProvidersSection() {
                 onChange={(e) => setDraft({ ...draft, priority: e.target.value })}
               />
             </label>
+            <label className="flex flex-col gap-1 text-xs text-aura-text-muted sm:col-span-2">
+              Modelos disponíveis (separados por vírgula)
+              <Input
+                value={draft.models}
+                onChange={(e) => setDraft({ ...draft, models: e.target.value })}
+                placeholder="gpt-4.1-mini, gpt-4o"
+              />
+            </label>
+            {!draft.id && getAuthMethodBadge(draft.kind).requiresKey && (
+              <label className="flex flex-col gap-1 text-xs text-aura-text-muted sm:col-span-2">
+                API Key inicial (opcional — armazenada apenas no SecretStore)
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type={showDraftSecret ? "text" : "password"}
+                    value={draft.initialApiKey}
+                    onChange={(e) => setDraft({ ...draft, initialApiKey: e.target.value })}
+                    placeholder="sk-..."
+                    autoComplete="off"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowDraftSecret((v) => !v)}
+                    aria-label={showDraftSecret ? "Ocultar credencial" : "Mostrar credencial"}
+                    className="h-9 w-9 shrink-0 p-0"
+                  >
+                    {showDraftSecret ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </Button>
+                </div>
+              </label>
+            )}
           </div>
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2 text-xs text-aura-text-muted">
@@ -482,6 +551,8 @@ export function ProvidersSection() {
                         kind: provider.kind,
                         baseUrl: provider.baseUrl ?? "",
                         defaultModel: provider.defaultModel ?? "",
+                        models: (provider.models ?? []).join(", "),
+                        initialApiKey: "",
                         priority: String(provider.priority),
                         supportsTools: provider.supportsTools,
                         supportsVision: provider.supportsVision,
