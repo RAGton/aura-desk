@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -474,6 +475,14 @@ async function openTab(name: RegExp) {
   return user;
 }
 
+function renderShell() {
+  return render(
+    <MemoryRouter>
+      <AppShell />
+    </MemoryRouter>
+  );
+}
+
 describe("AppShell tabs", () => {
   beforeAll(async () => {
     await i18n.changeLanguage("pt-BR");
@@ -490,7 +499,7 @@ describe("AppShell tabs", () => {
   });
 
   it("shows Aura IA as the first and default tab", async () => {
-    render(<AppShell />);
+    renderShell();
     await waitFor(() => {
       expect(mockedTasks.list).toHaveBeenCalled();
     });
@@ -503,7 +512,7 @@ describe("AppShell tabs", () => {
   });
 
   it("switches to the dashboard tab and shows today's overview and routines", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Painel Geral/i);
 
     await waitFor(() => {
@@ -514,7 +523,7 @@ describe("AppShell tabs", () => {
   });
 
   it("switches to the kanban board and lists the four columns", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Kanban/i);
 
     await waitFor(() => {
@@ -527,7 +536,7 @@ describe("AppShell tabs", () => {
   });
 
   it("creates a task from the kanban quick-add field", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Kanban/i);
 
     const input = await screen.findByPlaceholderText(/Título da nova tarefa/i);
@@ -544,7 +553,7 @@ describe("AppShell tabs", () => {
   });
 
   it("switches to the pomodoro tab and starts a focus session", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Pomodoro/i);
 
     await waitFor(() => {
@@ -562,7 +571,7 @@ describe("AppShell tabs", () => {
   });
 
   it("starts a short break and a long break", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Pomodoro/i);
 
     const user = userEvent.setup();
@@ -582,7 +591,7 @@ describe("AppShell tabs", () => {
   });
 
   it("shows the reminders tab with the empty state", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Lembretes/i);
 
     await waitFor(() => {
@@ -593,7 +602,7 @@ describe("AppShell tabs", () => {
   });
 
   it("refuses to create a reminder without a title", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Lembretes/i);
 
     const user = userEvent.setup();
@@ -606,7 +615,7 @@ describe("AppShell tabs", () => {
   });
 
   it("creates a reminder from the title field", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Lembretes/i);
 
     const input = await screen.findByPlaceholderText(/Título do lembrete/i);
@@ -637,7 +646,7 @@ describe("AppShell tabs", () => {
       },
     ]);
 
-    render(<AppShell />);
+    renderShell();
     await openTab(/Lembretes/i);
 
     await waitFor(() => {
@@ -654,7 +663,7 @@ describe("AppShell tabs", () => {
   });
 
   it("shows the settings tab with the settings groups", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Configurações/i);
 
     await waitFor(() => {
@@ -663,7 +672,7 @@ describe("AppShell tabs", () => {
   });
 
   it("opens the dashboard customizer and lets it be closed", async () => {
-    render(<AppShell />);
+    renderShell();
     const user = await openTab(/Painel Geral/i);
 
     await user.click(screen.getByRole("button", { name: /Personalizar Layout/i }));
@@ -679,7 +688,7 @@ describe("AppShell tabs", () => {
   });
 
   it("shows the connection badge and switches the language", async () => {
-    render(<AppShell />);
+    renderShell();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "en" }));
@@ -704,7 +713,7 @@ describe("AppShell tabs", () => {
   });
 
   it("imports GitHub issues from the Kanban toolbar", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Kanban/i);
 
     const user = userEvent.setup();
@@ -717,7 +726,7 @@ describe("AppShell tabs", () => {
   });
 
   it("switches to the reports tab and renders KPI metrics and chart", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Relatórios/i);
 
     await waitFor(() => {
@@ -739,7 +748,7 @@ describe("AppShell tabs", () => {
     };
     mockedPomodoro.active.mockResolvedValue(runningSession);
 
-    render(<AppShell />);
+    renderShell();
     await openTab(/Pomodoro/i);
 
     await waitFor(() => {
@@ -757,7 +766,7 @@ describe("AppShell tabs", () => {
   });
 
   it("shows AI monitoring in the dashboard and navigates back to the Aura IA cockpit", async () => {
-    render(<AppShell />);
+    renderShell();
     await openTab(/Painel Geral/i);
     await waitFor(() => {
       expect(screen.getByText("Visão do Dia")).toBeInTheDocument();
@@ -788,7 +797,7 @@ describe("AppShell tabs", () => {
       errorMessage: null,
     });
 
-    render(<AppShell />);
+    renderShell();
 
     expect(
       await screen.findByText(/AuraDesk v0\.2\.2 disponível no GitHub/i)
@@ -802,7 +811,7 @@ describe("AppShell tabs", () => {
   });
 
   it("navigates across Sessions, Hindsight, LightRAG, and Agents tabs", async () => {
-    render(<AppShell />);
+    renderShell();
 
     await openTab(/Conversas & Contexto/i);
     await waitFor(() => {

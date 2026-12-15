@@ -838,6 +838,11 @@
       "confirmAction": "Restore now"
     }
   },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The address you opened does not match any screen in AuraDesk.",
+    "action": "Back to Aura AI"
+  },
   "errors": {
     "taskTitleEmpty": "The task title cannot be empty.",
     "taskTitleInvalid": "Invalid title",

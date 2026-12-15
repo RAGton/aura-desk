@@ -1,5 +1,6 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   Bell,
@@ -125,8 +126,8 @@ function loadDashboardLayout(): DashboardLayoutState {
   return DEFAULT_LAYOUT;
 }
 
-function initialTabFromLocation(): TabKey {
-  const path = window.location.pathname.replace(/^\//, "").toLowerCase();
+function initialTabFromLocation(pathname: string): TabKey {
+  const path = pathname.replace(/^\//, "").toLowerCase();
   if (path === "dashboard") return "dashboard";
   if (path === "tasks" || path === "kanban") return "kanban";
   if (path === "alerts" || path === "reminders") return "reminders";
@@ -176,8 +177,14 @@ function formatClock(secs: number): string {
 
 export function AppShell() {
   const { t, i18n } = useTranslation();
-  const [activeTab, setActiveTab] = useState<TabKey>(initialTabFromLocation);
-  const [selectedNavTab, setSelectedNavTab] = useState<TabKey>(initialTabFromLocation);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState<TabKey>(() =>
+    initialTabFromLocation(location.pathname)
+  );
+  const [selectedNavTab, setSelectedNavTab] = useState<TabKey>(() =>
+    initialTabFromLocation(location.pathname)
+  );
   const mainRef = useRef<HTMLElement | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>("default");
   const [liveToggleSeq, setLiveToggleSeq] = useState<number>(0);
@@ -328,20 +335,21 @@ export function AppShell() {
       ? (settingsMap["reminders.paused_until"] as string)
       : null;
 
-  const selectTab = useCallback((tab: TabKey) => {
-    setSelectedNavTab(tab);
-    startTransition(() => {
-      setActiveTab(tab);
-    });
-    try {
+  const selectTab = useCallback(
+    (tab: TabKey) => {
+      setSelectedNavTab(tab);
+      startTransition(() => {
+        setActiveTab(tab);
+      });
+      // The URL is the source of truth: the router owns the history, so the
+      // back button and a deep link go through the same path as the menu.
       const target = tabToPath(tab);
-      if (window.location.pathname !== target) {
-        window.history.pushState({ tab }, "", target);
+      if (location.pathname !== target) {
+        navigate(target);
       }
-    } catch {
-      // ignore restricted history environments
-    }
-  }, []);
+    },
+    [navigate, location.pathname]
+  );
 
   const openSettings = useCallback(
     (section: SettingsSectionKey = "general") => {
@@ -351,17 +359,15 @@ export function AppShell() {
     [selectTab]
   );
 
+  // The router reports every history change — the back button, a deep link,
+  // a forward step — so the shell follows the URL instead of guessing.
   useEffect(() => {
-    const onPopState = () => {
-      const next = initialTabFromLocation();
-      setSelectedNavTab(next);
-      startTransition(() => {
-        setActiveTab(next);
-      });
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+    const next = initialTabFromLocation(location.pathname);
+    setSelectedNavTab(next);
+    startTransition(() => {
+      setActiveTab(next);
+    });
+  }, [location.pathname]);
 
   useEffect(() => {
     if (typeof mainRef.current?.scrollTo === "function") {

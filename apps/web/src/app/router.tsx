@@ -1,7 +1,8 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "./layout/AppShell";
 import { AlertLockPage } from "../pages/AlertLockPage";
 import { CompactPage } from "../pages/CompactPage";
+import { NotFoundPage } from "../pages/NotFoundPage";
 
 export type StandaloneWindowMode =
   | "alert-popup"
@@ -78,7 +79,7 @@ export function AppRouter() {
         <Route path="/compact" element={<CompactPage />} />
         <Route path="/alert-popup" element={<AlertLockPage popupWindow />} />
         <Route path="/alert-lock" element={<AlertLockPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );

@@ -1,11 +1,20 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { AppShell } from "./AppShell";
 
+function renderShell() {
+  return render(
+    <MemoryRouter>
+      <AppShell />
+    </MemoryRouter>
+  );
+}
+
 describe("AppShell Component", () => {
   it("renders app title and primary navigation tabs", async () => {
-    render(<AppShell />);
+    renderShell();
     await waitFor(() => {
       expect(screen.getAllByText(/AuraDesk/i).length).toBeGreaterThan(0);
     });
@@ -14,7 +23,7 @@ describe("AppShell Component", () => {
   });
 
   it("renders language switcher buttons", async () => {
-    render(<AppShell />);
+    renderShell();
     const ptBtn = await screen.findByRole("button", { name: "pt-BR" });
     const enBtn = screen.getByRole("button", { name: "en" });
 
@@ -23,7 +32,7 @@ describe("AppShell Component", () => {
   });
 
   it("allows switching language when buttons are clicked", async () => {
-    render(<AppShell />);
+    renderShell();
     const ptBtn = await screen.findByRole("button", { name: "pt-BR" });
     const enBtn = screen.getByRole("button", { name: "en" });
 
@@ -36,7 +45,7 @@ describe("AppShell Component", () => {
 
   it("supports keyboard navigation (Tab reaches skip link then interactive buttons)", async () => {
     const user = userEvent.setup();
-    render(<AppShell />);
+    renderShell();
     await waitFor(() => {
       expect(screen.getByRole("navigation")).toBeInTheDocument();
     });

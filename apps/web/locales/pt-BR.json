@@ -838,6 +838,11 @@
       "confirmAction": "Restaurar agora"
     }
   },
+  "notFound": {
+    "title": "Página não encontrada",
+    "description": "O endereço que você abriu não corresponde a nenhuma tela do AuraDesk.",
+    "action": "Voltar para a Aura IA"
+  },
   "errors": {
     "taskTitleEmpty": "O título da tarefa não pode estar vazio.",
     "taskTitleInvalid": "Título inválido",

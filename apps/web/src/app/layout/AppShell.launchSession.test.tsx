@@ -1,4 +1,5 @@
 import { render, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { sessionsApi } from "../../lib/ipc";
@@ -8,6 +9,14 @@ import { AppShell } from "./AppShell";
  * The scenarios of the launch: the application opens on a fresh
  * conversation, the old ones stay in the history and no message is lost.
  */
+function renderShell() {
+  return render(
+    <MemoryRouter>
+      <AppShell />
+    </MemoryRouter>
+  );
+}
+
 describe("AppShell — the launch of the application", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -15,7 +24,7 @@ describe("AppShell — the launch of the application", () => {
 
   it("opens on a new conversation and keeps the previous ones in the history", async () => {
     // The first launch.
-    const first = render(<AppShell />);
+    const first = renderShell();
 
     await waitFor(async () => {
       const sessions = await sessionsApi.list();
@@ -35,7 +44,7 @@ describe("AppShell — the launch of the application", () => {
 
     // The application is closed and opened again.
     first.unmount();
-    render(<AppShell />);
+    renderShell();
 
     await waitFor(async () => {
       const sessions = await sessionsApi.list();
@@ -55,7 +64,7 @@ describe("AppShell — the launch of the application", () => {
   });
 
   it("reuses an empty conversation instead of filling the history with empty ones", async () => {
-    const first = render(<AppShell />);
+    const first = renderShell();
 
     await waitFor(async () => {
       const sessions = await sessionsApi.list();
@@ -65,7 +74,7 @@ describe("AppShell — the launch of the application", () => {
     first.unmount();
 
     // The second launch finds an empty conversation and reuses it.
-    render(<AppShell />);
+    renderShell();
     await waitFor(async () => {
       const sessions = await sessionsApi.list();
       expect(sessions.length).toBe(before.length);
