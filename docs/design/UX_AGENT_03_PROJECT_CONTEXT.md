@@ -61,3 +61,19 @@ Projetos / Workspaces
   - Aba **Comum** (`aura-project-general`): exibe apenas conversas comuns (`scopeKind === 'global'` sem vínculo de projeto).
   - Aba **Agentes** (`aura-tab-agents`): exibe apenas sessões e launchers de agentes (`scopeKind === 'bot'`).
 - **Ações por conversa:** seleção imediata, renomeação inline e arquivamento reversível (sem exclusão permanente).
+
+---
+
+## 4. Atualização UX-AGENT-04 — Validação Real com Agent Engine + API NEXORA (`127.0.0.1:8919`)
+
+Teste de integração real executado em `crates/auradesk/tests/nexora_live_project_isolation.rs` (`cargo test --package auradesk --test nexora_live_project_isolation -- --ignored --nocapture`, **1 passed, 0 failed** em `5.18s`), usando `Db::open_in_memory()` e API HTTP oficial do NEXORA (sem acesso direto ao PostgreSQL e sem alterar `aura-main` ou dados de produção):
+
+- **Bancos de teste identificáveis provisionados via `PUT /v1/default/banks/{bank_id}`:**
+  - Projeto X (`UX04-TEST-PROJ-X`): `project:9322c928-8680-4d1e-b7b1-c4c6ebdd413b`
+  - Projeto Y (`UX04-TEST-PROJ-Y`): `project:e0bfb629-db7f-4b4d-a88b-719746a552f2`
+- **Fluxo comprovado:**
+  1. **Chat A (Projeto X):** reteve `"UX04-SENTINEL-HELIOS-7443: No Projeto X, o servico Helios opera no protocolo Quasar-7 na porta 7443."` via `NexoraMemoryAdapter::retain_item` (`operation_id=8b1e48bb-7e15-48f1-8a4a-2bbfdeb41d11`, `OutboxState::Completed`).
+  2. **Chat B (Projeto X, histórico vazio):** recuperou `"No Projeto X, o serviço Helios opera no protocolo Quasar-7 na porta 7443."` de `project:9322c928-8680-4d1e-b7b1-c4c6ebdd413b` via `recall_with_provenance` e recebeu o bloco `[HISTORICAL_MEMORY` no `AgentLoop` (`ContextEngineService`) sem copiar histórico bruto do Chat A.
+  3. **Chat C (Projeto Y):** não recuperou nenhum fato de Projeto X em `bank_y` e teve leitura cruzada em `bank_x` bloqueada por `BankAuthorizer` (`CoreError::Validation`).
+  4. **Isolamento Global ↔ Projeto:** sessão global foi bloqueada de acessar `bank_x`, e sessão de projeto (`allow_global_read=false`) foi bloqueada de acessar `aura-main`.
+- **Limpeza:** os dois bancos de teste identificáveis não foram removidos automaticamente; aguardam autorização explícita para remoção via `DELETE /v1/default/banks/{bank_id}`.

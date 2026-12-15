@@ -87,3 +87,25 @@ Dispositivos de saída ativos detectados no host (`wpctl status`):
 - **Container STT (`auradesk-stt`):** **APROVADO** (transcrição exata em PT-BR).
 - **Web Audio API no Navegador (playback, parar, reproduzir de novo, troca de sessão e amplitude `AnalyserNode`):** **APROVADO** (validado em testes unitários e no navegador integrado).
 - **Saída audível em alto-falante no binário Tauri nativo (`/run/current-system/sw/bin/auradesk`):** **PENDENTE** — o binário instalado em `/nix/store/9zcrdlkzgb12p7zj0809zm98qn64f86c-auradesk-0.2.4` ainda é anterior à correção do `flake.nix` (não contém `gst-plugins-base/good/bad` nem `pipewire` no `GST_PLUGIN_SYSTEM_PATH_1_0`). Após reconstruir o pacote Nix (`nix build` / rebuild do sistema), validar no desktop enviando uma mensagem na Aura e confirmando áudio audível pelo dispositivo de saída padrão.
+
+---
+
+## 6. Atualização UX-AGENT-04 — Rebuild Local Nix e Validação GStreamer / PipeWire
+
+- **Rebuild local sem alterar configuração global do sistema:**
+  `nix build path:/tmp/auradesk-ux04-src#auradesk -o /tmp/auradesk-ux04-result` concluído com `exit 0` (`2m52s`).
+- **Inspeção do wrapper reconstruído (`/tmp/auradesk-ux04-result/bin/auradesk`):**
+  `strings /tmp/auradesk-ux04-result/bin/auradesk` confirmou `GST_PLUGIN_SYSTEM_PATH_1_0` contendo:
+  - `tauri-asset-gst-plugin-0.0.1`
+  - `gstreamer-1.28.7`
+  - `gst-plugins-base-1.28.7`
+  - `gst-plugins-good-1.28.7`
+  - `gst-plugins-bad-1.28.7`
+  - `pipewire-1.6.9`
+- **Plugins validados com `gst-inspect-1.0` usando o `GST_PLUGIN_SYSTEM_PATH_1_0` exato do wrapper:**
+  `pipewiresink`, `autoaudiosink`, `pulsesink`, `wavparse`, `audioconvert`, `audioresample`, `volume` e `appsrc` (`OK` em todos).
+- **Reprodução real de áudio Kokoro TTS via PipeWire:**
+  WAV gerado ao vivo (`POST http://127.0.0.1:8925/v1/audio/speech` → `/tmp/ux04-kokoro-test.wav`, `169K`) reproduzido com `gst-launch-1.0 filesrc location=/tmp/ux04-kokoro-test.wav ! wavparse ! audioconvert ! audioresample ! autoaudiosink` usando o `GST_PLUGIN_SYSTEM_PATH_1_0` do wrapper: `New clock: GstPulseSinkClock`, `0:00:03.5 / 0:00:03.5`, `Execution ended after 0:00:03.720888434`.
+- **Execução do binário Tauri reconstruído (XDG isolado em `/tmp/auradesk-ux04-xdg`):**
+  `XDG_DATA_HOME=/tmp/auradesk-ux04-xdg/data XDG_CONFIG_HOME=/tmp/auradesk-ux04-xdg/config GDK_BACKEND=x11 GST_DEBUG=2 /tmp/auradesk-ux04-result/bin/auradesk` permaneceu ativo (`PID 128234 .auradesk-wrapp S`), inicializou `routines: hindsight daily maintenance ok=true banks=12 date=2026-12-15` e não apresentou erros de plugins GStreamer ausentes.
+- **Limitação honesta:** interação manual por clique/áudio dentro da janela nativa GTK/Tauri (Ouvir, Parar, Replay, troca de conversa) permanece dependente de validação interativa do usuário no desktop com `/tmp/auradesk-ux04-result/bin/auradesk`.

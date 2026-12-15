@@ -104,3 +104,11 @@ O termo **Canvas 2D** refere-se exclusivamente à API nativa do browser (`canvas
 | QA ao vivo no navegador integrado (`1920×1080`, `1366×768`, `1024×768`) | **Aprovado (pré-Toast)** | Confirmado posicionamento ao lado da voz, zero sobreposição de bounding boxes nas 3 resoluções, agrupamento por provider, troca na mesma conversa (`ollama` · `qwen3:8b`) e persistência após `page.reload()` (`BROWSER_HOST_FACTS`: `visited_origins: http://localhost:5173`) |
 | Re-verificação ao vivo pós-`Toast` + pós-`loadBrowserDb` (`aiProviders`) | **Bloqueado / Pendente** | Nova tentativa de subagente de navegador retornou `NO_ACTIVE_WEBVIEW_BROWSER` (`no active webview browser windows connected to Language Server`); persistência de `aiProviders` e feedback `role="status"` validados via Vitest |
 | Execução nativa no runtime Tauri desktop | **Pendente** | Validação desktop nativa não executada nesta etapa |
+
+---
+
+## 6. Atualização UX-AGENT-04 — QA Visual `1366×768` e `1920×1080`
+
+- **`1366×768` (`http://127.0.0.1:5173/`):** **Aprovado** (`BROWSER_HOST_FACTS`: `visited_origins: http://127.0.0.1:5173`, zero `ConsoleErrors` no HUD). Confirmados Pirâmide 3D + WebGL Backdrop, identidade Aura, árvore recolhível `Conversas e pastas` e `[data-testid="aura-model-selector-btn"]` ao lado do botão de voz sem sobreposição (`chatHeaderOverlaps: []`). Observação menor: ao recolher e reabrir a sidebar de conversas em `1366×768`, o painel `Estação Neural Aura` estreitou de `482px` para `400px` e o botão `Centralizar` quebrou para uma segunda linha sobre a pílula `auto · auto`.
+  - Evidência: ![QA UX-AGENT-04 1366x768](./assets/ux-agent-04/ux04-qa-1366x768.png)
+- **`1920×1080` (`http://127.0.0.1:5173/`):** **Bloqueado na re-execução UX-AGENT-04** (`WINDOW_CLOSED_OR_RELOADED` ao redimensionar a janela do host do navegador). Evidência anterior em `1920×1080` permanece registrada em `./assets/ux-agent-03/ux03-pyramid-webgl-1920x1080.png`.
