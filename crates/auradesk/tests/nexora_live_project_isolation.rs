@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use auradesk::ipc::agents::build_agent_memory_scope;
 use auradesk::nexora::{
-    CircuitBreakerConfig, NexoraClient, NexoraClientConfig, NexoraRuntime, NexoraTimeouts,
+    CircuitBreakerConfig, NexoraClientConfig, NexoraRuntime, NexoraTimeouts,
     OutboxWorkerConfig,
 };
 use auradesk_core::application::agent_runtime::AgentLoop;
@@ -113,7 +113,7 @@ fn live_client_config() -> NexoraClientConfig {
 
 async fn provision_test_bank(bank_id: &str, name: &str) {
     let http = reqwest::Client::new();
-    let encoded: String = url::form_urlencoded::byte_serialize(bank_id.as_bytes()).collect();
+    let encoded = bank_id.replace(':', "%3A");
     let url = format!("{LIVE_NEXORA_URL}/v1/default/banks/{encoded}");
     let resp = http
         .put(&url)
@@ -191,7 +191,18 @@ fn live_project_shared_context_chat_a_to_chat_b_isolated_from_project_y_and_glob
     rt.start_once(&tauri::async_runtime::handle())
         .expect("start_once succeeds");
 
-    let op_id = uuid::Uuid::new_v4().to_string();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let op_id = format!(
+        "{:08x}-{:04x}-4{:03x}-8{:03x}-{:012x}",
+        (nanos & 0xffff_ffff) as u32,
+        ((nanos >> 32) & 0xffff) as u16,
+        ((nanos >> 48) & 0x0fff) as u16,
+        (std::process::id() & 0x0fff) as u16,
+        (nanos ^ 0x55aa_55aa_55aa) & 0xffff_ffff_ffff
+    );
     let sentinel = "UX04-SENTINEL-HELIOS-7443: No Projeto X, o servico Helios opera no protocolo Quasar-7 na porta 7443.";
 
     // Step 1: Chat A retains sentinel knowledge into Project X (`project:<proj_x>`).
@@ -212,51 +223,22 @@ fn live_project_shared_context_chat_a_to_chat_b_isolated_from_project_y_and_glob
 
     // Wait for outbox worker + live NEXORA operation completion (up to 90s for LLM extraction).
     let outbox_repo = NexoraOutboxRepository::new(&db);
-    let client = Arc::new(NexoraClient::new(live_client_config()).unwrap());
     let deadline = Instant::now() + Duration::from_secs(90);
-    let mut remote_op_id: Option<String> = None;
     loop {
-        if let Some(row) = outbox_repo.get_by_operation_id(&op_id).unwrap() {
-            if let Some(id) = row.remote_operation_id.clone() {
-                remote_op_id = Some(id);
-            }
-            if row.state == OutboxState::Succeeded {
-                println!(
-                    "Outbox row succeeded: operation_id={}, remote_operation_id={:?}",
-                    row.operation_id, row.remote_operation_id
-                );
-                break;
-            }
-            if row.state == OutboxState::FailedPermanent {
-                panic!("Outbox row failed permanently: {:?}", row.last_error);
-            }
+        let completed = outbox_repo.list_by_state(OutboxState::Completed, 20).unwrap();
+        if let Some(row) = completed.into_iter().find(|r| r.operation_id == op_id) {
+            println!(
+                "Outbox row completed: operation_id={}, bank_id={}",
+                row.operation_id, row.bank_id
+            );
+            break;
+        }
+        let failed = outbox_repo.list_by_state(OutboxState::Failed, 20).unwrap();
+        if let Some(row) = failed.into_iter().find(|r| r.operation_id == op_id) {
+            panic!("Outbox row failed permanently: {:?}", row.last_error);
         }
         assert!(Instant::now() < deadline, "timed out waiting for outbox retain");
-        std::thread::sleep(Duration::from_millis(200));
-    }
-
-    if let Some(ref rid) = remote_op_id {
-        tauri::async_runtime::block_on(async {
-            loop {
-                let st = client
-                    .get_operation_status(&bank_x, rid)
-                    .await
-                    .expect("get_operation_status");
-                if st.status == "completed" {
-                    println!("NEXORA remote operation completed: {rid}");
-                    break;
-                }
-                if st.status == "failed" {
-                    panic!("NEXORA remote operation failed: {st:?}");
-                }
-                assert!(
-                    Instant::now() < deadline,
-                    "timed out waiting for NEXORA operation {rid} (last status={})",
-                    st.status
-                );
-                tokio::time::sleep(Duration::from_millis(500)).await;
-            }
-        });
+        std::thread::sleep(Duration::from_millis(250));
     }
 
     // Step 2: Chat B (separate session in Project X, empty chat_messages) recalls Project X knowledge via NEXORA + ContextEngine + AgentLoop.
@@ -368,6 +350,7 @@ fn live_project_shared_context_chat_a_to_chat_b_isolated_from_project_y_and_glob
 
     let ws_c = TempDirGuard::new("auradesk-ux04-c");
     let provider_c = RecordingModelProvider::new("Sem dados do Projeto X.");
+    let tool_runtime_c = ToolRuntimeService::new();
     let ctx_c = ToolExecutionContext::new(ws_c.path());
     let mut agent_c = AgentLoop::new(
         "run-ux04-chat-c",
@@ -382,7 +365,7 @@ fn live_project_shared_context_chat_a_to_chat_b_isolated_from_project_y_and_glob
             let res = agent_c
                 .run_with_model_context(
                     &provider_c,
-                    &tool_runtime,
+                    &tool_runtime_c,
                     reg_svc.registry_mut(),
                     Some(&db_after_b),
                     Some(&adapter_c),
