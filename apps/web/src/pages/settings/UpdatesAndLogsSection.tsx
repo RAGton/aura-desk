@@ -70,11 +70,11 @@ export function UpdatesAndLogsSection({
   return (
     <section
       aria-label={t("settings.updates.title")}
-      className={cn("lg:col-span-2 rounded-2xl aura-glass p-5 space-y-4", className)}
+      className={cn("lg:col-span-2 rounded-aura-lg aura-glass p-5 space-y-4", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-400">
-          <span className="rounded-lg bg-indigo-500/15 p-1.5">
+          <span className="rounded-aura-sm bg-indigo-500/15 p-1.5">
             <RefreshCw className="aura-icon-sm text-indigo-400" />
           </span>
           {t("settings.updates.title")}
@@ -97,7 +97,7 @@ export function UpdatesAndLogsSection({
 
       <p className="text-xs text-aura-text-muted">{t("settings.updates.description")}</p>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-aura-border/40 bg-aura-surface/70 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-aura-md border border-aura-border/40 bg-aura-surface/70 px-4 py-3">
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="text-xs font-medium text-aura-primary">
             {formatUpdateStatusMessage(t, updateState)}
@@ -125,7 +125,7 @@ export function UpdatesAndLogsSection({
             variant="secondary"
             disabled={checkingUpdate}
             onClick={onCheckUpdates}
-            className="rounded-xl text-xs font-semibold"
+            className="rounded-aura-md text-xs font-semibold"
           >
             <RefreshCw
               className={`aura-icon-sm ${checkingUpdate ? "animate-spin" : ""}`}
@@ -142,7 +142,7 @@ export function UpdatesAndLogsSection({
               variant="primary"
               disabled={checkingUpdate}
               onClick={onInstallUpdate}
-              className="rounded-xl text-xs font-semibold"
+              className="rounded-aura-md text-xs font-semibold"
             >
               <Download className="aura-icon-sm" />
               {updateState.status === "error"
@@ -155,7 +155,7 @@ export function UpdatesAndLogsSection({
             size="sm"
             variant="secondary"
             onClick={onOpenLogsDir}
-            className="rounded-xl text-xs font-semibold"
+            className="rounded-aura-md text-xs font-semibold"
           >
             <FolderOpen className="aura-icon-sm" />
             {t("settings.updates.openLogs")}
@@ -179,12 +179,12 @@ export function UpdatesAndLogsSection({
             size="sm"
             variant="secondary"
             onClick={onRefreshDiagnostics}
-            className="rounded-lg px-2.5 py-1 text-aura-xs"
+            className="rounded-aura-sm px-2.5 py-1 text-aura-xs"
           >
             {t("settings.updates.refreshLogs")}
           </Button>
         </div>
-        <pre className="max-h-40 overflow-auto rounded-xl border border-aura-border/40 bg-aura-surface/75 p-3 font-mono text-aura-xs leading-relaxed text-aura-secondary">
+        <pre className="max-h-40 overflow-auto rounded-aura-md border border-aura-border/40 bg-aura-surface/75 p-3 font-mono text-aura-xs leading-relaxed text-aura-secondary">
           {logsTail && logsTail.length > 0
             ? logsTail.join("\n")
             : t("settings.updates.logsEmpty")}

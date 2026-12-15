@@ -219,7 +219,7 @@ export function CompactPage() {
             }
             disabled={busy}
             onClick={() => void handleStartOrToggle()}
-            className="h-6 w-6 rounded-lg"
+            className="h-6 w-6 rounded-aura-sm"
           >
             {activePomo ? (
               paused ? (
@@ -238,7 +238,7 @@ export function CompactPage() {
               aria-label={t("pomodoro.complete")}
               disabled={busy}
               onClick={() => void handleCompletePomo()}
-              className="h-6 w-6 rounded-lg bg-aura-success text-aura-inverse hover:bg-aura-success/90"
+              className="h-6 w-6 rounded-aura-sm bg-aura-success text-aura-inverse hover:bg-aura-success/90"
             >
               <Check className="aura-icon-xs" aria-hidden="true" />
             </Button>
@@ -249,7 +249,7 @@ export function CompactPage() {
             aria-label={t("compact.openMain")}
             title={t("compact.openMain")}
             onClick={() => void handleOpenMain()}
-            className="h-6 w-6 rounded-lg"
+            className="h-6 w-6 rounded-aura-sm"
           >
             <Maximize2 className="aura-icon-xs" aria-hidden="true" />
           </Button>
@@ -259,14 +259,14 @@ export function CompactPage() {
             aria-label={t("compact.close")}
             title={t("compact.close")}
             onClick={() => void handleCloseCompact()}
-            className="h-6 w-6 rounded-lg"
+            className="h-6 w-6 rounded-aura-sm"
           >
             <X className="aura-icon-xs" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 rounded-xl aura-glass-pill px-2.5 py-1.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 rounded-aura-md aura-glass-pill px-2.5 py-1.5 min-w-0">
         <span className="truncate text-xs font-medium text-slate-100">
           {nextTask ? nextTask.title : t("compact.noNextTask")}
         </span>

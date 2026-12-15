@@ -155,7 +155,7 @@ export function ReminderModal({
             ? `flex w-full flex-col justify-between aura-glass-elevated p-5 space-y-4 overscroll-contain border-t-4 ${
                 isUrgent ? "border-rose-500" : "border-amber-400"
               }`
-            : `w-full max-w-md max-h-[92vh] overflow-y-auto overscroll-contain aura-scrollbar rounded-2xl aura-glass-elevated p-6 shadow-2xl space-y-4 ring-2 ${
+            : `w-full max-w-md max-h-[92vh] overflow-y-auto overscroll-contain aura-scrollbar rounded-aura-lg aura-glass-elevated p-6 shadow-2xl space-y-4 ring-2 ${
                 isUrgent
                   ? "ring-rose-500/80 shadow-rose-500/20"
                   : "ring-amber-500/60 shadow-amber-500/15"
@@ -191,7 +191,7 @@ export function ReminderModal({
         </div>
 
         {locked && (
-          <div className="flex items-start gap-2.5 rounded-xl bg-rose-500/15 px-3.5 py-2.5 ring-1 ring-rose-500/40 text-xs text-rose-200">
+          <div className="flex items-start gap-2.5 rounded-aura-md bg-rose-500/15 px-3.5 py-2.5 ring-1 ring-rose-500/40 text-xs text-rose-200">
             <ShieldAlert className="aura-icon-md shrink-0 text-rose-400 mt-0.5" />
             <div>
               <div className="font-bold text-rose-100">{t("reminders.lockTitle")}</div>
@@ -203,7 +203,7 @@ export function ReminderModal({
         {/* Main Alert Content */}
         <div className="flex items-start gap-3.5">
           <div
-            className={`rounded-2xl p-3 ring-1 shrink-0 ${
+            className={`rounded-aura-lg p-3 ring-1 shrink-0 ${
               isWater
                 ? "bg-sky-500/15 ring-sky-400/40"
                 : isUrgent
@@ -224,7 +224,7 @@ export function ReminderModal({
               {alert.title}
             </h2>
             {alert.body && (
-              <div className="rounded-xl bg-slate-950/55 px-3.5 py-2.5 ring-1 ring-slate-800/80">
+              <div className="rounded-aura-md bg-slate-950/55 px-3.5 py-2.5 ring-1 ring-slate-800/80">
                 <p className="text-sm text-slate-200 whitespace-pre-line break-words leading-relaxed">
                   {alert.body}
                 </p>
@@ -238,7 +238,7 @@ export function ReminderModal({
         </p>
 
         {locked && (
-          <label className="flex items-center gap-2.5 rounded-xl bg-slate-950/80 px-3.5 py-3 ring-1 ring-rose-500/35 hover:ring-rose-400/60 cursor-pointer select-none transition-colors">
+          <label className="flex items-center gap-2.5 rounded-aura-md bg-slate-950/80 px-3.5 py-3 ring-1 ring-rose-500/35 hover:ring-rose-400/60 cursor-pointer select-none transition-colors">
             <input
               ref={confirmRef}
               type="checkbox"

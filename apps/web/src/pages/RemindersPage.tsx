@@ -273,7 +273,7 @@ export function RemindersPage({
               size="sm"
               variant={dndActive ? "outline" : "secondary"}
               onClick={() => void onToggleDnd()}
-              className={`rounded-xl text-xs font-semibold ${
+              className={`rounded-aura-md text-xs font-semibold ${
                 dndActive ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : ""
               }`}
             >
@@ -285,7 +285,7 @@ export function RemindersPage({
       />
 
       {/* Reminder Composer */}
-      <div className="rounded-2xl aura-glass p-5 space-y-4">
+      <div className="rounded-aura-lg aura-glass p-5 space-y-4">
         <form onSubmit={handleFormSubmit} className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Input
@@ -305,7 +305,7 @@ export function RemindersPage({
               size="md"
               variant="primary"
               onClick={() => void submitWithOptions(1)}
-              className="rounded-xl text-xs font-bold shadow-sm"
+              className="rounded-aura-md text-xs font-bold shadow-sm"
             >
               + {t("reminders.addIn1Min")}
             </Button>
@@ -313,7 +313,7 @@ export function RemindersPage({
               size="md"
               variant="secondary"
               onClick={() => void submitWithOptions(5)}
-              className="rounded-xl text-xs font-semibold"
+              className="rounded-aura-md text-xs font-semibold"
             >
               + {t("reminders.addIn5Min")}
             </Button>
@@ -321,7 +321,7 @@ export function RemindersPage({
               size="md"
               variant="secondary"
               onClick={() => void submitWithOptions(15)}
-              className="rounded-xl text-xs font-semibold"
+              className="rounded-aura-md text-xs font-semibold"
             >
               + {t("reminders.addIn15Min")}
             </Button>
@@ -329,7 +329,7 @@ export function RemindersPage({
               size="md"
               variant="secondary"
               onClick={() => void submitWithOptions(60)}
-              className="rounded-xl text-xs font-semibold"
+              className="rounded-aura-md text-xs font-semibold"
             >
               + {t("reminders.addIn1Hour")}
             </Button>
@@ -337,7 +337,7 @@ export function RemindersPage({
               size="md"
               variant="outline"
               onClick={() => void submitWithOptions(0)}
-              className="rounded-xl border-amber-500/40 text-amber-300 hover:bg-amber-500/15 text-xs font-semibold"
+              className="rounded-aura-md border-amber-500/40 text-amber-300 hover:bg-amber-500/15 text-xs font-semibold"
             >
               <Zap className="aura-icon-sm" aria-hidden="true" />
               {t("reminders.addNow")}
@@ -360,7 +360,7 @@ export function RemindersPage({
                 containerClassName="w-auto"
                 value={sound}
                 onChange={(e) => setSound(e.target.value as ReminderSound)}
-                className="rounded-xl text-xs"
+                className="rounded-aura-md text-xs"
               >
                 <option value="normal">{t("reminders.sounds.normal")}</option>
                 <option value="urgent">{t("reminders.sounds.urgent")}</option>
@@ -373,7 +373,7 @@ export function RemindersPage({
                 containerClassName="w-auto"
                 value={repeatKind}
                 onChange={(e) => setRepeatKind(e.target.value as RepeatKind)}
-                className="rounded-xl text-xs"
+                className="rounded-aura-md text-xs"
               >
                 <option value="none">{t("reminders.repeats.none")}</option>
                 <option value="daily">{t("reminders.repeats.daily")}</option>
@@ -393,7 +393,7 @@ export function RemindersPage({
                   setCustomDateTime(e.target.value);
                 }}
                 error={scheduleError ?? undefined}
-                className="rounded-xl px-2.5 text-xs"
+                className="rounded-aura-md px-2.5 text-xs"
               />
             </div>
             {customDateTime && (
@@ -409,7 +409,7 @@ export function RemindersPage({
                   setScheduleError(null);
                   void submitWithOptions(1, parsed.toISOString());
                 }}
-                className="rounded-xl bg-sky-500/20 text-xs font-semibold text-sky-300 border-sky-500/40 hover:bg-sky-500/30"
+                className="rounded-aura-md bg-sky-500/20 text-xs font-semibold text-sky-300 border-sky-500/40 hover:bg-sky-500/30"
               >
                 <CalendarClock className="aura-icon-sm" aria-hidden="true" />
                 {t("reminders.scheduleCustom")}
@@ -445,7 +445,7 @@ export function RemindersPage({
       </div>
 
       {/* Pending Alerts */}
-      <div className="rounded-2xl aura-glass p-5 space-y-3">
+      <div className="rounded-aura-lg aura-glass p-5 space-y-3">
         <section className="flex flex-wrap items-center justify-between gap-2">
           <section className="flex items-center gap-2">
             <BellRing className="aura-icon-md text-amber-400" />
@@ -461,7 +461,7 @@ export function RemindersPage({
               disabled={resolvingAll}
               loading={resolvingAll}
               onClick={() => void handleResolveAll()}
-              className="rounded-xl bg-emerald-500/20 text-xs font-semibold text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
+              className="rounded-aura-md bg-emerald-500/20 text-xs font-semibold text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
             >
               <CheckCheck className="aura-icon-sm" />
               {t("reminders.resolveAll")}
@@ -488,14 +488,14 @@ export function RemindersPage({
               return (
                 <div
                   key={a.id}
-                  className={`rounded-2xl aura-glass-elevated p-4 ring-1 space-y-2.5 ${
+                  className={`rounded-aura-lg aura-glass-elevated p-4 ring-1 space-y-2.5 ${
                     isUrgent ? "ring-rose-500/45" : "ring-amber-500/35"
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0 flex-1">
                       <div
-                        className={`rounded-xl p-2.5 ring-1 shrink-0 ${
+                        className={`rounded-aura-md p-2.5 ring-1 shrink-0 ${
                           water
                             ? "bg-sky-500/15 ring-sky-400/35"
                             : isUrgent
@@ -546,7 +546,7 @@ export function RemindersPage({
                         size="sm"
                         variant="primary"
                         onClick={() => void onResolveAlert(a.id)}
-                        className="rounded-xl bg-aura-success text-xs font-bold text-aura-inverse hover:bg-aura-success/90"
+                        className="rounded-aura-md bg-aura-success text-xs font-bold text-aura-inverse hover:bg-aura-success/90"
                       >
                         ✓ {t("reminders.resolve")}
                       </Button>
@@ -554,7 +554,7 @@ export function RemindersPage({
                         size="sm"
                         variant="secondary"
                         onClick={() => void onSnoozeAlert(a.id)}
-                        className="rounded-xl text-xs font-medium"
+                        className="rounded-aura-md text-xs font-medium"
                       >
                         <AlarmClock className="aura-icon-xs text-sky-400" />
                         {t("reminders.snooze")}
@@ -572,7 +572,7 @@ export function RemindersPage({
                             setExceptNote("");
                           }
                         }}
-                        className="rounded-xl text-xs font-medium text-amber-300"
+                        className="rounded-aura-md text-xs font-medium text-amber-300"
                       >
                         {t("reminders.except")}
                       </Button>
@@ -580,7 +580,7 @@ export function RemindersPage({
                         size="sm"
                         variant="ghost"
                         onClick={() => void onDismissAlert(a.id)}
-                        className="rounded-xl text-xs font-medium"
+                        className="rounded-aura-md text-xs font-medium"
                       >
                         {t("reminders.dismiss")}
                       </Button>
@@ -610,7 +610,7 @@ export function RemindersPage({
                         type="submit"
                         size="sm"
                         variant="primary"
-                        className="rounded-xl bg-aura-warning text-xs font-semibold text-aura-inverse hover:bg-aura-warning/90"
+                        className="rounded-aura-md bg-aura-warning text-xs font-semibold text-aura-inverse hover:bg-aura-warning/90"
                       >
                         {t("kanban.save")}
                       </Button>
@@ -624,7 +624,7 @@ export function RemindersPage({
       </div>
 
       {/* Reminders List */}
-      <div className="rounded-2xl aura-glass p-5 space-y-3">
+      <div className="rounded-aura-lg aura-glass p-5 space-y-3">
         <section className="flex items-center gap-2">
           <CalendarClock className="aura-icon-md text-sky-400" />
           <h3 className="text-sm font-semibold text-slate-200">{t("reminders.upcoming")}</h3>
@@ -649,7 +649,7 @@ export function RemindersPage({
               return (
                 <div
                   key={r.id}
-                  className="rounded-xl aura-glass-pill p-3.5 space-y-3"
+                  className="rounded-aura-md aura-glass-pill p-3.5 space-y-3"
                 >
                   {editingId === r.id ? (
                     <form
@@ -683,14 +683,14 @@ export function RemindersPage({
                             aria-label={t("reminders.customDateTime")}
                             value={editFireAt}
                             onChange={(e) => setEditFireAt(e.target.value)}
-                            className="rounded-xl px-2.5 text-xs"
+                            className="rounded-aura-md px-2.5 text-xs"
                           />
                           <Select
                             containerClassName="w-auto"
                             aria-label={t("reminders.soundLabel")}
                             value={editSound}
                             onChange={(e) => setEditSound(e.target.value as ReminderSound)}
-                            className="rounded-xl text-xs"
+                            className="rounded-aura-md text-xs"
                           >
                             <option value="normal">{t("reminders.sounds.normal")}</option>
                             <option value="urgent">{t("reminders.sounds.urgent")}</option>
@@ -701,7 +701,7 @@ export function RemindersPage({
                             aria-label={t("reminders.repeatLabel")}
                             value={editRepeat}
                             onChange={(e) => setEditRepeat(e.target.value as RepeatKind)}
-                            className="rounded-xl text-xs"
+                            className="rounded-aura-md text-xs"
                           >
                             <option value="none">{t("reminders.repeats.none")}</option>
                             <option value="daily">{t("reminders.repeats.daily")}</option>
@@ -770,7 +770,7 @@ export function RemindersPage({
                             aria-label={t("reminders.edit")}
                             title={t("reminders.edit")}
                             onClick={() => openEditReminder(r)}
-                            className="h-8 w-8 rounded-xl text-aura-secondary hover:text-aura-accent"
+                            className="h-8 w-8 rounded-aura-md text-aura-secondary hover:text-aura-accent"
                           >
                             <Pencil className="aura-icon-sm" aria-hidden="true" />
                           </Button>
@@ -779,7 +779,7 @@ export function RemindersPage({
                           size="sm"
                           variant="secondary"
                           onClick={() => void onSnoozeReminder(r.id)}
-                          className="rounded-xl text-xs"
+                          className="rounded-aura-md text-xs"
                         >
                           <AlarmClock className="aura-icon-xs text-sky-400" aria-hidden="true" />
                           {t("reminders.snooze")}
@@ -788,7 +788,7 @@ export function RemindersPage({
                           size="sm"
                           variant="secondary"
                           onClick={() => void onDismissReminder(r.id)}
-                          className="rounded-xl text-xs"
+                          className="rounded-aura-md text-xs"
                         >
                           {t("reminders.dismiss")}
                         </Button>
@@ -800,7 +800,7 @@ export function RemindersPage({
                               setConfirmDeleteId(null);
                               void onDeleteReminder(r.id);
                             }}
-                            className="rounded-xl text-xs font-semibold"
+                            className="rounded-aura-md text-xs font-semibold"
                           >
                             {t("reminders.confirmDelete")}
                           </Button>
@@ -811,7 +811,7 @@ export function RemindersPage({
                             aria-label={t("kanban.delete")}
                             title={t("kanban.delete")}
                             onClick={() => setConfirmDeleteId(r.id)}
-                            className="h-8 w-8 rounded-xl text-aura-text-muted hover:text-red-400"
+                            className="h-8 w-8 rounded-aura-md text-aura-text-muted hover:text-red-400"
                           >
                             <Trash2 className="aura-icon-sm" aria-hidden="true" />
                           </Button>

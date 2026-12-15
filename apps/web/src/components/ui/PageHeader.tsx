@@ -31,7 +31,7 @@ export function PageHeader({
       )}
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl aura-glass-elevated ring-1 ring-aura-accent/30 text-aura-accent">
+        <span className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-aura-md aura-glass-elevated ring-1 ring-aura-accent/30 text-aura-accent">
           {icon}
         </span>
         <div className="min-w-0 flex-1 space-y-1">

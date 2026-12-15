@@ -152,7 +152,7 @@ export function MemoryGlobeInspector({
     <aside
       data-testid="memory-globe-inspector"
       aria-label={t("hermes.galaxy.inspectorTitle")}
-      className="aura-galaxy-chrome-scope pointer-events-auto w-full max-w-md rounded-2xl border border-sky-400/35 bg-slate-950/90 backdrop-blur-xl shadow-2xl shadow-sky-950/60 p-4 text-slate-100 space-y-3 max-h-[68vh] overflow-y-auto"
+      className="aura-galaxy-chrome-scope pointer-events-auto w-full max-w-md rounded-aura-lg border border-sky-400/35 bg-slate-950/90 backdrop-blur-xl shadow-2xl shadow-sky-950/60 p-4 text-slate-100 space-y-3 max-h-[68vh] overflow-y-auto"
     >
       <div className="flex items-start justify-between gap-2 border-b border-sky-400/20 pb-2.5">
         <div className="min-w-0">
@@ -201,7 +201,7 @@ export function MemoryGlobeInspector({
         </div>
       )}
 
-      <div className="rounded-xl border border-slate-700/60 bg-slate-900/75 p-3 text-xs text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
+      <div className="rounded-aura-md border border-slate-700/60 bg-slate-900/75 p-3 text-xs text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
         {effectiveContent}
       </div>
 
@@ -216,7 +216,7 @@ export function MemoryGlobeInspector({
         <p
           role="status"
           data-testid="memory-globe-detail-error"
-          className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-aura-xs text-amber-200"
+          className="rounded-aura-sm border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-aura-xs text-amber-200"
         >
           {t("hermes.galaxy.detailError", { message: detailError })}
         </p>
@@ -268,7 +268,7 @@ export function MemoryGlobeInspector({
                 key={`${conn.bankId}:${conn.id}`}
                 type="button"
                 onClick={() => onSelectGlobe(conn.id, conn.bankId)}
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                className="flex items-center justify-between gap-2 rounded-aura-sm border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
               >
                 <span className="truncate font-medium">{conn.title}</span>
                 <span className="shrink-0 text-aura-2xs text-sky-300">
@@ -370,7 +370,7 @@ export function MemoryGlobeInspector({
                 key={`${relation.source}:${relation.id}`}
                 type="button"
                 onClick={() => onSelectGlobe(relation.id, relation.bankId)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-aura-sm border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
               >
                 <span className="truncate font-medium">{relation.title}</span>
                 <span className="shrink-0 text-aura-2xs text-emerald-300">
@@ -397,7 +397,7 @@ export function MemoryGlobeInspector({
                 key={`${neighbor.source}:${neighbor.id}`}
                 type="button"
                 onClick={() => onSelectGlobe(neighbor.id, neighbor.bankId)}
-                className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
+                className="flex w-full items-center justify-between gap-2 rounded-aura-sm border border-slate-700/60 bg-slate-900/70 px-2.5 py-1.5 text-left text-aura-xs text-slate-200 hover:border-sky-400/60 hover:bg-sky-500/15 transition-colors cursor-pointer"
               >
                 <span className="truncate font-medium">{neighbor.title}</span>
                 <span className="shrink-0 text-aura-2xs text-indigo-300">

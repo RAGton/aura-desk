@@ -153,7 +153,7 @@ export function KanbanPage({
                 size="sm"
                 variant="secondary"
                 onClick={() => setShowNewProject((v) => !v)}
-                className="rounded-xl text-xs font-semibold"
+                className="rounded-aura-md text-xs font-semibold"
               >
                 <FolderPlus className="aura-icon-sm" aria-hidden="true" />
                 {t("kanban.newProject")}
@@ -165,7 +165,7 @@ export function KanbanPage({
               disabled={importingGithub}
               loading={importingGithub}
               onClick={() => void onImportGithub()}
-              className="rounded-xl bg-indigo-500/20 text-indigo-200 border-indigo-500/40 hover:bg-indigo-500/30 text-xs font-semibold"
+              className="rounded-aura-md bg-indigo-500/20 text-indigo-200 border-indigo-500/40 hover:bg-indigo-500/30 text-xs font-semibold"
             >
               {!importingGithub && <GitPullRequest className="aura-icon-sm" aria-hidden="true" />}
               {importingGithub
@@ -177,7 +177,7 @@ export function KanbanPage({
       />
 
       {/* Unified Filter Toolbar */}
-      <div className="rounded-2xl aura-glass aura-card-interactive p-3.5 flex flex-wrap items-center gap-2.5">
+      <div className="rounded-aura-lg aura-glass aura-card-interactive p-3.5 flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search
             className="aura-icon-sm text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 z-10 pointer-events-none"
@@ -242,7 +242,7 @@ export function KanbanPage({
       {showNewProject && onCreateProject && (
         <form
           onSubmit={(e) => void handleProjectSubmit(e)}
-          className="rounded-2xl aura-glass aura-card-interactive p-3.5 flex flex-wrap items-center gap-2.5"
+          className="rounded-aura-lg aura-glass aura-card-interactive p-3.5 flex flex-wrap items-center gap-2.5"
         >
           <Input
             containerClassName="flex-1 min-w-[200px]"
@@ -261,7 +261,7 @@ export function KanbanPage({
 
       <form
         onSubmit={(e) => void onCreateTask(e)}
-        className="rounded-2xl aura-glass-elevated aura-card-interactive border-t-2 border-t-aura-accent/55 p-3.5 space-y-3"
+        className="rounded-aura-lg aura-glass-elevated aura-card-interactive border-t-2 border-t-aura-accent/55 p-3.5 space-y-3"
       >
         <div className="flex flex-wrap items-center gap-2.5">
           <Input
@@ -359,7 +359,7 @@ export function KanbanPage({
                   value={newTaskDueAt}
                   onChange={(e) => onChangeNewDueAt(e.target.value)}
                   error={newTaskDueAtError ?? undefined}
-                  className="h-8 rounded-xl px-2.5 py-1 text-xs w-auto"
+                  className="h-8 rounded-aura-md px-2.5 py-1 text-xs w-auto"
                 />
               </label>
             )}

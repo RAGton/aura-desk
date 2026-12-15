@@ -539,7 +539,7 @@ export function SettingsPage({
           role="tablist"
           aria-label={t("settings.navAriaLabel")}
           aria-orientation="vertical"
-          className="aura-glass rounded-2xl p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible md:sticky md:top-4 shrink-0"
+          className="aura-glass rounded-aura-lg p-2 flex md:flex-col gap-1 overflow-x-auto md:overflow-visible md:sticky md:top-4 shrink-0"
         >
           {SETTINGS_SECTIONS.map((section, idx) => {
             const SectionIcon = section.icon;
@@ -561,7 +561,7 @@ export function SettingsPage({
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => setActiveSection(section.key)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`relative inline-flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all cursor-pointer touch-manipulation whitespace-nowrap md:w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+                className={`relative inline-flex items-center justify-between gap-2 rounded-aura-md px-3 py-2.5 text-xs font-semibold transition-all cursor-pointer touch-manipulation whitespace-nowrap md:w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                   isActive
                     ? "bg-aura-accent/15 text-aura-accent ring-1 ring-aura-accent/35 shadow-sm"
                     : "text-aura-text-muted hover:text-aura-primary hover:bg-aura-elevated/60"
@@ -614,7 +614,7 @@ export function SettingsPage({
           aria-labelledby={`settings-tab-${activeSection}`}
           className="space-y-4 aura-panel-enter min-w-0"
         >
-          <div className="rounded-2xl aura-glass-pill px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-aura-lg aura-glass-pill px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-aura-accent">
                 {t(activeSectionDef.labelKey)}
@@ -636,13 +636,13 @@ export function SettingsPage({
               return (
                 <section
                   key={group}
-                  className={`rounded-2xl aura-glass p-5 flex flex-col justify-between ${
+                  className={`rounded-aura-lg aura-glass p-5 flex flex-col justify-between ${
                     isSingleGroup ? "lg:col-span-2" : ""
                   }`}
                 >
                   <div>
                     <h3 className="mb-3.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-400">
-                      <span className="rounded-lg bg-sky-500/15 p-1.5">
+                      <span className="rounded-aura-sm bg-sky-500/15 p-1.5">
                         <GroupIcon className="aura-icon-sm text-sky-400" />
                       </span>
                       {t(GROUP_LABEL_KEYS[group] ?? group)}
@@ -704,7 +704,7 @@ export function SettingsPage({
                             variant="secondary"
                             disabled={loading}
                             onClick={() => void handleApplyMonitorPlacement()}
-                            className="rounded-xl text-xs font-semibold"
+                            className="rounded-aura-md text-xs font-semibold"
                           >
                             <Monitor className="aura-icon-sm" aria-hidden="true" />
                             {t("settings.applyMonitorButton")}
@@ -727,7 +727,7 @@ export function SettingsPage({
                             variant="danger"
                             disabled={loading}
                             onClick={() => void handleTestBlockingModal()}
-                            className="rounded-xl bg-rose-500/20 text-xs font-semibold text-rose-200 border-rose-500/40 hover:bg-rose-500/30"
+                            className="rounded-aura-md bg-rose-500/20 text-xs font-semibold text-rose-200 border-rose-500/40 hover:bg-rose-500/30"
                           >
                             <ShieldAlert className="aura-icon-sm" />
                             {t("reminders.testBlockButton")}
@@ -758,7 +758,7 @@ export function SettingsPage({
                             variant="secondary"
                             disabled={loading}
                             onClick={() => void handleCheckGithubAuth()}
-                            className="rounded-xl text-xs font-semibold"
+                            className="rounded-aura-md text-xs font-semibold"
                           >
                             <GitBranch className="aura-icon-sm" />
                             {t("settings.githubCheckButton")}

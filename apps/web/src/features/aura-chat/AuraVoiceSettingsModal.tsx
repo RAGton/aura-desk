@@ -263,7 +263,7 @@ export function AuraVoiceSettingsModal({
         role="dialog"
         aria-modal="true"
         aria-label={t("hermes.voiceConfigTitle")}
-        className="w-full max-w-md rounded-2xl border border-sky-400/30 bg-slate-950/90 backdrop-blur-2xl p-5 shadow-2xl shadow-sky-950/50 space-y-4"
+        className="w-full max-w-md rounded-aura-lg border border-sky-400/30 bg-slate-950/90 backdrop-blur-2xl p-5 shadow-2xl shadow-sky-950/50 space-y-4"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sky-400/20 pb-3">
@@ -284,7 +284,7 @@ export function AuraVoiceSettingsModal({
         </div>
 
         {/* Service status */}
-        <div className="flex items-start gap-2 rounded-xl border border-sky-400/20 bg-slate-900/60 px-3 py-2">
+        <div className="flex items-start gap-2 rounded-aura-md border border-sky-400/20 bg-slate-900/60 px-3 py-2">
           <Cpu
             className={`aura-icon-sm mt-0.5 shrink-0 ${serviceReady ? "text-emerald-400" : "text-amber-400"}`}
             aria-hidden="true"
@@ -348,7 +348,7 @@ export function AuraVoiceSettingsModal({
             <label className="text-xs font-medium text-slate-300">
               {t("hermes.voiceSelectLabel")}
             </label>
-            <div className="max-h-56 overflow-y-auto space-y-2 rounded-xl border border-sky-400/20 bg-slate-900/60 p-1.5">
+            <div className="max-h-56 overflow-y-auto space-y-2 rounded-aura-md border border-sky-400/20 bg-slate-900/60 p-1.5">
               {groupedVoices.length === 0 ? (
                 <div className="p-2 text-xs text-slate-400 text-center">
                   {t("hermes.voiceServiceOffline")}
@@ -365,7 +365,7 @@ export function AuraVoiceSettingsModal({
                       return (
                         <div
                           key={v.id}
-                          className={`flex items-center gap-1 rounded-lg px-2 py-1.5 transition-colors ${
+                          className={`flex items-center gap-1 rounded-aura-sm px-2 py-1.5 transition-colors ${
                             isSelected
                               ? "bg-sky-500/25 border border-sky-400/40 text-sky-100"
                               : "hover:bg-slate-800/60 text-slate-300"
@@ -417,7 +417,7 @@ export function AuraVoiceSettingsModal({
             <label className="text-xs font-medium text-slate-300">
               {t("hermes.voiceSelectLabel")}
             </label>
-            <div className="max-h-36 overflow-y-auto space-y-1 rounded-xl border border-sky-400/20 bg-slate-900/60 p-1.5">
+            <div className="max-h-36 overflow-y-auto space-y-1 rounded-aura-md border border-sky-400/20 bg-slate-900/60 p-1.5">
               {browserVoices.length === 0 ? (
                 <div className="p-2 text-xs text-slate-400 text-center">
                   {t("hermes.voice.unsupported")}
@@ -432,7 +432,7 @@ export function AuraVoiceSettingsModal({
                       onClick={() =>
                         persist({ ...settings, selectedVoiceURI: v.voiceURI })
                       }
-                      className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-left transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-aura-sm px-2.5 py-1.5 text-xs text-left transition-colors ${
                         isSelected
                           ? "bg-sky-500/25 border border-sky-400/40 text-sky-100"
                           : "hover:bg-slate-800/60 text-slate-300"

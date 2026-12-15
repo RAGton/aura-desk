@@ -191,8 +191,8 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
         data-testid="alert-lock-backdrop"
         className="flex min-h-screen w-screen flex-col items-center justify-center gap-3 aura-bg p-6 text-center select-none overflow-hidden"
       >
-        <div className="flex flex-col items-center gap-3 rounded-2xl aura-glass-elevated px-6 py-5 text-center shadow-2xl">
-          <div className="rounded-2xl aura-glass bg-rose-500/15 p-4 ring-1 ring-rose-500/40 shadow-lg shadow-rose-500/10">
+        <div className="flex flex-col items-center gap-3 rounded-aura-lg aura-glass-elevated px-6 py-5 text-center shadow-2xl">
+          <div className="rounded-aura-lg aura-glass bg-rose-500/15 p-4 ring-1 ring-rose-500/40 shadow-lg shadow-rose-500/10">
             <ShieldAlert className="h-8 w-8 text-rose-400" />
           </div>
           <h1 className="text-lg font-bold text-rose-100">{t("reminders.lockBackdropTitle")}</h1>
@@ -203,7 +203,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
             <div
               role="alert"
               data-testid="alert-lock-ipc-error"
-              className="mt-2 flex max-w-md items-center gap-2 rounded-xl bg-rose-950/70 px-3 py-2 text-xs text-rose-200 ring-1 ring-rose-500/40"
+              className="mt-2 flex max-w-md items-center gap-2 rounded-aura-md bg-rose-950/70 px-3 py-2 text-xs text-rose-200 ring-1 ring-rose-500/40"
             >
               <AlertTriangle className="aura-icon-md shrink-0 text-rose-300" />
               <span>{actionError}</span>
@@ -215,7 +215,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
               data-testid="emergency-unlock-btn"
               disabled={unlocking}
               onClick={() => void handleEmergencyUnlock()}
-              className="inline-flex items-center gap-2 rounded-xl bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-100 ring-1 ring-rose-400/40 hover:bg-rose-500/30 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-aura-md bg-rose-500/20 px-4 py-2 text-xs font-semibold text-rose-100 ring-1 ring-rose-400/40 hover:bg-rose-500/30 disabled:opacity-50 cursor-pointer"
             >
               <Unlock className="aura-icon-sm" />
               {t("alertLock.emergencyUnlock")}
@@ -235,7 +235,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
         <div
           role="alert"
           data-testid="alert-lock-ipc-error"
-          className="fixed top-3 left-1/2 z-50 flex w-[92%] max-w-lg -translate-x-1/2 items-center justify-between gap-3 rounded-xl bg-rose-950/90 px-4 py-2.5 text-xs text-rose-100 ring-1 ring-rose-500/50 shadow-lg backdrop-blur"
+          className="fixed top-3 left-1/2 z-50 flex w-[92%] max-w-lg -translate-x-1/2 items-center justify-between gap-3 rounded-aura-md bg-rose-950/90 px-4 py-2.5 text-xs text-rose-100 ring-1 ring-rose-500/50 shadow-lg backdrop-blur"
         >
           <div className="flex items-center gap-2">
             <AlertTriangle className="aura-icon-md shrink-0 text-rose-300" />
@@ -246,7 +246,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
             data-testid="emergency-unlock-btn"
             disabled={unlocking}
             onClick={() => void handleEmergencyUnlock()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-aura-danger px-3 py-1.5 text-aura-xs font-semibold text-aura-inverse hover:bg-aura-danger/90 disabled:opacity-50 cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-aura-sm bg-aura-danger px-3 py-1.5 text-aura-xs font-semibold text-aura-inverse hover:bg-aura-danger/90 disabled:opacity-50 cursor-pointer"
           >
             <Unlock className="aura-icon-xs" />
             {t("alertLock.emergencyUnlock")}
@@ -266,8 +266,8 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
         />
       ) : (
         <div className="flex min-h-screen w-full items-center justify-center p-6">
-          <div className="flex flex-col items-center gap-3 rounded-2xl aura-glass-elevated px-6 py-5 text-center ring-1 ring-slate-700/60 shadow-xl">
-            <div className="rounded-xl bg-sky-500/15 p-2.5 ring-1 ring-sky-500/30">
+          <div className="flex flex-col items-center gap-3 rounded-aura-lg aura-glass-elevated px-6 py-5 text-center ring-1 ring-slate-700/60 shadow-xl">
+            <div className="rounded-aura-md bg-sky-500/15 p-2.5 ring-1 ring-sky-500/30">
               <Bell className="aura-icon-lg text-sky-400 animate-pulse" />
             </div>
             <p className="text-xs font-medium text-slate-300">{t("reminders.syncingAlert")}</p>
@@ -276,7 +276,7 @@ export function AlertLockPage({ popupWindow = false, forceBackdrop = false }: Al
               data-testid={actionError ? undefined : "emergency-unlock-btn"}
               disabled={unlocking}
               onClick={() => void handleEmergencyUnlock()}
-              className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/35 hover:bg-rose-500/25 disabled:opacity-50 cursor-pointer"
+              className="mt-1 inline-flex items-center gap-1.5 rounded-aura-md bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/35 hover:bg-rose-500/25 disabled:opacity-50 cursor-pointer"
             >
               <Unlock className="aura-icon-sm" />
               {t("alertLock.emergencyUnlock")}

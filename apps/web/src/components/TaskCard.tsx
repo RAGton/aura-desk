@@ -155,7 +155,7 @@ export function TaskCard({
         onCardPointerDown(e, task);
       }}
       style={{ touchAction: isEditing ? "auto" : "pan-y" }}
-      className={`group rounded-xl aura-glass-elevated ${priorityStripe} p-3.5 transition-[border-color,box-shadow,opacity,transform] space-y-2.5 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+      className={`group rounded-aura-md aura-glass-elevated ${priorityStripe} p-3.5 transition-[border-color,box-shadow,opacity,transform] space-y-2.5 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
         isDragging
           ? "opacity-40 ring-2 ring-aura-focus scale-[0.98]"
           : "hover:ring-1 hover:ring-aura-focus/50 cursor-grab active:cursor-grabbing"

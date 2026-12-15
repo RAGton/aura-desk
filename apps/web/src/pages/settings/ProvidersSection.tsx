@@ -294,7 +294,7 @@ export function ProvidersSection() {
             size="sm"
             variant="ghost"
             onClick={() => void load()}
-            className="h-8 rounded-xl text-xs"
+            className="h-8 rounded-aura-md text-xs"
           >
             <RefreshCw className="aura-icon-sm" aria-hidden="true" />
             {t("settings.providers.refresh")}
@@ -304,7 +304,7 @@ export function ProvidersSection() {
             size="sm"
             variant="primary"
             onClick={() => setDraft({ ...EMPTY_DRAFT })}
-            className="h-8 rounded-xl text-xs font-semibold"
+            className="h-8 rounded-aura-md text-xs font-semibold"
           >
             <Plus className="aura-icon-sm" aria-hidden="true" />
             {t("settings.providers.addProvider")}
@@ -315,14 +315,14 @@ export function ProvidersSection() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-400/40 bg-slate-950/70 px-3 py-2 text-xs text-rose-300"
+          className="rounded-aura-md border border-rose-400/40 bg-slate-950/70 px-3 py-2 text-xs text-rose-300"
         >
           {error}
         </div>
       )}
 
       {draft && (
-        <div className="rounded-2xl aura-glass p-4 space-y-3">
+        <div className="rounded-aura-lg aura-glass p-4 space-y-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted">
             {draft.id ? t("settings.providers.editProvider") : t("settings.providers.addProvider")}
           </h4>
@@ -340,7 +340,7 @@ export function ProvidersSection() {
               <select
                 value={draft.kind}
                 onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
-                className="h-9 rounded-xl border border-aura-border/60 bg-slate-950/60 px-2.5 text-xs text-aura-primary"
+                className="h-9 rounded-aura-md border border-aura-border/60 bg-slate-950/60 px-2.5 text-xs text-aura-primary"
               >
                 {PROVIDER_KINDS.map((kind) => (
                   <option key={kind} value={kind}>
@@ -400,7 +400,7 @@ export function ProvidersSection() {
               variant="primary"
               disabled={busyId === (draft.id ?? "new")}
               onClick={() => void saveProvider()}
-              className="h-8 rounded-xl text-xs font-semibold"
+              className="h-8 rounded-aura-md text-xs font-semibold"
             >
               {t("settings.providers.save")}
             </Button>
@@ -409,7 +409,7 @@ export function ProvidersSection() {
               size="sm"
               variant="ghost"
               onClick={() => setDraft(null)}
-              className="h-8 rounded-xl text-xs"
+              className="h-8 rounded-aura-md text-xs"
             >
               {t("settings.providers.cancel")}
             </Button>
@@ -424,7 +424,7 @@ export function ProvidersSection() {
           {providers.map((provider) => (
             <div
               key={provider.id}
-              className="rounded-2xl aura-glass p-4 space-y-3"
+              className="rounded-aura-lg aura-glass p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
@@ -507,7 +507,7 @@ export function ProvidersSection() {
               </div>
 
               {pendingDelete === provider.id && (
-                <p className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-aura-xs text-rose-200">
+                <p className="rounded-aura-md border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-aura-xs text-rose-200">
                   {t("settings.providers.confirmRemove")}
                 </p>
               )}
@@ -560,7 +560,7 @@ export function ProvidersSection() {
               </div>
 
               {credentialFor === provider.id && (
-                <div className="grid gap-2 rounded-xl border border-aura-border/50 p-3 sm:grid-cols-3">
+                <div className="grid gap-2 rounded-aura-md border border-aura-border/50 p-3 sm:grid-cols-3">
                   <label className="flex flex-col gap-1 text-aura-xs text-aura-text-muted">
                     {t("settings.providers.credential.label")}
                     <Input
@@ -617,7 +617,7 @@ export function ProvidersSection() {
                   {provider.credentials.map((credential) => (
                     <li
                       key={credential.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-aura-border/40 px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-aura-md border border-aura-border/40 px-3 py-2"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <KeyRound
@@ -691,7 +691,7 @@ export function ProvidersSection() {
       )}
 
       {orderedCandidates.length > 0 && (
-        <div className="rounded-2xl aura-glass p-4 space-y-2">
+        <div className="rounded-aura-lg aura-glass p-4 space-y-2">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted">
             {t("settings.providers.orderTitle")}
           </h4>

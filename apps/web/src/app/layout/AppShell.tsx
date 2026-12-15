@@ -996,7 +996,7 @@ export function AppShell() {
       onClick={() => setMobileNavOpen(true)}
       aria-haspopup="dialog"
       aria-expanded={mobileNavOpen}
-      className="relative hidden max-md:flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-aura-2xs font-semibold text-slate-400 transition-colors duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus hover:text-slate-200"
+      className="relative hidden max-md:flex flex-1 flex-col items-center justify-center gap-0.5 rounded-aura-sm px-1 py-2 text-aura-2xs font-semibold text-slate-400 transition-colors duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus hover:text-slate-200"
     >
       <MoreHorizontal className="aura-icon-md shrink-0" aria-hidden="true" />
       <span className="truncate max-w-[64px]">{t("nav.more")}</span>
@@ -1024,7 +1024,7 @@ export function AppShell() {
                   type="button"
                   onClick={() => selectTab(key)}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex items-center justify-between gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus max-md:min-w-0 max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-lg max-md:px-0.5 max-md:py-2 max-md:text-aura-2xs px-4 py-3 border-b-2 max-md:border-b-0 ${
+                  className={`relative flex items-center justify-between gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus max-md:min-w-0 max-md:flex-1 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-aura-sm max-md:px-0.5 max-md:py-2 max-md:text-aura-2xs px-4 py-3 border-b-2 max-md:border-b-0 ${
                     isMobilePrimary ? "" : "max-md:hidden"
                   } ${
                     active
@@ -1052,7 +1052,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setCustomizingLayout((v) => !v)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-aura-sm px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                 customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
               }`}
             >
@@ -1101,9 +1101,9 @@ export function AppShell() {
                   aria-label={iconsOnly ? label : undefined}
                   title={iconsOnly ? label : undefined}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex items-center gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus rounded-xl py-2.5 ${
+                  className={`relative flex items-center gap-2 text-xs font-semibold transition-[background-color,color,box-shadow,border-color,transform] duration-200 ease-out active:scale-[0.98] cursor-pointer touch-manipulation whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus rounded-aura-md py-2.5 ${
                     iconsOnly ? "justify-center px-2 w-full" : "justify-between px-3.5 w-full"
-                  } max-md:flex-1 max-md:min-w-0 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-lg max-md:px-0.5 max-md:py-2 max-md:text-aura-2xs ${
+                  } max-md:flex-1 max-md:min-w-0 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:rounded-aura-sm max-md:px-0.5 max-md:py-2 max-md:text-aura-2xs ${
                     active
                       ? "bg-aura-accent/15 text-aura-accent ring-1 ring-aura-accent/35"
                       : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
@@ -1140,7 +1140,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setCustomizingLayout((v) => !v)}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-aura-sm px-3 py-1.5 text-xs font-semibold transition-colors touch-manipulation cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
               customizingLayout ? "bg-aura-accent text-aura-inverse" : "aura-glass-pill text-slate-300 hover:text-aura-accent"
             }`}
           >
@@ -1401,7 +1401,7 @@ export function AppShell() {
       </div>
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-aura-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-aura-inverse focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-aura-md focus:bg-aura-accent focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-aura-inverse focus:shadow-lg"
       >
         {t("app.skipToContent")}
       </a>
@@ -1440,7 +1440,7 @@ export function AppShell() {
                   ? t("app.showNavigation")
                   : t("app.hideNavigation")
             }
-            className="inline-flex items-center justify-center rounded-xl shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            className="inline-flex items-center justify-center rounded-aura-md shrink-0 cursor-pointer transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             <AuraDeskLogo size={34} animated={false} />
           </button>
@@ -1452,7 +1452,7 @@ export function AppShell() {
               aria-label={t("app.showNavigation")}
               title={t("app.showNavigation")}
               data-testid="app-shell-show-nav"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-aura-md aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
             >
               <PanelTop className="aura-icon-md" aria-hidden="true" />
             </button>
@@ -1477,7 +1477,7 @@ export function AppShell() {
                   <ChevronRight className={`aura-icon-xs transition-transform duration-200 ${coreMenuOpen ? "rotate-90" : ""}`} aria-hidden="true" />
                 </button>
                 {coreMenuOpen && (
-                  <div className="absolute top-7 left-0 z-50 min-w-[220px] rounded-xl border border-slate-700/60 bg-slate-950/90 backdrop-blur-xl shadow-2xl p-3 flex flex-col gap-2">
+                  <div className="absolute top-7 left-0 z-50 min-w-[220px] rounded-aura-md border border-slate-700/60 bg-slate-950/90 backdrop-blur-xl shadow-2xl p-3 flex flex-col gap-2">
                     <Badge variant="success" className="rounded-full px-2.5 py-0.5 text-aura-xs w-fit">
                       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                       {inTauri ? t("app.connectedTauri") : t("app.connectedBrowser")}
@@ -1498,7 +1498,7 @@ export function AppShell() {
             onClick={() => setCommandPaletteOpen(true)}
             aria-label={t("commandPalette.title")}
             title={t("commandPalette.title")}
-            className="inline-flex h-9 items-center gap-2 rounded-xl aura-glass-pill px-3 text-xs font-medium text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            className="inline-flex h-9 items-center gap-2 rounded-aura-md aura-glass-pill px-3 text-xs font-medium text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             <Search className="aura-icon-sm" aria-hidden="true" />
             <span className="hidden sm:inline">{t("commandPalette.button")}</span>
@@ -1511,7 +1511,7 @@ export function AppShell() {
             onClick={() => void handleToggleCompactFromPalette()}
             aria-label={t("app.compactMode")}
             title={t("app.compactMode")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-aura-md aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             <PictureInPicture2 className="aura-icon-md" aria-hidden="true" />
           </button>
@@ -1520,7 +1520,7 @@ export function AppShell() {
             onClick={() => void handleQuickThemeToggle()}
             aria-label={t("app.toggleTheme")}
             title={t("app.toggleTheme")}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-aura-md aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             {isLightTheme ? (
               <Moon className="aura-icon-md" aria-hidden="true" />
@@ -1534,7 +1534,7 @@ export function AppShell() {
             aria-label={isSidebar ? t("app.navTop") : t("app.navSidebar")}
             title={isSidebar ? t("app.navTop") : t("app.navSidebar")}
             data-testid="app-shell-toggle-nav-layout"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-aura-md aura-glass-pill text-slate-300 hover:text-aura-accent cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus"
           >
             {isSidebar ? (
               <PanelTop className="aura-icon-md" aria-hidden="true" />
@@ -1542,11 +1542,11 @@ export function AppShell() {
               <PanelLeft className="aura-icon-md" aria-hidden="true" />
             )}
           </button>
-          <div className="inline-flex rounded-xl aura-glass-pill p-1">
+          <div className="inline-flex rounded-aura-md aura-glass-pill p-1">
             <button
               type="button"
               onClick={() => void handleLanguageChange("pt-BR")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+              className={`px-3 py-1 rounded-aura-sm text-xs font-semibold transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                 isPt
                   ? "bg-aura-accent text-aura-inverse shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
@@ -1557,7 +1557,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => void handleLanguageChange("en")}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
+              className={`px-3 py-1 rounded-aura-sm text-xs font-semibold transition-colors cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus ${
                 !isPt
                   ? "bg-aura-accent text-aura-inverse shadow-sm"
                   : "text-slate-400 hover:text-slate-200"
@@ -1588,7 +1588,7 @@ export function AppShell() {
           <div
             role="status"
             aria-label={t("updater.banner.releaseNotes")}
-            className="mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs text-slate-100"
+            className="mx-auto mt-3 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-aura-lg border border-indigo-500/35 bg-indigo-500/10 px-4 py-2.5 text-xs text-slate-100"
           >
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {updateState.status === "downloading" ||
@@ -1639,7 +1639,7 @@ export function AppShell() {
                   size="sm"
                   variant="primary"
                   onClick={() => void updaterApi.installNow().catch(() => {})}
-                  className="rounded-xl px-3 py-1 text-xs font-semibold"
+                  className="rounded-aura-md px-3 py-1 text-xs font-semibold"
                 >
                   {updateState.status === "error"
                     ? t("updater.banner.retry")
@@ -1650,7 +1650,7 @@ export function AppShell() {
                 type="button"
                 aria-label={t("updater.banner.dismiss")}
                 onClick={() => setDismissedUpdateBanner(true)}
-                className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
+                className="rounded-aura-sm p-1 text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-slate-200"
               >
                 <X className="aura-icon-sm" />
               </button>

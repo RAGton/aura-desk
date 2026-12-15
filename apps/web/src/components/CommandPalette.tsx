@@ -315,7 +315,7 @@ export function CommandPalette({
         aria-modal="true"
         aria-label={t("commandPalette.title")}
         data-testid="command-palette"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-aura-border bg-aura-overlay/95 shadow-2xl backdrop-blur-xl"
+        className="w-full max-w-xl overflow-hidden rounded-aura-lg border border-aura-border bg-aura-overlay/95 shadow-2xl backdrop-blur-xl"
       >
         <div className="flex items-center gap-3 border-b border-aura-border px-4 py-3">
           <Search className="aura-icon-md shrink-0 text-slate-400" aria-hidden="true" />
@@ -392,7 +392,7 @@ export function CommandPalette({
                     aria-selected={isSelected}
                     onMouseEnter={() => setSelectedIndex(idx)}
                     onClick={() => executeItem(item)}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                    className={`flex w-full items-center justify-between gap-3 rounded-aura-md px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                       isSelected
                         ? "bg-aura-accent/15 text-aura-accent ring-1 ring-aura-accent/30"
                         : "text-slate-200 hover:bg-slate-800/50"

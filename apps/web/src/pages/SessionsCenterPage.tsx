@@ -627,7 +627,7 @@ export function SessionsCenterPage({
       <div
         role="tablist"
         aria-label={t("sessions.title")}
-        className="flex flex-wrap items-center gap-2 rounded-2xl aura-glass p-2"
+        className="flex flex-wrap items-center gap-2 rounded-aura-lg aura-glass p-2"
       >
         <Button
           type="button"

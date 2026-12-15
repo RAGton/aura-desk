@@ -301,7 +301,7 @@ export function KanbanBoard({
             <div
               key={col}
               data-kanban-column={col}
-              className={`rounded-2xl aura-glass ${colAccent} p-3.5 flex flex-col gap-3 min-h-[160px] md:min-h-[360px] transition-colors ${
+              className={`rounded-aura-lg aura-glass ${colAccent} p-3.5 flex flex-col gap-3 min-h-[160px] md:min-h-[360px] transition-colors ${
                 isDropTarget ? "ring-2 ring-sky-400 bg-sky-500/10" : ""
               }`}
             >
@@ -408,7 +408,7 @@ export function KanbanBoard({
       {dragSession?.active && (
         <div
           data-testid="kanban-drag-ghost"
-          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-xl aura-glass-elevated px-3.5 py-2 shadow-2xl ring-2 ring-sky-400 max-w-xs"
+          className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-aura-md aura-glass-elevated px-3.5 py-2 shadow-2xl ring-2 ring-sky-400 max-w-xs"
           style={{ left: dragSession.x, top: dragSession.y }}
         >
           <div className="text-xs font-bold text-slate-100 truncate">

@@ -253,7 +253,7 @@ export function AuraMarkdownView({ content }: AuraMarkdownViewProps) {
           return (
             <div
               key={`block-${idx}`}
-              className="my-2 overflow-hidden rounded-xl border border-sky-400/25 bg-slate-950/85 backdrop-blur-md shadow-lg"
+              className="my-2 overflow-hidden rounded-aura-md border border-sky-400/25 bg-slate-950/85 backdrop-blur-md shadow-lg"
             >
               <div className="flex items-center justify-between border-b border-sky-400/15 px-3 py-1.5 text-aura-2xs text-slate-400">
                 <span className="font-mono uppercase tracking-wider text-sky-400/90 font-semibold">

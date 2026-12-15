@@ -112,11 +112,11 @@ export function HindsightSection({
   return (
     <section
       aria-label={t("settings.hindsight.title")}
-      className="lg:col-span-2 rounded-2xl aura-glass p-5 space-y-4"
+      className="lg:col-span-2 rounded-aura-lg aura-glass p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-400">
-          <span className="rounded-lg bg-violet-500/15 p-1.5">
+          <span className="rounded-aura-sm bg-violet-500/15 p-1.5">
             <Brain className="aura-icon-sm text-violet-400" />
           </span>
           {t("settings.hindsight.title")}
@@ -147,7 +147,7 @@ export function HindsightSection({
             variant="ghost"
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="rounded-lg text-aura-xs"
+            className="rounded-aura-sm text-aura-xs"
           >
             <HelpCircle className="aura-icon-sm" />
             {t("settings.hindsight.guideTitle")}
@@ -158,7 +158,7 @@ export function HindsightSection({
       <p className="text-xs text-aura-text-muted">{t("settings.hindsight.description")}</p>
 
       {showGuide && (
-        <div className="rounded-xl border border-violet-500/30 bg-violet-500/10 p-3.5 space-y-1.5 text-xs text-aura-primary">
+        <div className="rounded-aura-md border border-violet-500/30 bg-violet-500/10 p-3.5 space-y-1.5 text-xs text-aura-primary">
           <p className="font-semibold text-violet-300">{t("settings.hindsight.guideTitle")}</p>
           <p>{t("settings.hindsight.guideBody")}</p>
         </div>
@@ -166,7 +166,7 @@ export function HindsightSection({
 
       {/* Toggles */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-aura-border/40 bg-aura-surface/70 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-aura-md border border-aura-border/40 bg-aura-surface/70 px-3.5 py-2.5">
           <div className="min-w-0">
             <div className="text-xs font-medium text-aura-primary">
               {t("settings.hindsight.enableLabel")}
@@ -186,7 +186,7 @@ export function HindsightSection({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-aura-border/40 bg-aura-surface/70 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-aura-md border border-aura-border/40 bg-aura-surface/70 px-3.5 py-2.5">
           <div className="min-w-0">
             <div className="text-xs font-medium text-aura-primary">
               {t("settings.hindsight.autoBanksLabel")}
@@ -206,7 +206,7 @@ export function HindsightSection({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-aura-border/40 bg-aura-surface/70 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-aura-md border border-aura-border/40 bg-aura-surface/70 px-3.5 py-2.5">
           <div className="min-w-0">
             <div className="text-xs font-medium text-aura-primary">
               {t("settings.hindsight.dailyMaintenanceLabel")}
@@ -282,7 +282,7 @@ export function HindsightSection({
             variant="primary"
             disabled={isWorking}
             onClick={() => void handleRunMaintenance()}
-            className="rounded-xl text-xs font-semibold"
+            className="rounded-aura-md text-xs font-semibold"
           >
             <Sparkles className="aura-icon-sm" />
             {busy === "maintenance"
@@ -295,7 +295,7 @@ export function HindsightSection({
             variant="secondary"
             disabled={isWorking}
             onClick={() => void refreshStatus()}
-            className="rounded-xl text-xs font-semibold"
+            className="rounded-aura-md text-xs font-semibold"
           >
             <RefreshCw className="aura-icon-sm" />
             {t("settings.raglight.refreshButton")}
@@ -409,7 +409,7 @@ export function HindsightSection({
       )}
 
       {recallResults !== null && (
-        <div className="rounded-xl border border-aura-border/40 bg-aura-surface/75 p-3 space-y-2 text-xs text-aura-primary">
+        <div className="rounded-aura-md border border-aura-border/40 bg-aura-surface/75 p-3 space-y-2 text-xs text-aura-primary">
           {recallResults.length === 0 ? (
             <p className="text-aura-text-muted">{t("settings.hindsight.emptyRecall")}</p>
           ) : (

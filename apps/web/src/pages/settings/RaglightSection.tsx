@@ -54,7 +54,7 @@ function Step({
 }) {
   return (
     <div
-      className={`flex flex-col gap-2 rounded-xl border p-3 ${
+      className={`flex flex-col gap-2 rounded-aura-md border p-3 ${
         done
           ? "border-emerald-400/35 bg-emerald-500/10"
           : "border-aura-border/40 bg-aura-canvas/50"
@@ -199,11 +199,11 @@ export function RaglightSection({
   return (
     <section
       aria-label={t("settings.raglight.title")}
-      className="lg:col-span-2 rounded-2xl aura-glass p-5 space-y-4"
+      className="lg:col-span-2 rounded-aura-lg aura-glass p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-          <span className="rounded-lg bg-emerald-500/15 p-1.5">
+          <span className="rounded-aura-sm bg-emerald-500/15 p-1.5">
             <Database className="aura-icon-sm text-emerald-400" />
           </span>
           {t("settings.raglight.title")}
@@ -229,7 +229,7 @@ export function RaglightSection({
             variant="ghost"
             type="button"
             onClick={() => setShowGuide((v) => !v)}
-            className="rounded-lg text-aura-xs"
+            className="rounded-aura-sm text-aura-xs"
           >
             <HelpCircle className="aura-icon-sm" />
             {t("settings.raglight.guideTitle")}
@@ -240,7 +240,7 @@ export function RaglightSection({
       <p className="text-xs text-aura-text-muted">{t("settings.raglight.description")}</p>
 
       {showGuide && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-1.5 text-xs text-aura-primary">
+        <div className="rounded-aura-md border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-1.5 text-xs text-aura-primary">
           <p className="font-semibold text-emerald-400">{t("settings.raglight.guideTitle")}</p>
           <p>{t("settings.raglight.guideStep1")}</p>
           <p>{t("settings.raglight.guideStep2")}</p>
@@ -249,7 +249,7 @@ export function RaglightSection({
       )}
 
       {/* Enable switch */}
-      <div className="flex items-center justify-between gap-4 rounded-xl border border-aura-border/40 bg-aura-surface/70 px-4 py-3">
+      <div className="flex items-center justify-between gap-4 rounded-aura-md border border-aura-border/40 bg-aura-surface/70 px-4 py-3">
         <div>
           <div className="text-sm font-medium text-aura-primary">
             {t("settings.raglight.enableLabel")}
@@ -423,7 +423,7 @@ export function RaglightSection({
       </div>
 
       {/* Visual Folder Picker & Chips */}
-      <div className="rounded-xl border border-aura-border/40 bg-aura-surface/70 p-3.5 space-y-3">
+      <div className="rounded-aura-md border border-aura-border/40 bg-aura-surface/70 p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs font-medium text-aura-primary">
             <FolderOpen className="aura-icon-sm text-emerald-400" />
@@ -435,7 +435,7 @@ export function RaglightSection({
             type="button"
             disabled={isWorking}
             onClick={() => void handlePickFolder()}
-            className="rounded-xl text-xs font-semibold"
+            className="rounded-aura-md text-xs font-semibold"
           >
             <FolderPlus className="aura-icon-sm" />
             {t("settings.raglight.pickFolderButton")}
@@ -449,7 +449,7 @@ export function RaglightSection({
             {folderList.map((folder) => (
               <span
                 key={folder}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-aura-xs text-emerald-300"
+                className="inline-flex items-center gap-1.5 rounded-aura-sm border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-aura-xs text-emerald-300"
               >
                 <span className="truncate max-w-[260px]">{folder}</span>
                 <button
@@ -518,7 +518,7 @@ export function RaglightSection({
                   onClick={() =>
                     void runAction("provision", () => raglightApi.provision())
                   }
-                  className="rounded-xl text-xs font-semibold"
+                  className="rounded-aura-md text-xs font-semibold"
                 >
                   <Wrench className="aura-icon-sm" />
                   {busy === "provision"
@@ -540,7 +540,7 @@ export function RaglightSection({
                   variant="secondary"
                   disabled={isWorking}
                   onClick={() => void runAction("stop", () => raglightApi.stop())}
-                  className="rounded-xl text-xs font-semibold"
+                  className="rounded-aura-md text-xs font-semibold"
                 >
                   <Square className="aura-icon-sm" />
                   {t("settings.raglight.stopButton")}
@@ -556,7 +556,7 @@ export function RaglightSection({
                       : t("settings.raglight.stepNeedsInstall")
                   }
                   onClick={() => void runAction("start", () => raglightApi.start())}
-                  className="rounded-xl text-xs font-semibold"
+                  className="rounded-aura-md text-xs font-semibold"
                 >
                   <Play className="aura-icon-sm" />
                   {busy === "start"
@@ -582,7 +582,7 @@ export function RaglightSection({
                     : t("settings.raglight.stepNeedsRunning")
                 }
                 onClick={() => void runAction("ingest", () => raglightApi.ingest())}
-                className="rounded-xl text-xs font-semibold"
+                className="rounded-aura-md text-xs font-semibold"
               >
                 <FolderSearch className="aura-icon-sm" />
                 {busy === "ingest"
@@ -599,7 +599,7 @@ export function RaglightSection({
             variant="secondary"
             disabled={isWorking}
             onClick={() => void refreshStatus()}
-            className="rounded-xl text-xs font-semibold"
+            className="rounded-aura-md text-xs font-semibold"
           >
             <RefreshCw className="aura-icon-sm" />
             {t("settings.raglight.refreshButton")}
@@ -632,13 +632,13 @@ export function RaglightSection({
       )}
 
       {outputTail && (
-        <pre className="max-h-32 overflow-auto rounded-xl border border-aura-border/40 bg-aura-surface/75 p-3 font-mono text-aura-xs text-aura-secondary">
+        <pre className="max-h-32 overflow-auto rounded-aura-md border border-aura-border/40 bg-aura-surface/75 p-3 font-mono text-aura-xs text-aura-secondary">
           {outputTail}
         </pre>
       )}
 
       {queryResult && (
-        <div className="rounded-xl border border-aura-border/40 bg-aura-surface/75 p-3 space-y-1.5 text-xs text-aura-primary">
+        <div className="rounded-aura-md border border-aura-border/40 bg-aura-surface/75 p-3 space-y-1.5 text-xs text-aura-primary">
           <p className="whitespace-pre-wrap">{queryResult.answer || t("settings.raglight.emptyResult")}</p>
           {queryResult.sources.length > 0 && (
             <p className="text-aura-xs text-aura-text-muted">

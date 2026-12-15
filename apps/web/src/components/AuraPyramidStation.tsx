@@ -5210,7 +5210,7 @@ export function AuraPyramidStation({
           </div>
 
           {galaxySearch.trim().length > 0 && (
-            <div className="mt-1 rounded-xl border border-sky-400/30 bg-slate-950/90 backdrop-blur-xl p-1.5 shadow-2xl space-y-1 max-h-56 overflow-y-auto">
+            <div className="mt-1 rounded-aura-md border border-sky-400/30 bg-slate-950/90 backdrop-blur-xl p-1.5 shadow-2xl space-y-1 max-h-56 overflow-y-auto">
               {galaxySearchResults.length === 0 ? (
                 <div className="px-2.5 py-2 text-aura-xs text-slate-400">
                   {t("hermes.galaxy.searchEmpty")}
@@ -5224,7 +5224,7 @@ export function AuraPyramidStation({
                       setGalaxySearch("");
                       focusNodeIn3d(hit.id);
                     }}
-                    className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-aura-xs text-slate-100 hover:bg-sky-500/20 transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 rounded-aura-sm px-2.5 py-1.5 text-left text-aura-xs text-slate-100 hover:bg-sky-500/20 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-medium truncate">
@@ -5748,7 +5748,7 @@ export function AuraPyramidStation({
           </div>
         ) : (
           <div
-            className={`pointer-events-none flex-wrap items-center gap-2 rounded-xl border border-sky-400/15 bg-slate-950/55 backdrop-blur-md px-3 py-1.5 text-aura-xs text-slate-300/85 ${
+            className={`pointer-events-none flex-wrap items-center gap-2 rounded-aura-md border border-sky-400/15 bg-slate-950/55 backdrop-blur-md px-3 py-1.5 text-aura-xs text-slate-300/85 ${
               hasSideInset ? "hidden xl:flex" : "hidden lg:flex"
             }`}
           >

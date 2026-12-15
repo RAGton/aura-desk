@@ -14,7 +14,7 @@ export function AuraThoughtBlock({ thought, isThinking = false }: AuraThoughtBlo
   const linesCount = thought.split("\n").filter((l) => l.trim().length > 0).length || 1;
 
   return (
-    <div className="mb-2.5 overflow-hidden rounded-xl border border-sky-400/25 bg-slate-950/50 backdrop-blur-md transition-all">
+    <div className="mb-2.5 overflow-hidden rounded-aura-md border border-sky-400/25 bg-slate-950/50 backdrop-blur-md transition-all">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}

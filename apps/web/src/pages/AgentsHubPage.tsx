@@ -843,7 +843,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
       <div
         role="tablist"
         aria-label={t("agentsHub.title")}
-        className="flex flex-wrap items-center gap-2 rounded-2xl aura-glass p-2"
+        className="flex flex-wrap items-center gap-2 rounded-aura-lg aura-glass p-2"
       >
         <Button
           type="button"
@@ -1762,7 +1762,7 @@ export function AgentsHubPage({ activeSessionId }: AgentsHubPageProps) {
           <section aria-labelledby="agents-section-heading" className="space-y-3">
             <h3
               id="agents-section-heading"
-              className="inline-flex items-center gap-2 rounded-xl aura-glass-pill px-3.5 py-2 text-sm font-semibold text-aura-primary"
+              className="inline-flex items-center gap-2 rounded-aura-md aura-glass-pill px-3.5 py-2 text-sm font-semibold text-aura-primary"
             >
               <Cpu className="aura-icon-md text-aura-accent" aria-hidden="true" />
               <span>{t("agentsHub.agentsSection")}</span>

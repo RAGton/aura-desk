@@ -190,7 +190,7 @@ export function PluginsSection() {
       </div>
 
       {/* Install from GitHub / Git Repository */}
-      <div className="rounded-lg border border-border/40 bg-card/50 p-4 space-y-3">
+      <div className="rounded-aura-sm border border-border/40 bg-card/50 p-4 space-y-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
           <GitBranch className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
           {t("settings.plugins.gitTitle")}
@@ -223,7 +223,7 @@ export function PluginsSection() {
 
       {/* Discover Local Plugins */}
       {discoverable.length > 0 && (
-        <div className="rounded-lg border border-border/40 bg-card/50 p-4 space-y-3">
+        <div className="rounded-aura-sm border border-border/40 bg-card/50 p-4 space-y-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {t("settings.plugins.localTitle")}
           </h4>
@@ -276,14 +276,14 @@ export function PluginsSection() {
           {t("settings.plugins.installedTitle")}
         </h4>
         {plugins.length === 0 ? (
-          <div className="text-center p-6 rounded-lg border border-dashed border-border/50 text-muted-foreground">
+          <div className="text-center p-6 rounded-aura-sm border border-dashed border-border/50 text-muted-foreground">
             {t("settings.plugins.empty")}
           </div>
         ) : (
           plugins.map((plugin) => (
             <div
               key={plugin.id}
-              className="rounded-lg border border-border/40 bg-card/30 p-4 space-y-4"
+              className="rounded-aura-sm border border-border/40 bg-card/30 p-4 space-y-4"
             >
               <div className="flex items-start justify-between">
                 <div>
@@ -460,7 +460,7 @@ export function PluginsSection() {
       </div>
 
       {/* Audit Log */}
-      <div className="rounded-lg border border-border/40 bg-card/30 p-4 space-y-3">
+      <div className="rounded-aura-sm border border-border/40 bg-card/30 p-4 space-y-3">
         <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
           <Eye className="w-4 h-4 text-purple-400" aria-hidden="true" />
           {t("settings.plugins.auditTitle")}

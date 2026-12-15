@@ -1969,7 +1969,7 @@ export function AuraChatPanel({
             </button>
 
             {statusMenuOpen && (
-              <div className="absolute bottom-9 left-0 z-50 w-72 rounded-xl border border-sky-400/25 bg-slate-950/95 backdrop-blur-xl shadow-2xl p-2.5 flex flex-col gap-2">
+              <div className="absolute bottom-9 left-0 z-50 w-72 rounded-aura-md border border-sky-400/25 bg-slate-950/95 backdrop-blur-xl shadow-2xl p-2.5 flex flex-col gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -1980,7 +1980,7 @@ export function AuraChatPanel({
                     setStatusMenuOpen(false);
                     void handleNewSession();
                   }}
-                  className="h-7 w-full justify-start rounded-lg border border-sky-400/30 bg-slate-900/60 px-2.5 text-aura-xs text-sky-200 hover:bg-sky-500/15"
+                  className="h-7 w-full justify-start rounded-aura-sm border border-sky-400/30 bg-slate-900/60 px-2.5 text-aura-xs text-sky-200 hover:bg-sky-500/15"
                 >
                   <Plus className="aura-icon-xs" aria-hidden="true" />
                   {t("hermes.newSession")}
@@ -1994,7 +1994,7 @@ export function AuraChatPanel({
                       setStatusMenuOpen(false);
                       onOpenSessions?.();
                     }}
-                    className="inline-flex w-full items-center gap-1.5 rounded-lg border border-sky-400/20 bg-slate-900/50 px-2.5 py-1.5 text-aura-xs text-sky-200 hover:border-sky-400/50 cursor-pointer"
+                    className="inline-flex w-full items-center gap-1.5 rounded-aura-sm border border-sky-400/20 bg-slate-900/50 px-2.5 py-1.5 text-aura-xs text-sky-200 hover:border-sky-400/50 cursor-pointer"
                   >
                     <Layers className="aura-icon-xs text-sky-400" aria-hidden="true" />
                     <span>{t("hermes.contextPill", { pct: contextInspection.usagePct })}</span>
@@ -2004,7 +2004,7 @@ export function AuraChatPanel({
                 {aiStatus && (
                   <Badge
                     variant={aiStatus.ready ? "info" : "warning"}
-                    className="w-full justify-start rounded-lg bg-slate-900/50 px-2 py-1 text-aura-xs"
+                    className="w-full justify-start rounded-aura-sm bg-slate-900/50 px-2 py-1 text-aura-xs"
                   >
                     <Sparkles className="aura-icon-xs" aria-hidden="true" />
                     {t("hermes.providerBadge", {
@@ -2016,7 +2016,7 @@ export function AuraChatPanel({
 
                 <Badge
                   variant={status.available ? "success" : "neutral"}
-                  className="w-full justify-start rounded-lg bg-slate-900/50 px-2 py-1 text-aura-xs"
+                  className="w-full justify-start rounded-aura-sm bg-slate-900/50 px-2 py-1 text-aura-xs"
                 >
                   <Terminal className="aura-icon-xs" aria-hidden="true" />
                   {status.available
@@ -2025,7 +2025,7 @@ export function AuraChatPanel({
                 </Badge>
 
                 {status.available && (
-                  <label className="inline-flex w-full items-center gap-2 rounded-lg border border-sky-400/15 bg-slate-900/50 px-2.5 py-1.5 text-aura-xs text-slate-200 cursor-pointer">
+                  <label className="inline-flex w-full items-center gap-2 rounded-aura-sm border border-sky-400/15 bg-slate-900/50 px-2.5 py-1.5 text-aura-xs text-slate-200 cursor-pointer">
                     <Switch
                       checked={useCli}
                       onCheckedChange={setUseCli}
@@ -2042,7 +2042,7 @@ export function AuraChatPanel({
                     variant="ghost"
                     aria-expanded={showTranscript}
                     onClick={() => setShowTranscript((v) => !v)}
-                    className="h-7 w-full justify-start rounded-lg border border-sky-400/20 bg-slate-900/50 px-2.5 text-aura-xs text-sky-200 hover:bg-sky-500/15"
+                    className="h-7 w-full justify-start rounded-aura-sm border border-sky-400/20 bg-slate-900/50 px-2.5 text-aura-xs text-sky-200 hover:bg-sky-500/15"
                   >
                     <MessageSquare className="aura-icon-xs" aria-hidden="true" />
                     {t("hermes.voice.toggleTranscript", { count: messages.length })}
@@ -2061,14 +2061,14 @@ export function AuraChatPanel({
           chatLayout.dock === "center"
             ? showTranscript
               ? `absolute inset-x-0 bottom-0 h-[62%] lg:inset-y-0 lg:h-full left-1/2 -translate-x-1/2 z-30 rounded-none border-t lg:border-t-0 border-x ${transparency.border} ${transparency.container}`
-              : `absolute inset-x-0 bottom-0 h-auto lg:bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-none lg:rounded-2xl border-t border-x lg:border ${transparency.border} ${transparency.container}`
+              : `absolute inset-x-0 bottom-0 h-auto lg:bottom-4 left-1/2 -translate-x-1/2 z-30 rounded-none lg:rounded-aura-lg border-t border-x lg:border ${transparency.border} ${transparency.container}`
             : showTranscript
               ? `relative z-20 flex-1 min-h-0 border-t lg:border-t-0 lg:absolute lg:inset-y-0 lg:h-full lg:flex-none lg:z-30 ${
                   chatLayout.dock === "left"
                     ? "lg:left-0 lg:right-auto lg:border-r"
                     : "lg:right-0 lg:left-auto lg:border-l"
                 } ${transparency.border} ${transparency.container}`
-              : `relative z-20 flex-none h-auto border-t lg:absolute lg:top-auto lg:bottom-4 lg:z-30 lg:rounded-2xl lg:border ${
+              : `relative z-20 flex-none h-auto border-t lg:absolute lg:top-auto lg:bottom-4 lg:z-30 lg:rounded-aura-lg lg:border ${
                   chatLayout.dock === "left"
                     ? "lg:left-4 lg:right-auto"
                     : "lg:right-4 lg:left-auto"
@@ -2124,7 +2124,7 @@ export function AuraChatPanel({
               aria-pressed={sidebarVisible}
               aria-label={t("hermes.sidebar.toggle")}
               title={t("hermes.sidebar.toggle")}
-              className={`h-7 w-7 p-0 shrink-0 rounded-lg ${
+              className={`h-7 w-7 p-0 shrink-0 rounded-aura-sm ${
                 sidebarVisible
                   ? "bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40"
                   : !compactHeader
@@ -2264,7 +2264,7 @@ export function AuraChatPanel({
           {layoutMenuOpen && (
             <div
               data-testid="aura-layout-popover"
-              className={`absolute z-50 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-sky-400/25 bg-slate-950/95 backdrop-blur-xl shadow-2xl p-2.5 flex flex-col gap-3 ${
+              className={`absolute z-50 w-56 max-w-[calc(100vw-2rem)] rounded-aura-md border border-sky-400/25 bg-slate-950/95 backdrop-blur-xl shadow-2xl p-2.5 flex flex-col gap-3 ${
                 showTranscript ? "top-11" : "bottom-11"
               } ${chatLayout.dock === "left" ? "left-2" : "right-2"}`}
             >
@@ -2283,7 +2283,7 @@ export function AuraChatPanel({
                         setLayoutMenuOpen(false);
                       }}
                       aria-pressed={chatLayout.dock === dock}
-                      className={`rounded-lg px-2 py-1.5 text-aura-xs transition-colors ${
+                      className={`rounded-aura-sm px-2 py-1.5 text-aura-xs transition-colors ${
                         chatLayout.dock === dock
                           ? "bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/40"
                           : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
@@ -2310,7 +2310,7 @@ export function AuraChatPanel({
                         setLayoutMenuOpen(false);
                       }}
                       aria-pressed={chatLayout.transparency === level}
-                      className={`rounded-lg px-2 py-1.5 text-aura-xs transition-colors ${
+                      className={`rounded-aura-sm px-2 py-1.5 text-aura-xs transition-colors ${
                         chatLayout.transparency === level
                           ? "bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/40"
                           : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
@@ -2337,7 +2337,7 @@ export function AuraChatPanel({
                         setLayoutMenuOpen(false);
                       }}
                       aria-pressed={chatLayout.size === size}
-                      className={`rounded-lg px-2 py-1.5 text-aura-xs transition-colors ${
+                      className={`rounded-aura-sm px-2 py-1.5 text-aura-xs transition-colors ${
                         chatLayout.size === size
                           ? "bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/40"
                           : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
@@ -2468,7 +2468,7 @@ export function AuraChatPanel({
                       }`}
                     >
                       <div
-                        className={`rounded-2xl px-3.5 py-2.5 text-aura-sm leading-relaxed break-words ${
+                        className={`rounded-aura-lg px-3.5 py-2.5 text-aura-sm leading-relaxed break-words ${
                           isUser
                             ? "rounded-tr-md border border-sky-400/30 bg-sky-500/15 text-slate-50 shadow-sm shadow-sky-950/20"
                             : "rounded-tl-md border border-sky-400/15 bg-slate-900/70 text-slate-100 shadow-sm shadow-slate-950/30"
@@ -2500,7 +2500,7 @@ export function AuraChatPanel({
                                 rows={Math.min(8, editingText.split("\n").length + 1)}
                                 autoFocus
                                 aria-label={t("hermes.editMessage")}
-                                className="w-full resize-y rounded-xl border border-sky-400/40 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400/60"
+                                className="w-full resize-y rounded-aura-md border border-sky-400/40 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400/60"
                               />
                               <div className="flex items-center justify-end gap-2">
                                 <Button
@@ -2731,7 +2731,7 @@ export function AuraChatPanel({
           {errorMsg && (
             <div
               role="alert"
-              className="flex items-center justify-between gap-3 rounded-xl border border-rose-400/40 bg-slate-950/85 px-3 py-2 text-aura-xs text-rose-300"
+              className="flex items-center justify-between gap-3 rounded-aura-md border border-rose-400/40 bg-slate-950/85 px-3 py-2 text-aura-xs text-rose-300"
             >
               <span className="min-w-0 break-words">{errorMsg}</span>
               {/* An error the reader can act on, not just a notice. */}
@@ -2765,7 +2765,7 @@ export function AuraChatPanel({
           {/* Input Capsule (2-tier layout) */}
           <form
             onSubmit={handleSubmit}
-            className={`rounded-2xl border ${transparency.input} p-2 space-y-2 transition-colors focus-within:border-sky-400/60 ${
+            className={`rounded-aura-lg border ${transparency.input} p-2 space-y-2 transition-colors focus-within:border-sky-400/60 ${
               transcribing || liveMode
                 ? "border-sky-400/70 shadow-[0_0_0_1px_rgba(56,189,248,0.2)]"
                 : "border-sky-400/30"
@@ -2817,8 +2817,8 @@ export function AuraChatPanel({
                   onClick={() => void toggleLiveMode()}
                   className={
                     liveMode || liveConnecting
-                      ? "rounded-lg h-7 px-2.5 shrink-0"
-                      : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                      ? "rounded-aura-sm h-7 px-2.5 shrink-0"
+                      : "relative rounded-aura-sm h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                   }
                 >
                   {liveConnecting ? (
@@ -2847,7 +2847,7 @@ export function AuraChatPanel({
                 {/* Tone reading of the last utterance (prosody + emotion model). */}
                 {liveTone && (
                   <span
-                    className="hidden shrink-0 items-center gap-1 rounded-xl border border-sky-400/25 bg-sky-500/10 px-2 py-1 text-aura-2xs text-sky-200 sm:inline-flex"
+                    className="hidden shrink-0 items-center gap-1 rounded-aura-md border border-sky-400/25 bg-sky-500/10 px-2 py-1 text-aura-2xs text-sky-200 sm:inline-flex"
                     title={`${t("hermes.toneTooltip")}: ${liveTone.meanPitchHz.toFixed(0)} Hz · ${liveTone.speechRate.toFixed(1)} syll/s · ${liveTone.meanLoudnessDb.toFixed(1)} dB`}
                   >
                     <Activity className="aura-icon-xs" aria-hidden="true" />
@@ -2891,8 +2891,8 @@ export function AuraChatPanel({
                       onClick={() => void handleTranscribeOrVoiceClick()}
                       className={
                         micActive
-                          ? "rounded-lg h-7 px-2.5 shrink-0"
-                          : "relative rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                          ? "rounded-aura-sm h-7 px-2.5 shrink-0"
+                          : "relative rounded-aura-sm h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                       }
                     >
                       {isWavFallbackRecording ? (
@@ -2941,8 +2941,8 @@ export function AuraChatPanel({
                   onClick={toggleAutoSpeak}
                   className={
                     voiceSettings.autoSpeak
-                      ? "rounded-lg h-7 px-2 bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40 shrink-0"
-                      : "rounded-lg h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0"
+                      ? "rounded-aura-sm h-7 px-2 bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40 shrink-0"
+                      : "rounded-aura-sm h-7 w-7 p-0 text-slate-400 hover:text-sky-200 hover:bg-slate-800/70 shrink-0"
                   }
                 >
                   {voiceSettings.autoSpeak ? (
@@ -2964,7 +2964,7 @@ export function AuraChatPanel({
                     onClick={stopSpeechSynthesis}
                     aria-label={t("hermes.stopSpeaking")}
                     title={t("hermes.stopSpeaking")}
-                    className="rounded-lg h-7 px-2 shrink-0"
+                    className="rounded-aura-sm h-7 px-2 shrink-0"
                   >
                     <Square className="aura-icon-xs" aria-hidden="true" />
                     <span className="text-aura-xs">{t("hermes.stopSpeaking")}</span>
@@ -2980,7 +2980,7 @@ export function AuraChatPanel({
                   size="sm"
                   variant="danger"
                   onClick={() => void stopGeneration()}
-                  className="rounded-xl h-8 px-3 shrink-0"
+                  className="rounded-aura-md h-8 px-3 shrink-0"
                   aria-label={t("hermes.stopGenerating")}
                   title={t("hermes.stopGenerating")}
                 >
@@ -2992,7 +2992,7 @@ export function AuraChatPanel({
                   type="submit"
                   size="sm"
                   disabled={!prompt.trim()}
-                  className="rounded-xl h-8 px-3.5 shrink-0"
+                  className="rounded-aura-md h-8 px-3.5 shrink-0"
                 >
                   <Send className="aura-icon-xs" aria-hidden="true" />
                   <span className="text-aura-xs">{t("hermes.sendButton")}</span>

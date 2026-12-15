@@ -95,7 +95,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
               variant="secondary"
               disabled={!report}
               onClick={exportCsv}
-              className="rounded-xl text-xs font-semibold"
+              className="rounded-aura-md text-xs font-semibold"
             >
               <Download className="aura-icon-sm" />
               {t("reports.exportCsv")}
@@ -105,7 +105,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
               variant="secondary"
               disabled={!report}
               onClick={exportJson}
-              className="rounded-xl text-xs font-semibold"
+              className="rounded-aura-md text-xs font-semibold"
             >
               <Download className="aura-icon-sm" />
               {t("reports.exportJson")}
@@ -167,7 +167,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
             return (
               <div
                 key={card.key}
-                className={`rounded-2xl aura-glass aura-card-interactive ${card.accentClass} p-5 space-y-3`}
+                className={`rounded-aura-lg aura-glass aura-card-interactive ${card.accentClass} p-5 space-y-3`}
               >
                 <Skeleton lines={4} className="h-24" />
               </div>
@@ -176,7 +176,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
           return (
             <div
               key={card.key}
-              className={`rounded-2xl aura-glass aura-card-interactive ${card.accentClass} p-5 space-y-3`}
+              className={`rounded-aura-lg aura-glass aura-card-interactive ${card.accentClass} p-5 space-y-3`}
             >
               <div className="flex items-center justify-between min-h-[24px]">
                 <span className={`text-xs font-bold uppercase tracking-wider ${card.titleColor}`}>
@@ -189,7 +189,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
+                <div className="flex flex-col justify-between min-h-[76px] rounded-aura-md aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-sky-500/15 p-1 shrink-0">
                       <Flame className="aura-icon-xs text-sky-400" />
@@ -200,7 +200,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                     {card.focusMin}m
                   </div>
                 </div>
-                <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
+                <div className="flex flex-col justify-between min-h-[76px] rounded-aura-md aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-indigo-500/15 p-1 shrink-0">
                       <Timer className="aura-icon-xs text-indigo-400" />
@@ -211,7 +211,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                     {card.breakMin}m
                   </div>
                 </div>
-                <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
+                <div className="flex flex-col justify-between min-h-[76px] rounded-aura-md aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-emerald-500/15 p-1 shrink-0">
                       <Droplets className="aura-icon-xs text-emerald-400" />
@@ -222,7 +222,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                     {card.waterCount}
                   </div>
                 </div>
-                <div className="flex flex-col justify-between min-h-[76px] rounded-xl aura-glass-pill p-2.5">
+                <div className="flex flex-col justify-between min-h-[76px] rounded-aura-md aura-glass-pill p-2.5">
                   <div className="text-aura-text-muted flex items-center gap-1.5">
                     <span className="rounded-md bg-amber-500/15 p-1 shrink-0">
                       <CheckCircle2 className="aura-icon-xs text-amber-400" />
@@ -234,7 +234,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
                   </div>
                 </div>
               </div>
-              <div className="space-y-1.5 rounded-xl aura-glass-pill px-3 py-2 text-xs">
+              <div className="space-y-1.5 rounded-aura-md aura-glass-pill px-3 py-2 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">{t("reports.pomodorosLabel")}</span>
                   <span className="font-bold text-sky-300 tabular-nums">{card.pomodoros}</span>
@@ -258,7 +258,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
       </div>
 
       {/* 14-Day Focus, Break, Hydration & Tasks Chart */}
-      <div className="rounded-2xl aura-glass p-5 space-y-4">
+      <div className="rounded-aura-lg aura-glass p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-slate-100">
             {t("reports.dailyChartTitle")}
@@ -296,7 +296,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
         ) : (
           <div className="space-y-3">
             {allDaysZero && (
-              <div className="rounded-xl border border-aura-border/30 bg-aura-surface/40 px-3.5 py-2 text-xs text-aura-text-muted">
+              <div className="rounded-aura-md border border-aura-border/30 bg-aura-surface/40 px-3.5 py-2 text-xs text-aura-text-muted">
                 {t("reports.emptyHint")}
               </div>
             )}
@@ -395,7 +395,7 @@ export function ReportsPage({ initialReport = null }: ReportsPageProps) {
         )}
 
         {days.length > 0 && (
-          <details className="rounded-xl border border-aura-border/25 bg-aura-surface/35 px-3.5 py-2 text-xs">
+          <details className="rounded-aura-md border border-aura-border/25 bg-aura-surface/35 px-3.5 py-2 text-xs">
             <summary className="cursor-pointer font-medium text-aura-secondary select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aura-focus rounded">
               {t("reports.tableCaption")}
             </summary>
