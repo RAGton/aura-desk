@@ -124,6 +124,7 @@ pub async fn agents_run_with_model(
     let db = db_from(&state);
     let nexora = std::sync::Arc::clone(&state.nexora);
     tauri::async_runtime::spawn_blocking(move || {
+        let ipc_started = std::time::Instant::now();
         let resolved_root = workspace_root
             .as_deref()
             .map(str::trim)
@@ -139,6 +140,7 @@ pub async fn agents_run_with_model(
         )
         .map_err(|e| format!("agents_run_with_model auth: {e}"))?;
 
+        let resolve_start = std::time::Instant::now();
         let secret_store = auradesk_core::infrastructure::secret_store::SecretStore::default();
         let resolved_provider = ProviderRuntimeResolver::resolve(
             &db,
@@ -148,6 +150,7 @@ pub async fn agents_run_with_model(
             model.as_deref(),
         )
         .map_err(|e| format!("agents_run_with_model provider ({:?}): {}", e.kind, e.message))?;
+        let provider_resolve_ms = resolve_start.elapsed().as_millis() as u64;
         let model_name = resolved_provider.model.clone();
         let provider_kind = resolved_provider.kind.clone();
         let provider = resolved_provider.provider;
@@ -216,7 +219,7 @@ pub async fn agents_run_with_model(
         );
         let system_prompt = ContextEngineService::new(&db).resolve_system_prompt();
 
-        let summary = agent
+        let mut summary = agent
             .run_with_model_context(
                 provider.as_ref(),
                 &tool_runtime,
@@ -229,6 +232,7 @@ pub async fn agents_run_with_model(
             )
             .map_err(|e| format!("agents_run_with_model: {e}"))?;
 
+        let persist_chat_start = std::time::Instant::now();
         if let Some(sid) = chat_sid.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             let chat = ChatService::new(&db);
             let _ = chat.append(NewChatMessage {
@@ -251,6 +255,24 @@ pub async fn agents_run_with_model(
                     reasoning_content: None,
                 });
             }
+        }
+        let persist_chat_ms = persist_chat_start.elapsed().as_millis() as u64;
+        if let Some(ref mut metrics) = summary.metrics {
+            metrics.provider_resolve_time_ms = provider_resolve_ms;
+            metrics.persistence_time_ms = metrics.persistence_time_ms.saturating_add(persist_chat_ms);
+            metrics.total_execution_time_ms = ipc_started.elapsed().as_millis() as u64;
+            crate::logging::log_info(format!(
+                "agents_run_with_model metrics: run_id={} status={} total_ms={} resolve_ms={} ctx_ms={} mem_ms={} provider_ms={} tool_ms={} persist_ms={}",
+                summary.run_id,
+                summary.status.as_str(),
+                metrics.total_execution_time_ms,
+                metrics.provider_resolve_time_ms,
+                metrics.context_build_time_ms,
+                metrics.memory_retrieval_time_ms,
+                metrics.provider_latency_ms,
+                metrics.tool_execution_time_ms,
+                metrics.persistence_time_ms,
+            ));
         }
 
         Ok(summary)

@@ -620,6 +620,31 @@ impl CancellationHandle {
     }
 }
 
+/// Structured per-stage timing telemetry for an agent execution (milliseconds, no private content).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentExecutionMetrics {
+    /// Time spent assembling ContextEngine layers (ms).
+    pub context_build_time_ms: u64,
+    /// Time spent querying NEXORA / MemoryPort (ms).
+    pub memory_retrieval_time_ms: u64,
+    /// Time spent resolving the active/session provider and credentials (ms).
+    pub provider_resolve_time_ms: u64,
+    /// Cumulative HTTP latency spent waiting for `ModelProvider::generate` (ms).
+    pub provider_latency_ms: u64,
+    /// Cumulative time spent executing tools via `ToolRuntimeService` (ms).
+    pub tool_execution_time_ms: u64,
+    /// Time spent persisting run state and chat messages to SQLite (ms).
+    pub persistence_time_ms: u64,
+    /// Time to first streamed token (ms), `None` when using non-streaming `ModelProvider::generate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_to_first_token_ms: Option<u64>,
+    /// Elapsed time until the first assistant response arrived from the model (ms).
+    pub time_to_first_response_ms: u64,
+    /// Total end-to-end execution duration (ms).
+    pub total_execution_time_ms: u64,
+}
+
 /// High-level summary returned upon completion of an agent run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -632,4 +657,10 @@ pub struct AgentExecutionSummary {
     pub final_result: Option<Value>,
     pub error: Option<String>,
     pub events_count: usize,
+    /// Pending tool approvals awaiting operator decision when `status == AwaitingApproval`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_approvals: Vec<PendingToolApproval>,
+    /// Structured per-stage latency telemetry (when captured).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<AgentExecutionMetrics>,
 }

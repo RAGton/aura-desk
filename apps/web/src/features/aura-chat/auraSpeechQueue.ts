@@ -146,6 +146,8 @@ export class AuraSpeechQueue {
   private buffer = "";
   private pending: string[] = [];
   private drainPromise: Promise<void> | null = null;
+  private abortController: AbortController | null = null;
+  private generation = 0;
   private stopped = false;
   private state: AuraSpeechQueueState = "idle";
 
@@ -154,6 +156,9 @@ export class AuraSpeechQueue {
       if (!this.drainPromise && this.pending.length === 0 && !this.options.player.isPlaying) {
         this.setState("idle");
       }
+    });
+    this.options.player.setOnError?.((error) => {
+      this.options.onError?.(error);
     });
   }
 
@@ -198,8 +203,11 @@ export class AuraSpeechQueue {
   /** Drops everything pending and stops playback. */
   stop(): void {
     this.stopped = true;
+    this.generation += 1;
     this.buffer = "";
     this.pending = [];
+    this.abortController?.abort();
+    this.abortController = null;
     this.options.player.stop();
     this.setState("idle");
   }
@@ -207,8 +215,11 @@ export class AuraSpeechQueue {
   /** Resets the queue so it can be reused for the next reply. */
   reset(): void {
     this.stopped = false;
+    this.generation += 1;
     this.buffer = "";
     this.pending = [];
+    this.abortController?.abort();
+    this.abortController = null;
     this.options.player.reset();
     this.setState("idle");
   }
@@ -217,6 +228,10 @@ export class AuraSpeechQueue {
     if (this.drainPromise) return this.drainPromise;
     this.drainPromise = this.runDrain().finally(() => {
       this.drainPromise = null;
+      if (!this.stopped && this.pending.length > 0) {
+        void this.drain();
+        return;
+      }
       if (this.pending.length === 0 && !this.options.player.isPlaying) {
         this.setState("idle");
       }
@@ -225,11 +240,14 @@ export class AuraSpeechQueue {
   }
 
   private async runDrain(): Promise<void> {
+    const myGen = this.generation;
     await this.options.player.resume?.();
-    while (this.pending.length > 0 && !this.stopped) {
+    while (this.pending.length > 0 && !this.stopped && myGen === this.generation) {
       const sentence = this.pending.shift();
       if (!sentence) continue;
       this.setState("speaking");
+      const controller = new AbortController();
+      this.abortController = controller;
       try {
         await synthesizeAuraPcm(
           sentence,
@@ -238,14 +256,28 @@ export class AuraSpeechQueue {
             speed: this.options.speed,
             langCode: this.options.langCode,
             baseUrl: this.options.baseUrl,
+            signal: controller.signal,
           },
-          (chunk) => this.options.player.play(chunk)
+          (chunk) => {
+            if (!this.stopped && myGen === this.generation) {
+              this.options.player.play(chunk);
+            }
+          }
         );
       } catch (error) {
-        this.options.onError?.(
-          error instanceof Error ? error : new Error(String(error))
-        );
+        const isAbort =
+          controller.signal.aborted ||
+          (error instanceof DOMException && error.name === "AbortError") ||
+          (error instanceof Error && error.name === "AbortError");
+        if (!isAbort) {
+          this.options.onError?.(
+            error instanceof Error ? error : new Error(String(error))
+          );
+        }
       } finally {
+        if (this.abortController === controller) {
+          this.abortController = null;
+        }
         this.options.player.resetStreamAlignment?.();
       }
     }

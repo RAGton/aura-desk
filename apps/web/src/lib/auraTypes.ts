@@ -694,6 +694,28 @@ export interface AgentsOverview {
   mcpPlugins?: McpPluginRecord[];
 }
 
+export interface PendingToolApprovalSummary {
+  toolCallId: string;
+  toolName: string;
+  args: unknown;
+  argsHash: string;
+  risk: string;
+  reason: string;
+  approved: boolean;
+}
+
+export interface AgentExecutionMetrics {
+  contextBuildTimeMs: number;
+  memoryRetrievalTimeMs: number;
+  providerResolveTimeMs: number;
+  providerLatencyMs: number;
+  toolExecutionTimeMs: number;
+  persistenceTimeMs: number;
+  timeToFirstTokenMs?: number | null;
+  timeToFirstResponseMs: number;
+  totalExecutionTimeMs: number;
+}
+
 export interface AgentExecutionSummary {
   runId: string;
   status: string;
@@ -703,6 +725,8 @@ export interface AgentExecutionSummary {
   finalResult?: unknown;
   error?: string | null;
   eventsCount: number;
+  pendingApprovals?: PendingToolApprovalSummary[];
+  metrics?: AgentExecutionMetrics | null;
 }
 
 /** A persisted audit entry of the agent runtime. */

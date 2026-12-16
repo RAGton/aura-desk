@@ -242,4 +242,34 @@ describe("AuraAudioPlayer", () => {
     player.dispose();
     expect(player.getAmplitude()).toBe(0);
   });
+
+  it("reports diagnostic error via onError when AudioContext stays suspended on resume()", async () => {
+    class BlockedAudioContext {
+      currentTime = 0;
+      sampleRate = 24000;
+      state: AudioContextState = "suspended";
+      destination = {};
+      resume = vi.fn().mockRejectedValue(new Error("Autoplay blocked by WebKitGTK"));
+      close = vi.fn().mockResolvedValue(undefined);
+      createGain() {
+        return { connect: vi.fn() };
+      }
+      createBuffer(_ch: number, length: number, rate: number) {
+        return { duration: length / rate, copyToChannel: vi.fn() };
+      }
+      createBufferSource() {
+        return { buffer: null, connect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: null };
+      }
+    }
+
+    vi.stubGlobal("AudioContext", BlockedAudioContext);
+    const errors: Error[] = [];
+    const player = new AuraAudioPlayer();
+    player.setOnError((err) => errors.push(err));
+
+    const ok = await player.resume();
+    expect(ok).toBe(false);
+    expect(errors.length).toBe(1);
+    expect(errors[0].message).toContain("Autoplay blocked");
+  });
 });

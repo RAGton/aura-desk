@@ -238,6 +238,8 @@ export interface AuraSynthesisOptions {
   langCode?: string;
   /** Base URL override. */
   baseUrl?: string;
+  /** Optional abort signal to cancel an in-flight synthesis stream. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -269,6 +271,7 @@ export async function synthesizeAuraPcm(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: options.signal,
   });
 
   if (!res.ok) {

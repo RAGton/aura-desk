@@ -38,8 +38,37 @@ export function isLegacyChatShortcut(prompt: string): boolean {
   return LEGACY_SHORTCUT_PREFIXES.some((prefix) => lower.startsWith(prefix));
 }
 
+export interface PendingApprovalInfo {
+  runId: string;
+  toolCallId: string;
+  toolName: string;
+  risk: string;
+  reason: string;
+}
+
+/**
+ * Extract actionable pending tool approval details from an `AgentExecutionSummary`.
+ */
+export function extractPendingApproval(
+  summary: AgentExecutionSummary
+): PendingApprovalInfo | null {
+  if (summary.status !== "awaiting_approval") return null;
+  const first = summary.pendingApprovals?.[0];
+  if (!first) return null;
+  return {
+    runId: summary.runId,
+    toolCallId: first.toolCallId,
+    toolName: first.toolName,
+    risk: first.risk,
+    reason: first.reason,
+  };
+}
+
 /**
  * Extract readable assistant text from an `AgentExecutionSummary`.
+ *
+ * Never surfaces raw internal status strings such as
+ * `"Agent execution finished (awaiting_approval)."` as a conversational reply.
  */
 export function extractAgentSummaryReply(summary: AgentExecutionSummary): string {
   const res = summary.finalResult;
@@ -58,7 +87,13 @@ export function extractAgentSummaryReply(summary: AgentExecutionSummary): string
   if (summary.error && summary.error.trim()) {
     return summary.error.trim();
   }
-  return summary.status ? `Agent execution finished (${summary.status}).` : "";
+  if (summary.status === "awaiting_approval") {
+    return "";
+  }
+  if (summary.status === "cancelled") {
+    return "Execução interrompida pelo usuário.";
+  }
+  return "";
 }
 
 /**

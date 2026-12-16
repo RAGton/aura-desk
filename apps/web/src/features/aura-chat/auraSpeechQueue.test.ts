@@ -160,4 +160,47 @@ describe("AuraSpeechQueue", () => {
     expect(queue.isSpeaking).toBe(false);
     expect(states[states.length - 1]).toBe("idle");
   });
+
+  it("aborts in-flight synthesis on stop() and immediately plays new speech after reset() + push() (replay)", async () => {
+    const player = createPlayerStub();
+    let capturedSignal: AbortSignal | undefined;
+    let resolveFirst: ((bytes: number) => void) | null = null;
+    let callCount = 0;
+
+    synthesizeMock.mockImplementation(
+      async (
+        _text: string,
+        _opts: unknown,
+        onChunk?: (c: Uint8Array) => void
+      ) => {
+        callCount += 1;
+        if (callCount === 1) {
+          capturedSignal = (_opts as { signal?: AbortSignal } | undefined)?.signal;
+          return new Promise<number>((resolve) => {
+            resolveFirst = resolve;
+          });
+        }
+        onChunk?.(new Uint8Array([0x01, 0x02, 0x03, 0x04]));
+        return 4;
+      }
+    );
+
+    const queue = new AuraSpeechQueue({ voice: "pf_dora", speed: 1, player });
+    queue.push("Primeira fala longa.");
+    await Promise.resolve();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // User clicks stop/replay while first synthesis is still in flight
+    queue.stop();
+    expect(capturedSignal?.aborted).toBe(true);
+    queue.reset();
+    queue.push("Segunda fala de replay.");
+
+    // Unblock first promise after abort; queue must still drain the replay sentence
+    (resolveFirst as ((bytes: number) => void) | null)?.(0);
+    await queue.flush();
+
+    expect(callCount).toBe(2);
+    expect(player.played).toHaveLength(1);
+  });
 });

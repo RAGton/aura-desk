@@ -76,9 +76,11 @@ import {
 } from "./AuraModelSelector";
 import {
   extractAgentSummaryReply,
+  extractPendingApproval,
   formatSessionExecutionError,
   isBoundSession,
   isLegacyChatShortcut,
+  type PendingApprovalInfo,
 } from "./sessionExecution";
 import { encodePcm16Wav, encodePcm16WavBase64 } from "../../lib/wav";
 import { AuraMarkdownView } from "./AuraMarkdownView";
@@ -374,6 +376,8 @@ export function AuraChatPanel({
 
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<PendingApprovalInfo | null>(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
 
   // Voice capture, Web Speech API & Live Conversation state/refs
   const [recording, setRecording] = useState(false);
@@ -657,7 +661,11 @@ export function AuraChatPanel({
         return;
       }
 
-      speakAuraUtterance(
+      if (liveModeRef.current || voiceSettings.autoSpeak) {
+        void voicePlayerRef.current?.resume();
+      }
+
+      const started = speakAuraUtterance(
         answer,
         voiceSettings,
         () => {
@@ -671,8 +679,19 @@ export function AuraChatPanel({
         },
         speechLang
       );
+      if (!started && mountedRef.current) {
+        setErrorMsg(
+          voiceSettings.engine === "neural" && !voiceServiceReady
+            ? t("hermes.voice.serviceUnavailable", {
+                defaultValue: "Serviço de voz da Aura indisponível e SpeechSynthesis ausente neste ambiente.",
+              })
+            : t("hermes.voice.playbackUnavailable", {
+                defaultValue: "Reprodução de áudio indisponível neste ambiente.",
+              })
+        );
+      }
     },
-    [ensureSpeechQueue, speechLang, voiceSettings]
+    [ensureSpeechQueue, speechLang, t, voiceServiceReady, voiceSettings]
   );
 
   const handleSpeakMessage = useCallback(
@@ -686,6 +705,8 @@ export function AuraChatPanel({
       const answer = parsed.answer || parsed.thought || "";
       if (!answer.trim()) return;
 
+      // Unlock AudioContext synchronously inside user gesture before resetting queue.
+      void voicePlayerRef.current?.resume();
       stopSpeechSynthesis();
       setSpeakingMsgId(msgId ?? null);
 
@@ -698,7 +719,7 @@ export function AuraChatPanel({
         return;
       }
 
-      speakAuraUtterance(
+      const started = speakAuraUtterance(
         answer,
         voiceSettings,
         () => {
@@ -718,6 +739,18 @@ export function AuraChatPanel({
         },
         speechLang
       );
+      if (!started && mountedRef.current) {
+        setSpeakingMsgId(null);
+        setErrorMsg(
+          voiceSettings.engine === "neural" && !voiceServiceReady
+            ? t("hermes.voice.serviceUnavailable", {
+                defaultValue: "Serviço de voz da Aura indisponível e SpeechSynthesis ausente neste ambiente.",
+              })
+            : t("hermes.voice.playbackUnavailable", {
+                defaultValue: "Reprodução de áudio indisponível neste ambiente.",
+              })
+        );
+      }
     },
     [
       ensureSpeechQueue,
@@ -725,6 +758,8 @@ export function AuraChatPanel({
       speakingMsgId,
       speechLang,
       stopSpeechSynthesis,
+      t,
+      voiceServiceReady,
       voiceSettings,
     ]
   );
@@ -747,10 +782,11 @@ export function AuraChatPanel({
     if (loadedSessionRef.current !== activeSessionId) {
       loadedSessionRef.current = activeSessionId;
       historyLoadedRef.current = false;
+      stopSpeechSynthesis();
       setHistoryLoading(true);
       setMessages([]);
     }
-  }, [activeSessionId]);
+  }, [activeSessionId, stopSpeechSynthesis]);
 
   const loadData = useCallback(async () => {
     // The failure of the history — it is kept to be shown to the user.
@@ -1433,6 +1469,8 @@ export function AuraChatPanel({
           (sessionBound || (!(status.available && useCli) && !isLegacyChatShortcut(raw)));
 
         if (useAgentEngine) {
+          const feStartedAt =
+            typeof performance !== "undefined" ? performance.now() : Date.now();
           const summary = await agentsApi.runWithModel({
             goal: raw,
             sessionId: activeSessionId,
@@ -1449,6 +1487,34 @@ export function AuraChatPanel({
           if (summary.status === "failed" && summary.error) {
             throw new Error(summary.error);
           }
+          const feElapsedMs = Math.round(
+            (typeof performance !== "undefined" ? performance.now() : Date.now()) -
+              feStartedAt
+          );
+          if (summary.metrics) {
+            console.info("[AuraLatency]", {
+              runId: summary.runId,
+              status: summary.status,
+              frontendRoundtripMs: feElapsedMs,
+              ...summary.metrics,
+            });
+          }
+
+          if (summary.status === "awaiting_approval") {
+            const info = extractPendingApproval(summary) ?? {
+              runId: summary.runId,
+              toolCallId: summary.runId,
+              toolName: "workspace_tool",
+              risk: "high",
+              reason: "A execução requer aprovação explícita do operador.",
+            };
+            setPendingApproval(info);
+            optimisticUserIdRef.current = null;
+            void loadData();
+            return;
+          }
+          setPendingApproval(null);
+
           if (
             isFirstTurn &&
             isGenericSessionTitle(activeSession?.title) &&
@@ -1462,24 +1528,23 @@ export function AuraChatPanel({
               .catch(() => null);
           }
           const assistantText = extractAgentSummaryReply(summary);
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `assistant-${summary.runId}`,
-              role: "assistant",
-              text: assistantText,
-              createdAt: new Date().toISOString(),
-            },
-          ]);
-          if (
-            (liveModeRef.current || voiceSettings.autoSpeak) &&
-            assistantText
-          ) {
-            // `agents_run_with_model` returns the full reply synchronously (no
-            // `auradesk://hermes-stream` events), so speak it here in both web and Tauri.
-            speakReply(assistantText);
+          if (assistantText) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `assistant-${summary.runId}`,
+                role: "assistant",
+                text: assistantText,
+                createdAt: new Date().toISOString(),
+              },
+            ]);
+            if (liveModeRef.current || voiceSettings.autoSpeak) {
+              // `agents_run_with_model` returns the full reply synchronously (no
+              // `auradesk://hermes-stream` events), so speak it here in both web and Tauri.
+              speakReply(assistantText);
+            }
           }
-          await loadData();
+          void loadData();
           optimisticUserIdRef.current = null;
         } else {
           const reply = await hermesApi.sendMessage(
@@ -3199,6 +3264,79 @@ export function AuraChatPanel({
               className="rounded-full border border-sky-400/35 bg-slate-950/75 px-3 py-1 text-[11px] text-sky-200 text-center break-all"
             >
               {voiceBanner}
+            </div>
+          )}
+          {pendingApproval && (
+            <div
+              role="region"
+              data-testid="aura-pending-approval-card"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-slate-950/90 px-3 py-2 text-[11px] text-amber-200"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-amber-300">
+                  Aprovação necessária: {pendingApproval.toolName} ({pendingApproval.risk})
+                </div>
+                <div className="text-slate-300 break-words">{pendingApproval.reason}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  data-testid="aura-approval-approve-btn"
+                  disabled={approvalBusy}
+                  onClick={() => {
+                    if (!agentsApi?.approveStep) return;
+                    setApprovalBusy(true);
+                    void agentsApi
+                      .approveStep(pendingApproval.runId, pendingApproval.toolCallId, true)
+                      .then(() => {
+                        if (mountedRef.current) {
+                          setPendingApproval(null);
+                          setFeedback("Ação aprovada.");
+                        }
+                      })
+                      .catch((err) => {
+                        if (mountedRef.current) {
+                          setErrorMsg(formatSessionExecutionError(err));
+                        }
+                      })
+                      .finally(() => {
+                        if (mountedRef.current) setApprovalBusy(false);
+                      });
+                  }}
+                >
+                  Aprovar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="aura-approval-reject-btn"
+                  disabled={approvalBusy}
+                  onClick={() => {
+                    if (!agentsApi?.approveStep) return;
+                    setApprovalBusy(true);
+                    void agentsApi
+                      .approveStep(pendingApproval.runId, pendingApproval.toolCallId, false)
+                      .then(() => {
+                        if (mountedRef.current) {
+                          setPendingApproval(null);
+                          setFeedback("Ação rejeitada.");
+                        }
+                      })
+                      .catch((err) => {
+                        if (mountedRef.current) {
+                          setErrorMsg(formatSessionExecutionError(err));
+                        }
+                      })
+                      .finally(() => {
+                        if (mountedRef.current) setApprovalBusy(false);
+                      });
+                  }}
+                >
+                  Rejeitar
+                </Button>
+              </div>
             </div>
           )}
           {errorMsg && (

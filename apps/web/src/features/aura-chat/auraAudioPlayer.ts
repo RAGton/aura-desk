@@ -38,10 +38,16 @@ export class AuraAudioPlayer {
   private stopped = false;
   private pendingByte: number | null = null;
   private onIdleCallback: (() => void) | null = null;
+  private onErrorCallback: ((error: Error) => void) | null = null;
 
   /** Registers a listener fired when the last scheduled buffer finishes playing. */
   setOnIdle(cb: (() => void) | null): void {
     this.onIdleCallback = cb;
+  }
+
+  /** Registers a listener fired when AudioContext creation or resume fails. */
+  setOnError(cb: ((error: Error) => void) | null): void {
+    this.onErrorCallback = cb;
   }
 
   /** Current AudioContext state for diagnostics. */
@@ -125,24 +131,43 @@ export class AuraAudioPlayer {
    * Resumes the audio context after an autoplay block.
    * Must be called from a user gesture on first playback.
    */
-  async resume(): Promise<void> {
+  async resume(): Promise<boolean> {
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === "suspended") {
+    if (!ctx) {
+      this.onErrorCallback?.(new Error("Web Audio API (AudioContext) unavailable in this environment"));
+      return false;
+    }
+    if (ctx.state === "suspended") {
       try {
         await ctx.resume();
-      } catch {
-        // ignore — playback will start on the next user interaction
+      } catch (err) {
+        this.onErrorCallback?.(
+          err instanceof Error ? err : new Error("Failed to resume AudioContext")
+        );
+        return false;
       }
     }
+    return ctx.state === "running";
   }
 
   /** Queues a raw PCM chunk for immediate playback. */
   play(chunk: Uint8Array): void {
     if (this.stopped || chunk.byteLength === 0) return;
     const ctx = this.ensureContext();
-    if (!ctx || !this.gain) return;
+    if (!ctx || !this.gain) {
+      this.onErrorCallback?.(new Error("Web Audio playback unavailable"));
+      return;
+    }
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().then(() => {
+        if (ctx.state === "suspended") {
+          this.onErrorCallback?.(new Error("AudioContext remained suspended (autoplay blocked)"));
+        }
+      }).catch((err) => {
+        this.onErrorCallback?.(
+          err instanceof Error ? err : new Error("Failed to resume AudioContext")
+        );
+      });
     }
 
     // Preserve sample alignment across arbitrary HTTP stream chunk boundaries.

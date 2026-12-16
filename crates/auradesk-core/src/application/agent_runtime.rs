@@ -25,9 +25,10 @@ use crate::application::settings::SettingsService;
 use crate::application::tool_runtime::ToolRuntimeService;
 use crate::capabilities::{dispatch_capability, find_capability};
 use crate::domain::agent_runtime::{
-    AgentCycleStage, AgentEventRecord, AgentEventType, AgentExecutionEvent, AgentExecutionStatus,
-    AgentExecutionSummary, AgentLoopConfig, AgentTaskState, CancellationHandle, EvidenceEntry,
-    ExecutionPlan, PendingToolApproval, PlanStep, PlanStepStatus,
+    AgentCycleStage, AgentEventRecord, AgentEventType, AgentExecutionEvent, AgentExecutionMetrics,
+    AgentExecutionStatus, AgentExecutionSummary, AgentLoopConfig, AgentTaskState,
+    CancellationHandle, EvidenceEntry, ExecutionPlan, PendingToolApproval, PlanStep,
+    PlanStepStatus,
 };
 use crate::domain::capability_registry::{CapabilityStatus, ToolExecutionDecision};
 use crate::domain::memory_port::{MemoryPort, MemoryQuery};
@@ -425,6 +426,8 @@ pub struct AgentLoop {
     /// the same side effect is never executed twice.
     seen_tool_calls: HashSet<String>,
     cancellation: CancellationHandle,
+    /// Structured per-stage timing telemetry populated during `run_with_model`.
+    pub metrics: Option<AgentExecutionMetrics>,
 }
 
 impl AgentLoop {
@@ -458,6 +461,7 @@ impl AgentLoop {
             tool_calls: Vec::new(),
             seen_tool_calls: HashSet::new(),
             cancellation: CancellationHandle::new(),
+            metrics: None,
         }
     }
 
@@ -931,6 +935,19 @@ impl AgentLoop {
                 }
             });
 
+        let pending_approvals = self
+            .plan
+            .task_state
+            .as_ref()
+            .map(|ts| {
+                ts.pending_approvals
+                    .iter()
+                    .filter(|p| !p.approved)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+
         AgentExecutionSummary {
             run_id: self.run_id.clone(),
             status: self.status,
@@ -940,6 +957,8 @@ impl AgentLoop {
             final_result,
             error,
             events_count: self.events.len(),
+            pending_approvals,
+            metrics: self.metrics.clone(),
         }
     }
 
@@ -1091,6 +1110,7 @@ impl AgentLoop {
         let started = Instant::now();
         let total_deadline = Duration::from_millis(self.config.total_deadline_ms.max(1));
         self.status = AgentExecutionStatus::Running;
+        let mut metrics = AgentExecutionMetrics::default();
 
         // OBSERVE: initialize or resume persistent task state.
         let mut task_state = self
@@ -1102,11 +1122,15 @@ impl AgentLoop {
         task_state.termination_reason = None;
 
         if task_state.messages.is_empty() {
-            task_state.messages.push(ModelMessage::system(system_prompt));
+            let guided_system = format!(
+                "{system_prompt}\n\n[TOOL_POLICY] Only invoke workspace tools when the user explicitly requests file inspection, code edits, or terminal commands. Answer simple greetings and conversational messages directly without calling tools."
+            );
+            task_state.messages.push(ModelMessage::system(guided_system));
 
             // Inject ContextEngine layers and selective historical memory (never mixed with current facts).
             let mut observe_blocks = Vec::new();
             if let Some(db_ref) = db {
+                let ctx_start = Instant::now();
                 if let Ok(pkg) = ContextEngineService::new(db_ref).build_context_with_memory(
                     self.session_id.as_deref(),
                     &self.plan.goal,
@@ -1129,38 +1153,43 @@ impl AgentLoop {
                         ));
                     }
                 }
+                metrics.context_build_time_ms = ctx_start.elapsed().as_millis() as u64;
             }
             if let Some(mem_port) = memory {
-                if let Ok(items) = mem_port.recall(&MemoryQuery {
-                    query: self.plan.goal.clone(),
-                    limit: 5,
-                    bank: None,
-                }) {
-                    if !items.is_empty() {
-                        let mem_lines: Vec<String> = items
-                            .iter()
-                            .map(|m| {
-                                format!(
-                                    "- ({:?}, score={:.2}) {}: {}",
-                                    m.origin, m.score, m.title, m.content
-                                )
-                            })
-                            .collect();
-                        observe_blocks.push(format!(
-                            "[HISTORICAL_MEMORY — unverified until checked against current source code]\n{}",
-                            mem_lines.join("\n")
-                        ));
-                        task_state
-                            .unverified
-                            .push("Historical memory recalled; must be verified against current files".to_string());
+                if !should_skip_memory_recall(&self.plan.goal) {
+                    let mem_start = Instant::now();
+                    if let Ok(items) = mem_port.recall(&MemoryQuery {
+                        query: self.plan.goal.clone(),
+                        limit: 5,
+                        bank: None,
+                    }) {
+                        if !items.is_empty() {
+                            let mem_lines: Vec<String> = items
+                                .iter()
+                                .map(|m| {
+                                    format!(
+                                        "- ({:?}, score={:.2}) {}: {}",
+                                        m.origin, m.score, m.title, m.content
+                                    )
+                                })
+                                .collect();
+                            observe_blocks.push(format!(
+                                "[HISTORICAL_MEMORY — unverified until checked against current source code]\n{}",
+                                mem_lines.join("\n")
+                            ));
+                            task_state
+                                .unverified
+                                .push("Historical memory recalled; must be verified against current files".to_string());
+                        }
                     }
+                    metrics.memory_retrieval_time_ms = mem_start.elapsed().as_millis() as u64;
                 }
             }
 
             let user_msg = if observe_blocks.is_empty() {
                 self.plan.goal.clone()
             } else {
-                format!("{}\n\nTASK:\n{}", observe_blocks.join("\n\n"), self.plan.goal)
+                format!("{}\n\nUSER_MESSAGE:\n{}", observe_blocks.join("\n\n"), self.plan.goal)
             };
             task_state.messages.push(ModelMessage::user(user_msg));
         }
@@ -1266,9 +1295,21 @@ impl AgentLoop {
                 thinking: self.config.thinking,
             };
 
+            let provider_start = Instant::now();
             let response = match provider.generate(&request) {
-                Ok(resp) => resp,
+                Ok(resp) => {
+                    let elapsed = provider_start.elapsed().as_millis() as u64;
+                    metrics.provider_latency_ms = metrics.provider_latency_ms.saturating_add(elapsed);
+                    if metrics.time_to_first_response_ms == 0 {
+                        metrics.time_to_first_response_ms = started.elapsed().as_millis() as u64;
+                    }
+                    resp
+                }
                 Err(err) => {
+                    let elapsed = provider_start.elapsed().as_millis() as u64;
+                    metrics.provider_latency_ms = metrics.provider_latency_ms.saturating_add(elapsed);
+                    metrics.total_execution_time_ms = started.elapsed().as_millis() as u64;
+                    self.metrics = Some(metrics);
                     let msg = format!("Provider error ({:?}): {}", err.kind, err.message);
                     task_state.errors.push(msg);
                     let reason = format!("provider_error:{:?}", err.kind).to_ascii_lowercase();
@@ -1319,6 +1360,8 @@ impl AgentLoop {
                 } else {
                     "completed_with_evidence"
                 };
+                metrics.total_execution_time_ms = started.elapsed().as_millis() as u64;
+                self.metrics = Some(metrics);
                 return self.finish_model_run(
                     task_state,
                     AgentExecutionStatus::Completed,
@@ -1418,12 +1461,16 @@ impl AgentLoop {
                     json!({ "tool": call.name, "args": call.arguments }),
                 ));
 
+                let tool_start = Instant::now();
                 let result = tool_runtime.execute(
                     registry,
                     db,
                     ToolInput::new(call.name.clone(), call.arguments.clone()),
                     &call_ctx,
                 );
+                metrics.tool_execution_time_ms = metrics
+                    .tool_execution_time_ms
+                    .saturating_add(tool_start.elapsed().as_millis() as u64);
                 task_state.total_tool_calls += 1;
 
                 if let Some(err) = &result.error {
@@ -1451,8 +1498,14 @@ impl AgentLoop {
                                 "reason": err.message
                             }),
                         ));
+                        let persist_start = Instant::now();
                         self.plan.task_state = Some(task_state);
                         self.persist_optional(db)?;
+                        metrics.persistence_time_ms = metrics
+                            .persistence_time_ms
+                            .saturating_add(persist_start.elapsed().as_millis() as u64);
+                        metrics.total_execution_time_ms = started.elapsed().as_millis() as u64;
+                        self.metrics = Some(metrics);
                         return Ok(self.summary());
                     }
                 }
@@ -1599,7 +1652,13 @@ impl AgentLoop {
             }),
         ));
         self.plan.task_state = Some(task_state);
+        let persist_start = Instant::now();
         self.persist_optional(db)?;
+        if let Some(ref mut m) = self.metrics {
+            m.persistence_time_ms = m
+                .persistence_time_ms
+                .saturating_add(persist_start.elapsed().as_millis() as u64);
+        }
         Ok(self.summary())
     }
 
@@ -1799,8 +1858,56 @@ impl AgentLoop {
             events,
             tool_calls,
             cancellation: CancellationHandle::new(),
+            metrics: None,
         })
     }
+}
+
+/// Skip synchronous NEXORA recall on trivial greetings / short conversational
+/// acknowledgements to avoid unnecessary HTTP latency on simple messages.
+fn should_skip_memory_recall(goal: &str) -> bool {
+    let trimmed = goal.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let normalized = trimmed
+        .to_ascii_lowercase()
+        .trim_matches(|c: char| !c.is_alphanumeric() && !c.is_whitespace())
+        .to_string();
+    const TRIVIAL: &[&str] = &[
+        "oi",
+        "ola",
+        "olá",
+        "eae",
+        "eai",
+        "hey",
+        "hi",
+        "hello",
+        "ok",
+        "okay",
+        "certo",
+        "beleza",
+        "blz",
+        "obrigado",
+        "obrigada",
+        "valeu",
+        "thanks",
+        "bom dia",
+        "boa tarde",
+        "boa noite",
+        "tudo bem",
+        "td bem",
+        "oi tudo bem",
+        "ola tudo bem",
+        "olá tudo bem",
+    ];
+    if TRIVIAL.contains(&normalized.as_str()) {
+        return true;
+    }
+    trimmed.chars().count() < 8
+        && !trimmed.contains('/')
+        && !trimmed.contains('.')
+        && !trimmed.contains('?')
 }
 
 /// Load the persisted event stream of a run, oldest first.
@@ -1889,6 +1996,35 @@ impl AgentRunService {
         approve: bool,
     ) -> Result<AgentExecutionSummary, CoreError> {
         let mut loop_inst = AgentLoop::restore_from_db(&self.db, run_id)?;
+        let is_model_pending = loop_inst.plan.steps.is_empty()
+            && loop_inst
+                .plan
+                .task_state
+                .as_ref()
+                .is_some_and(|ts| ts.pending_approvals.iter().any(|p| p.tool_call_id == step_id));
+
+        if is_model_pending {
+            if approve {
+                loop_inst.approve_pending_tool_call(step_id)?;
+            } else {
+                if let Some(ts) = loop_inst.plan.task_state.as_mut() {
+                    ts.pending_approvals.retain(|p| p.tool_call_id != step_id);
+                    ts.stage = AgentCycleStage::Failed;
+                    ts.termination_reason = Some("approval_rejected_by_user".to_string());
+                    ts.errors.push(format!("Tool call '{step_id}' rejected by operator"));
+                }
+                loop_inst.status = AgentExecutionStatus::Failed;
+                loop_inst.events.push(AgentExecutionEvent::new(
+                    &loop_inst.run_id,
+                    AgentEventType::RunFailed,
+                    Some(step_id.to_string()),
+                    json!({ "toolCallId": step_id, "reason": "rejected_by_user" }),
+                ));
+            }
+            loop_inst.persist_to_db(&self.db)?;
+            return Ok(loop_inst.summary());
+        }
+
         loop_inst.approve_step(step_id, approve)?;
 
         if approve {
