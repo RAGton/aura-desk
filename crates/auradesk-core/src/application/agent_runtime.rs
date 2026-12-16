@@ -1261,9 +1261,9 @@ impl AgentLoop {
                 messages: task_state.messages.clone(),
                 tools: tools.clone(),
                 max_tokens: self.config.max_tokens,
-                temperature: None,
+                temperature: self.config.temperature,
                 reasoning_effort: self.config.reasoning_effort,
-                thinking: None,
+                thinking: self.config.thinking,
             };
 
             let response = match provider.generate(&request) {

@@ -17,6 +17,7 @@ pub mod plugins;
 pub mod pomodoros;
 pub mod projects;
 pub mod proposals;
+pub mod provider_migration;
 pub mod providers;
 pub mod reminders;
 pub mod routines;

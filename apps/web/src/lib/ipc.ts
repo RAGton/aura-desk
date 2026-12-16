@@ -2106,6 +2106,36 @@ async function invokeBrowserFallback(
       return { available: false, binaryPath: null } satisfies HermesStatus;
 
     case "ai_provider_status": {
+      const registered = db.aiProviders ?? [];
+      if (registered.length > 0) {
+        const activeId = String(db.settings["ai.active_provider_id"] ?? "").trim();
+        const enabled = registered.filter((p) => p.enabled);
+        const chosen =
+          (activeId ? enabled.find((p) => p.id === activeId) : undefined) ??
+          [...enabled].sort((a, b) => a.priority - b.priority)[0] ??
+          registered[0];
+        const model =
+          (chosen.defaultModel ?? "").trim() ||
+          chosen.models.find((m) => m.trim().length > 0)?.trim() ||
+          chosen.kind;
+        const baseUrl = (chosen.baseUrl ?? "").trim() || null;
+        const hasApiKey = chosen.credentials.some((c) => c.enabled);
+        return {
+          configuredProvider: chosen.kind,
+          activeProvider: chosen.kind,
+          model,
+          baseUrl,
+          hasApiKey,
+          hermesCliAvailable: false,
+          codexCliAvailable: false,
+          ready:
+            chosen.enabled &&
+            (chosen.kind === "offline" ||
+              chosen.kind === "ollama" ||
+              (chosen.kind === "custom" ? Boolean(baseUrl) : hasApiKey)),
+        } satisfies AiProviderStatus;
+      }
+
       const configured = String(db.settings["ai.provider"] ?? "auto");
       const active = configured === "auto" ? "offline" : configured;
       const model = String(db.settings["ai.model"] ?? "") || active;

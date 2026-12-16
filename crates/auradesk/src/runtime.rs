@@ -153,6 +153,24 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
                 format!("open db {data_dir:?}: {e}")
             })?);
 
+            match auradesk_core::application::provider_migration::migrate_legacy_provider_settings(
+                &db,
+                &auradesk_core::infrastructure::secret_store::SecretStore::default(),
+            ) {
+                Ok(report) if report.migrated => {
+                    crate::logging::log_info(format!(
+                        "legacy provider migration completed: kind={:?}, credential_migrated={}, legacy_api_key_cleared={}",
+                        report.provider_kind,
+                        report.credential_migrated,
+                        report.legacy_api_key_cleared
+                    ));
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    crate::logging::log_error(format!("legacy provider migration skipped/failed: {err}"));
+                }
+            }
+
             if let Ok(Some(locale_val)) = SettingsService::new(&db).get(SettingsKey::AppLocale) {
                 if let Some(locale_str) = locale_val.as_str() {
                     auradesk_core::i18n::set_locale(locale_str);

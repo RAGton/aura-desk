@@ -130,6 +130,10 @@ export function ProvidersSection() {
     window.setTimeout(() => setToast(null), 3200);
   };
 
+  const notifyProviderChanged = () => {
+    window.dispatchEvent(new CustomEvent("auradesk:provider-changed"));
+  };
+
   const saveProvider = async () => {
     if (!draft) return;
     const name = draft.name.trim();
@@ -164,6 +168,7 @@ export function ProvidersSection() {
       setDraft(null);
       setShowDraftSecret(false);
       await load();
+      notifyProviderChanged();
       showToast(t("settings.providers.saved"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -188,6 +193,7 @@ export function ProvidersSection() {
         supportsVision: provider.supportsVision,
       });
       await load();
+      notifyProviderChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -201,6 +207,7 @@ export function ProvidersSection() {
       await providersApi.setActive(providerId);
       setActiveProviderId(providerId);
       await load();
+      notifyProviderChanged();
       showToast(t("settings.providers.activated"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -248,6 +255,7 @@ export function ProvidersSection() {
         supportsVision: provider.supportsVision,
       });
       await load();
+      notifyProviderChanged();
       showToast(`Modelo padrão definido: ${modelId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -267,6 +275,7 @@ export function ProvidersSection() {
       await providersApi.remove(providerId);
       setPendingDelete(null);
       await load();
+      notifyProviderChanged();
       showToast(t("settings.providers.removed"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -295,6 +304,7 @@ export function ProvidersSection() {
       setCredentialSecret("");
       setCredentialPriority("100");
       await load();
+      notifyProviderChanged();
       showToast(t("settings.providers.credential.added"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -314,6 +324,7 @@ export function ProvidersSection() {
         priority: patch.priority ?? null,
       });
       await load();
+      notifyProviderChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -326,6 +337,7 @@ export function ProvidersSection() {
     try {
       await providersApi.removeCredential(credentialId);
       await load();
+      notifyProviderChanged();
       showToast(t("settings.providers.credential.removed"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

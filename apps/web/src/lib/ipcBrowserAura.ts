@@ -346,9 +346,31 @@ async function proxyHindsightGraph(
   };
 }
 
-function defaultChatSession(nowIso: string, settings: Record<string, unknown>): ChatSession {
-  const activeProvider = String(settings["ai.provider"] ?? "offline");
-  const model = String(settings["ai.model"] ?? "") || activeProvider;
+function resolveCanonicalDefaultProviderAndModel(db: BrowserAuraStateSlice): {
+  provider: string;
+  model: string;
+} {
+  const registered = db.aiProviders ?? [];
+  if (registered.length > 0) {
+    const activeId = String(db.settings["ai.active_provider_id"] ?? "").trim();
+    const enabled = registered.filter((p) => p.enabled);
+    const chosen =
+      (activeId ? enabled.find((p) => p.id === activeId) : undefined) ??
+      [...enabled].sort((a, b) => a.priority - b.priority)[0] ??
+      registered[0];
+    const model =
+      (chosen.defaultModel ?? "").trim() ||
+      chosen.models.find((m) => m.trim().length > 0)?.trim() ||
+      chosen.kind;
+    return { provider: chosen.kind, model };
+  }
+  const activeProvider = String(db.settings["ai.provider"] ?? "offline");
+  const model = String(db.settings["ai.model"] ?? "") || activeProvider;
+  return { provider: activeProvider, model };
+}
+
+function defaultChatSession(nowIso: string, db: BrowserAuraStateSlice): ChatSession {
+  const { provider: activeProvider, model } = resolveCanonicalDefaultProviderAndModel(db);
   return {
     id: DEFAULT_SESSION_ID,
     title: "sessions.defaultTitle",
@@ -389,7 +411,7 @@ function normalizeLegacySession(sess: ChatSession): ChatSession {
 function ensureSessions(db: BrowserAuraStateSlice, nowIso: string): ChatSession[] {
   if (!Array.isArray(db.chatSessions)) db.chatSessions = [];
   if (!db.chatSessions.some((s) => s.id === DEFAULT_SESSION_ID)) {
-    db.chatSessions.unshift(defaultChatSession(nowIso, db.settings));
+    db.chatSessions.unshift(defaultChatSession(nowIso, db));
   }
   return db.chatSessions;
 }
@@ -1208,7 +1230,7 @@ function ensureBrowserSession(
   const found = sessions.find((s) => s.id === sid);
   if (found) return found;
   const created: ChatSession = {
-    ...defaultChatSession(nowIso, db.settings),
+    ...defaultChatSession(nowIso, db),
     id: sid,
     title: "sessions.untitledSession",
   };
@@ -3024,7 +3046,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       }
 
       const created: ChatSession = {
-        ...defaultChatSession(nowIso, db.settings),
+        ...defaultChatSession(nowIso, db),
         id: genId(),
         title: asStr(args.title) ?? "sessions.untitledSession",
         scopeKind,

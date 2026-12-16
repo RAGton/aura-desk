@@ -220,7 +220,88 @@ fn resolve_provider(db: &Db) -> ResolvedProvider {
 }
 
 /// Inspect active AI provider readiness without making any network requests.
+///
+/// Uses [`ProviderRegistry`] as the canonical source of truth whenever at least
+/// one provider is registered, falling back to legacy `settings.ai.*` only for
+/// unmigrated or CLI/offline setups.
 pub fn provider_status(db: &Db) -> AiProviderStatus {
+    let secret_store = auradesk_core::infrastructure::secret_store::SecretStore::default();
+    let registry = auradesk_core::application::providers::ProviderRegistry::new(db, &secret_store);
+    if let Ok(registered) = registry.list() {
+        if !registered.is_empty() {
+            let active_id = registry.active_provider_id();
+            let chosen = active_id
+                .as_deref()
+                .and_then(|aid| registered.iter().find(|p| p.id == aid && p.enabled))
+                .or_else(|| {
+                    registered
+                        .iter()
+                        .filter(|p| p.enabled)
+                        .min_by_key(|p| p.priority)
+                })
+                .unwrap_or(&registered[0]);
+
+            let kind = AiProviderKind::from_str(&chosen.kind);
+            let base_url = chosen
+                .base_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| kind.default_base_url().map(str::to_string));
+            let model = chosen
+                .default_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| {
+                    chosen
+                        .models
+                        .iter()
+                        .map(|m| m.trim())
+                        .find(|m| !m.is_empty())
+                        .map(str::to_string)
+                })
+                .or_else(|| kind.default_model().map(str::to_string))
+                .unwrap_or_else(|| chosen.kind.clone());
+
+            let has_api_key = chosen
+                .credentials
+                .iter()
+                .filter(|c| c.enabled)
+                .any(|c| {
+                    secret_store
+                        .get_secret(&format!("ai:credential:{}", c.id))
+                        .ok()
+                        .flatten()
+                        .is_some_and(|s| !s.trim().is_empty())
+                });
+            let hermes_cli = crate::hermes::check_hermes_status().available;
+            let codex_cli = find_cli_binary("codex", "CODEX_BIN").is_some();
+            let ready = chosen.enabled
+                && match kind {
+                    AiProviderKind::Ollama => base_url.is_some(),
+                    AiProviderKind::Custom => base_url.is_some(),
+                    AiProviderKind::HermesCli => hermes_cli,
+                    AiProviderKind::CodexCli => codex_cli,
+                    AiProviderKind::Offline | AiProviderKind::Auto => true,
+                    _ => base_url.is_some() && has_api_key,
+                };
+
+            return AiProviderStatus {
+                configured_provider: chosen.kind.clone(),
+                active_provider: chosen.kind.clone(),
+                model,
+                base_url,
+                has_api_key,
+                hermes_cli_available: hermes_cli,
+                codex_cli_available: codex_cli,
+                ready,
+            };
+        }
+    }
+
     let r = resolve_provider(db);
     let ready = match r.active {
         AiProviderKind::Ollama => r.base_url.is_some(),

@@ -279,21 +279,26 @@ export function AppShell() {
 
   useEffect(() => {
     let active = true;
-    void aiApi
-      .providerStatus()
-      .then((status) => {
-        if (!active || !status) return;
-        const provider = status.activeProvider?.trim();
-        const model = status.model?.trim();
-        if (provider && model) {
-          setAiProviderLabel(`${provider} · ${model}`);
-        } else if (provider || model) {
-          setAiProviderLabel(provider || model || null);
-        }
-      })
-      .catch(() => {});
+    const refreshProviderStatus = () => {
+      void aiApi
+        .providerStatus()
+        .then((status) => {
+          if (!active || !status) return;
+          const provider = status.activeProvider?.trim();
+          const model = status.model?.trim();
+          if (provider && model) {
+            setAiProviderLabel(`${provider} · ${model}`);
+          } else if (provider || model) {
+            setAiProviderLabel(provider || model || null);
+          }
+        })
+        .catch(() => {});
+    };
+    refreshProviderStatus();
+    window.addEventListener("auradesk:provider-changed", refreshProviderStatus);
     return () => {
       active = false;
+      window.removeEventListener("auradesk:provider-changed", refreshProviderStatus);
     };
   }, [activeTab]);
 

@@ -563,6 +563,12 @@ pub struct AgentLoopConfig {
     /// Optional reasoning effort forwarded to `ModelRequest.reasoning_effort`.
     #[serde(default)]
     pub reasoning_effort: Option<crate::domain::ai::ReasoningEffort>,
+    /// Optional sampling temperature forwarded to `ModelRequest.temperature`.
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    /// Optional thinking mode forwarded to `ModelRequest.thinking`.
+    #[serde(default)]
+    pub thinking: Option<crate::domain::ai::ThinkingMode>,
 }
 
 impl Default for AgentLoopConfig {
@@ -579,6 +585,8 @@ impl Default for AgentLoopConfig {
             max_tokens: None,
             max_no_progress_repeats: default_max_no_progress_repeats(),
             reasoning_effort: None,
+            temperature: None,
+            thinking: None,
         }
     }
 }

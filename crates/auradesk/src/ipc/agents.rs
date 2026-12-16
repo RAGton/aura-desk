@@ -9,11 +9,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use auradesk_core::application::agent_runtime::{AgentLoop, AgentRunService};
 use auradesk_core::application::capability_registry::CapabilityRegistryService;
 use auradesk_core::application::chat::ChatService;
+use auradesk_core::application::context_engine::ContextEngineService;
+use auradesk_core::application::settings::SettingsService;
 use auradesk_core::application::tool_runtime::ToolRuntimeService;
 use auradesk_core::domain::agent_runtime::{
     AgentEventRecord, AgentExecutionSummary, AgentLoopConfig, ExecutionPlan,
 };
-use auradesk_core::domain::ai::{build_aura_system_prompt, NewChatMessage};
+use auradesk_core::domain::ai::{NewChatMessage, ReasoningEffort, ThinkingMode};
+use auradesk_core::domain::settings_key::SettingsKey;
 use auradesk_core::domain::tool_runtime::ToolExecutionContext;
 use auradesk_core::infrastructure::db::Db;
 use auradesk_core::infrastructure::provider_runtime::ProviderRuntimeResolver;
@@ -149,17 +152,38 @@ pub async fn agents_run_with_model(
         let provider_kind = resolved_provider.kind.clone();
         let provider = resolved_provider.provider;
 
+        let settings = SettingsService::new(&db);
         let effective_effort = reasoning_effort
             .as_deref()
-            .and_then(auradesk_core::domain::ai::ReasoningEffort::from_str)
+            .and_then(ReasoningEffort::from_str)
             .or_else(|| {
-                auradesk_core::application::settings::SettingsService::new(&db)
-                    .get(auradesk_core::domain::settings_key::SettingsKey::AiReasoningEffort)
+                settings
+                    .get(SettingsKey::AiReasoningEffort)
                     .ok()
                     .flatten()
                     .and_then(|v| v.as_str().map(str::to_string))
-                    .and_then(|s| auradesk_core::domain::ai::ReasoningEffort::from_str(&s))
+                    .and_then(|s| ReasoningEffort::from_str(&s))
             });
+        let effective_temperature = settings
+            .get(SettingsKey::AiTemperature)
+            .ok()
+            .flatten()
+            .and_then(|v| v.as_f64())
+            .filter(|n| (0.0..=2.0).contains(n))
+            .map(|n| n as f32);
+        let effective_max_tokens = settings
+            .get(SettingsKey::AiMaxTokens)
+            .ok()
+            .flatten()
+            .and_then(|v| v.as_u64())
+            .filter(|n| *n > 0)
+            .and_then(|n| u32::try_from(n).ok());
+        let effective_thinking = settings
+            .get(SettingsKey::AiThinking)
+            .ok()
+            .flatten()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .and_then(|s| ThinkingMode::from_str(&s));
 
         let mut reg_svc = CapabilityRegistryService::load_unified(&db)
             .map_err(|e| format!("agents_run_with_model registry: {e}"))?;
@@ -183,11 +207,14 @@ pub async fn agents_run_with_model(
             "coding_agent",
             plan,
             AgentLoopConfig {
+                max_tokens: effective_max_tokens,
+                temperature: effective_temperature,
                 reasoning_effort: effective_effort,
+                thinking: effective_thinking,
                 ..AgentLoopConfig::default()
             },
         );
-        let system_prompt = build_aura_system_prompt("pt-BR", "", None);
+        let system_prompt = ContextEngineService::new(&db).resolve_system_prompt();
 
         let summary = agent
             .run_with_model_context(

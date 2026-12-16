@@ -928,10 +928,7 @@ export function AuraChatPanel({
         if (option.providerId && providersApi?.setActive) {
           await providersApi.setActive(option.providerId);
         }
-        if (settingsApi?.set) {
-          await settingsApi.set("ai.provider", option.providerKind);
-          await settingsApi.set("ai.model", option.model);
-        }
+        window.dispatchEvent(new CustomEvent("auradesk:provider-changed"));
         await loadData();
         if (mountedRef.current) {
           setModelSwitchFeedback(t("hermes.modelSelector.switched", { model: option.model }));
