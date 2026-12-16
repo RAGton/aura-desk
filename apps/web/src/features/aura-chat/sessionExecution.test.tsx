@@ -116,4 +116,84 @@ describe("UX-AGENT-09 sessionExecution & approval UX", () => {
     runSpy.mockRestore();
     approveSpy.mockRestore();
   });
+
+  it("keeps execution bound to targetSessionId when user switches sessions while model is running", async () => {
+    let resolveRun: ((v: AgentExecutionSummary) => void) | null = null;
+    const runSpy = vi.spyOn(ipcModule.agentsApi, "runWithModel").mockImplementation(
+      () =>
+        new Promise<AgentExecutionSummary>((resolve) => {
+          resolveRun = resolve;
+        })
+    );
+    await ipcModule.sessionsApi.create("Segunda conversa");
+
+    render(<AuraChatPanel />);
+
+    const input = await screen.findByPlaceholderText(/create task: Review sprint backlog/i);
+    fireEvent.change(input, { target: { value: "tarefa em background" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
+
+    await waitFor(() => {
+      expect(runSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: "default", goal: "tarefa em background" })
+      );
+    });
+
+    // Switch to a new session while the first run is still pending
+    const newChatBtn = await screen.findByTitle(/Nova conversa|New chat|Novo chat/i);
+    fireEvent.click(newChatBtn);
+
+    // Complete the first session's run
+    (resolveRun as ((v: AgentExecutionSummary) => void) | null)?.({
+      runId: "run-bg-1",
+      status: "completed",
+      goal: "tarefa em background",
+      completedSteps: 0,
+      totalSteps: 0,
+      finalResult: "Resposta da sessão default",
+      eventsCount: 2,
+    });
+
+    await waitFor(() => {
+      // Must NOT inject default session's reply into Segunda conversa
+      expect(screen.queryByText("Resposta da sessão default")).not.toBeInTheDocument();
+    });
+
+    runSpy.mockRestore();
+  });
+
+  it("uses startBackgroundRun and getRun in Tauri runtime without blocking on IPC", async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    const bgSpy = vi.spyOn(ipcModule.agentsApi, "startBackgroundRun").mockResolvedValue({
+      runId: "run-tauri-bg-1",
+      status: "running",
+      goal: "bg tauri",
+      completedSteps: 0,
+      totalSteps: 0,
+      eventsCount: 1,
+    });
+    const getSpy = vi.spyOn(ipcModule.agentsApi, "getRun").mockResolvedValue({
+      runId: "run-tauri-bg-1",
+      status: "completed",
+      goal: "bg tauri",
+      completedSteps: 1,
+      totalSteps: 1,
+      finalResult: "Resposta em background",
+      eventsCount: 2,
+    });
+
+    render(<AuraChatPanel />);
+    const input = await screen.findByPlaceholderText(/create task: Review sprint backlog/i);
+    fireEvent.change(input, { target: { value: "bg tauri" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
+
+    await waitFor(() => {
+      expect(bgSpy).toHaveBeenCalled();
+      expect(screen.getByText("Resposta em background")).toBeInTheDocument();
+    });
+
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    bgSpy.mockRestore();
+    getSpy.mockRestore();
+  });
 });

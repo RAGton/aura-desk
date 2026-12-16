@@ -195,8 +195,44 @@ pub enum ModelErrorKind {
     MalformedResponse,
     /// Request timed out waiting for provider.
     Timeout,
+    /// Request was cancelled mid-flight via CancellationHandle.
+    Cancelled,
     /// Unexpected internal adapter error.
     Internal,
+}
+
+/// Incremental chunk emitted during streaming model generation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelStreamChunk {
+    /// Incremental assistant text delta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_delta: Option<String>,
+    /// Incremental reasoning/thinking delta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_delta: Option<String>,
+    /// True on the final terminal chunk of the turn.
+    pub done: bool,
+}
+
+/// Event emitted to `auradesk://agent-stream` with run and iteration correlation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelStreamEvent {
+    /// Agent run identifier.
+    pub run_id: String,
+    /// Loop iteration number.
+    pub iteration: u32,
+    /// Monotonic chunk sequence within the iteration.
+    pub sequence: u64,
+    /// Incremental assistant text delta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_delta: Option<String>,
+    /// Incremental reasoning/thinking delta.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_delta: Option<String>,
+    /// True on the final terminal chunk of the turn.
+    pub done: bool,
 }
 
 /// Error returned by `ModelProvider::generate`.
@@ -234,4 +270,51 @@ impl std::error::Error for ModelError {}
 pub trait ModelProvider {
     /// Execute a single completion turn against the underlying model backend.
     fn generate(&self, request: &ModelRequest) -> Result<ModelResponse, ModelError>;
+
+    /// Whether this provider supports incremental streaming for the configured model.
+    fn supports_streaming(&self) -> bool {
+        false
+    }
+
+    /// Execute a streaming completion turn, invoking `on_chunk` for each delta.
+    /// Defaults to a single non-streaming `generate` call with synthetic delta emission.
+    fn generate_streaming(
+        &self,
+        request: &ModelRequest,
+        cancellation: Option<&crate::domain::agent_runtime::CancellationHandle>,
+        on_chunk: &mut dyn FnMut(ModelStreamChunk),
+    ) -> Result<ModelResponse, ModelError> {
+        if cancellation.is_some_and(|c| c.is_cancelled()) {
+            return Err(ModelError::new(
+                ModelErrorKind::Cancelled,
+                "Request cancelled before provider call",
+                false,
+            ));
+        }
+        let resp = self.generate(request)?;
+        if let Some(ref reasoning) = resp.reasoning_content {
+            if !reasoning.is_empty() {
+                on_chunk(ModelStreamChunk {
+                    content_delta: None,
+                    reasoning_delta: Some(reasoning.clone()),
+                    done: false,
+                });
+            }
+        }
+        if let Some(ref content) = resp.content {
+            if !content.is_empty() {
+                on_chunk(ModelStreamChunk {
+                    content_delta: Some(content.clone()),
+                    reasoning_delta: None,
+                    done: false,
+                });
+            }
+        }
+        on_chunk(ModelStreamChunk {
+            content_delta: None,
+            reasoning_delta: None,
+            done: true,
+        });
+        Ok(resp)
+    }
 }

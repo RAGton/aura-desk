@@ -292,6 +292,31 @@ impl SecretScanner {
             ))),
         }
     }
+
+    /// Replace all detected secret spans in `input` with `[REDACTED:<kind>]`.
+    pub fn redact(&self, input: &str) -> String {
+        let SecretScanResult::SensitiveDetected { mut findings } = self.scan(input) else {
+            return input.to_string();
+        };
+        findings.sort_by_key(|f| f.start);
+        let mut out = String::with_capacity(input.len());
+        let mut cursor = 0usize;
+        for f in findings {
+            if f.start < cursor || f.end > input.len() || f.start > f.end {
+                continue;
+            }
+            if !input.is_char_boundary(f.start) || !input.is_char_boundary(f.end) {
+                continue;
+            }
+            out.push_str(&input[cursor..f.start]);
+            out.push_str("[REDACTED:");
+            out.push_str(f.kind.as_str());
+            out.push(']');
+            cursor = f.end;
+        }
+        out.push_str(&input[cursor..]);
+        out
+    }
 }
 
 struct CompiledRules {

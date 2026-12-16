@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { AgentExecutionSummary } from "../../lib/auraTypes";
 import {
   Activity,
   AudioLines,
@@ -39,6 +40,8 @@ import type {
 } from "../../lib/auraTypes";
 
 import { AuraPyramidStation } from "../../components/AuraPyramidStation";
+import { AgentExecutionTimeline } from "./components/AgentExecutionTimeline";
+import { AuraApprovalCard } from "./components/AuraApprovalCard";
 import { Badge, Button, Popover, Switch, Toast } from "../../components/ui";
 import {
   agentsApi,
@@ -378,6 +381,9 @@ export function AuraChatPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalInfo | null>(null);
   const [approvalBusy, setApprovalBusy] = useState(false);
+  const [agentProgressLabel, setAgentProgressLabel] = useState<string | null>(null);
+  const activeSessionIdRef = useRef(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
 
   // Voice capture, Web Speech API & Live Conversation state/refs
   const [recording, setRecording] = useState(false);
@@ -479,6 +485,8 @@ export function AuraChatPanel({
   const sendingRef = useRef(false);
   /** Request id of the reply being streamed, so it can be stopped. */
   const activeRequestIdRef = useRef<string | null>(null);
+  const activeAgentRunIdRef = useRef<string | null>(null);
+  const agentTerminalResolverRef = useRef<((summary: AgentExecutionSummary) => void) | null>(null);
   /** The last prompt, so a failed turn can be retried with one click. */
   const lastPromptRef = useRef<string | null>(null);
   /** Id of the user message of the attempt still in flight. */
@@ -777,6 +785,103 @@ export function AuraChatPanel({
   useEffect(() => {
     speakReplyRef.current = speakReply;
   }, [speakReply]);
+
+  useEffect(() => {
+    let active = true;
+    let unlistenProgress: (() => void) | undefined;
+    let unlistenStream: (() => void) | undefined;
+    void import("@tauri-apps/api/event")
+      .then(async ({ listen }) => {
+        unlistenProgress = await listen<{
+          runId?: string;
+          eventType?: string;
+          payload?: Record<string, unknown>;
+        }>("auradesk://agent-progress", (ev) => {
+          if (!active || !mountedRef.current) return;
+          const p = ev.payload;
+          const kind = p?.eventType ?? "";
+          const detail = p?.payload ?? {};
+          if (kind === "step_started") {
+            const iter = detail.iteration ? ` (iteração ${String(detail.iteration)})` : "";
+            setAgentProgressLabel(`Planejando${iter}...`);
+          } else if (kind === "tool_invoked") {
+            const tool = typeof detail.tool === "string" ? detail.tool : "ferramenta";
+            setAgentProgressLabel(`Executando: ${tool}...`);
+          } else if (kind === "awaiting_approval") {
+            setAgentProgressLabel("Aguardando aprovação...");
+          } else if (kind === "run_completed" || kind === "run_failed" || kind === "cancelled") {
+            setAgentProgressLabel(null);
+          }
+
+          if (
+            p?.runId &&
+            activeAgentRunIdRef.current === p.runId &&
+            (kind === "run_completed" ||
+              kind === "run_failed" ||
+              kind === "awaiting_approval" ||
+              kind === "cancelled")
+          ) {
+            const targetRunId = p.runId;
+            if (typeof agentsApi?.getRun === "function") {
+              void agentsApi
+                .getRun(targetRunId)
+                .then((summary) => {
+                  agentTerminalResolverRef.current?.(summary);
+                })
+                .catch(() => null);
+            }
+          }
+        });
+
+        unlistenStream = await listen<{
+          runId: string;
+          iteration: number;
+          sequence: number;
+          contentDelta?: string | null;
+          reasoningDelta?: string | null;
+          done: boolean;
+        }>("auradesk://agent-stream", (ev) => {
+          if (!active || !mountedRef.current) return;
+          const chunk = ev.payload;
+          if (!chunk?.runId || activeAgentRunIdRef.current !== chunk.runId) return;
+          const msgId = `assistant-${chunk.runId}`;
+          const deltaText = chunk.contentDelta ?? "";
+          const deltaReasoning = chunk.reasoningDelta ?? "";
+          if (!deltaText && !deltaReasoning && !chunk.done) return;
+
+          setMessages((prev) => {
+            const idx = prev.findIndex((m) => m.id === msgId);
+            if (idx === -1) {
+              if (!deltaText && !deltaReasoning) return prev;
+              return [
+                ...prev,
+                {
+                  id: msgId,
+                  role: "assistant",
+                  text: deltaText || deltaReasoning,
+                  createdAt: new Date().toISOString(),
+                  streaming: !chunk.done,
+                },
+              ];
+            }
+            const existing = prev[idx];
+            const next = [...prev];
+            next[idx] = {
+              ...existing,
+              text: `${existing.text}${deltaText}`,
+              streaming: !chunk.done,
+            };
+            return next;
+          });
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlistenProgress?.();
+      unlistenStream?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (loadedSessionRef.current !== activeSessionId) {
@@ -1407,6 +1512,7 @@ export function AuraChatPanel({
 
   const sendPrompt = useCallback(
     async (textOverride?: string) => {
+      const targetSessionId = activeSessionId;
       const raw = (textOverride ?? prompt).trim();
       if (!raw || sendingRef.current) return;
 
@@ -1465,15 +1571,15 @@ export function AuraChatPanel({
 
       try {
         const useAgentEngine =
-          Boolean(agentsApi?.runWithModel) &&
+          (Boolean(agentsApi?.startBackgroundRun) || Boolean(agentsApi?.runWithModel)) &&
           (sessionBound || (!(status.available && useCli) && !isLegacyChatShortcut(raw)));
 
         if (useAgentEngine) {
           const feStartedAt =
             typeof performance !== "undefined" ? performance.now() : Date.now();
-          const summary = await agentsApi.runWithModel({
+          const runInput = {
             goal: raw,
-            sessionId: activeSessionId,
+            sessionId: targetSessionId,
             ...(activeSession?.model && activeSession.model !== "offline"
               ? { model: activeSession.model }
               : {}),
@@ -1482,8 +1588,51 @@ export function AuraChatPanel({
               : {}),
             projectId: activeSession?.projectId ?? null,
             botRef: activeSession?.botId ?? null,
-          });
+          };
+
+          let summary: AgentExecutionSummary;
+          const isTauriEnv =
+            typeof window !== "undefined" &&
+            "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>);
+          if (
+            isTauriEnv &&
+            typeof agentsApi?.startBackgroundRun === "function" &&
+            typeof agentsApi?.getRun === "function"
+          ) {
+            const startedSummary = await agentsApi.startBackgroundRun(runInput);
+            if (startedSummary.status === "running" || startedSummary.status === "planned") {
+              activeAgentRunIdRef.current = startedSummary.runId;
+              summary = await new Promise<AgentExecutionSummary>((resolve) => {
+                let settled = false;
+                let pollTimer: ReturnType<typeof setInterval> | null = null;
+                const finish = (s: AgentExecutionSummary) => {
+                  if (settled) return;
+                  settled = true;
+                  if (pollTimer) clearInterval(pollTimer);
+                  agentTerminalResolverRef.current = null;
+                  activeAgentRunIdRef.current = null;
+                  resolve(s);
+                };
+                agentTerminalResolverRef.current = finish;
+                pollTimer = setInterval(() => {
+                  void agentsApi
+                    .getRun(startedSummary.runId)
+                    .then((latest) => {
+                      if (latest.status !== "running" && latest.status !== "planned") {
+                        finish(latest);
+                      }
+                    })
+                    .catch(() => null);
+                }, 350);
+              });
+            } else {
+              summary = startedSummary;
+            }
+          } else {
+            summary = await agentsApi.runWithModel(runInput);
+          }
           if (!mountedRef.current) return;
+          setAgentProgressLabel(null);
           if (summary.status === "failed" && summary.error) {
             throw new Error(summary.error);
           }
@@ -1500,6 +1649,7 @@ export function AuraChatPanel({
             });
           }
 
+          const sameVisibleSession = activeSessionIdRef.current === targetSessionId;
           if (summary.status === "awaiting_approval") {
             const info = extractPendingApproval(summary) ?? {
               runId: summary.runId,
@@ -1508,12 +1658,16 @@ export function AuraChatPanel({
               risk: "high",
               reason: "A execução requer aprovação explícita do operador.",
             };
-            setPendingApproval(info);
+            if (sameVisibleSession) {
+              setPendingApproval(info);
+            }
             optimisticUserIdRef.current = null;
             void loadData();
             return;
           }
-          setPendingApproval(null);
+          if (sameVisibleSession) {
+            setPendingApproval(null);
+          }
 
           if (
             isFirstTurn &&
@@ -1521,23 +1675,31 @@ export function AuraChatPanel({
             sessionsApi?.autoTitle
           ) {
             void sessionsApi
-              .autoTitle(activeSessionId)
+              .autoTitle(targetSessionId)
               .then(() => {
                 if (mountedRef.current) void loadDataRef.current();
               })
               .catch(() => null);
           }
           const assistantText = extractAgentSummaryReply(summary);
-          if (assistantText) {
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: `assistant-${summary.runId}`,
-                role: "assistant",
+          if (assistantText && sameVisibleSession) {
+            const msgId = `assistant-${summary.runId}`;
+            setMessages((prev) => {
+              const existingIdx = prev.findIndex((m) => m.id === msgId);
+              const finalized = {
+                id: msgId,
+                role: "assistant" as const,
                 text: assistantText,
                 createdAt: new Date().toISOString(),
-              },
-            ]);
+                streaming: false,
+              };
+              if (existingIdx !== -1) {
+                const next = [...prev];
+                next[existingIdx] = { ...next[existingIdx], ...finalized };
+                return next;
+              }
+              return [...prev, finalized];
+            });
             if (liveModeRef.current || voiceSettings.autoSpeak) {
               // `agents_run_with_model` returns the full reply synchronously (no
               // `auradesk://hermes-stream` events), so speak it here in both web and Tauri.
@@ -3266,78 +3428,55 @@ export function AuraChatPanel({
               {voiceBanner}
             </div>
           )}
+          <AgentExecutionTimeline
+            visible={Boolean(sending && agentProgressLabel)}
+            currentLabel={agentProgressLabel}
+          />
           {pendingApproval && (
-            <div
-              role="region"
-              data-testid="aura-pending-approval-card"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-slate-950/90 px-3 py-2 text-[11px] text-amber-200"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-amber-300">
-                  Aprovação necessária: {pendingApproval.toolName} ({pendingApproval.risk})
-                </div>
-                <div className="text-slate-300 break-words">{pendingApproval.reason}</div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  data-testid="aura-approval-approve-btn"
-                  disabled={approvalBusy}
-                  onClick={() => {
-                    if (!agentsApi?.approveStep) return;
-                    setApprovalBusy(true);
-                    void agentsApi
-                      .approveStep(pendingApproval.runId, pendingApproval.toolCallId, true)
-                      .then(() => {
-                        if (mountedRef.current) {
-                          setPendingApproval(null);
-                          setFeedback("Ação aprovada.");
-                        }
-                      })
-                      .catch((err) => {
-                        if (mountedRef.current) {
-                          setErrorMsg(formatSessionExecutionError(err));
-                        }
-                      })
-                      .finally(() => {
-                        if (mountedRef.current) setApprovalBusy(false);
-                      });
-                  }}
-                >
-                  Aprovar
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  data-testid="aura-approval-reject-btn"
-                  disabled={approvalBusy}
-                  onClick={() => {
-                    if (!agentsApi?.approveStep) return;
-                    setApprovalBusy(true);
-                    void agentsApi
-                      .approveStep(pendingApproval.runId, pendingApproval.toolCallId, false)
-                      .then(() => {
-                        if (mountedRef.current) {
-                          setPendingApproval(null);
-                          setFeedback("Ação rejeitada.");
-                        }
-                      })
-                      .catch((err) => {
-                        if (mountedRef.current) {
-                          setErrorMsg(formatSessionExecutionError(err));
-                        }
-                      })
-                      .finally(() => {
-                        if (mountedRef.current) setApprovalBusy(false);
-                      });
-                  }}
-                >
-                  Rejeitar
-                </Button>
-              </div>
-            </div>
+            <AuraApprovalCard
+              approval={pendingApproval}
+              busy={approvalBusy}
+              onApprove={() => {
+                if (!agentsApi?.approveStep) return;
+                setApprovalBusy(true);
+                void agentsApi
+                  .approveStep(pendingApproval.runId, pendingApproval.toolCallId, true)
+                  .then(() => {
+                    if (mountedRef.current) {
+                      setPendingApproval(null);
+                      setFeedback("Ação aprovada.");
+                    }
+                  })
+                  .catch((err) => {
+                    if (mountedRef.current) {
+                      setErrorMsg(formatSessionExecutionError(err));
+                    }
+                  })
+                  .finally(() => {
+                    if (mountedRef.current) setApprovalBusy(false);
+                  });
+              }}
+              onReject={() => {
+                if (!agentsApi?.approveStep) return;
+                setApprovalBusy(true);
+                void agentsApi
+                  .approveStep(pendingApproval.runId, pendingApproval.toolCallId, false)
+                  .then(() => {
+                    if (mountedRef.current) {
+                      setPendingApproval(null);
+                      setFeedback("Ação rejeitada.");
+                    }
+                  })
+                  .catch((err) => {
+                    if (mountedRef.current) {
+                      setErrorMsg(formatSessionExecutionError(err));
+                    }
+                  })
+                  .finally(() => {
+                    if (mountedRef.current) setApprovalBusy(false);
+                  });
+              }}
+            />
           )}
           {errorMsg && (
             <div

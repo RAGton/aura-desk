@@ -145,6 +145,18 @@ function parseBlocks(markdown: string): Block[] {
 }
 
 /** Renders bold, italics, and inline code within an inline line */
+function isSafeHref(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") || trimmed.startsWith("#")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:";
+  } catch {
+    return false;
+  }
+}
+
 function renderInlineText(text: string) {
   const parts: (string | JSX.Element)[] = [];
   let remaining = text;
@@ -164,6 +176,30 @@ function renderInlineText(text: string) {
         </code>
       );
       remaining = remaining.slice(codeMatch[0].length);
+      continue;
+    }
+
+    // 1.5. Markdown link: [label](url)
+    const linkMatch = remaining.match(/^\[([^\]]+)\]\(([^)]+)\)/);
+    if (linkMatch) {
+      keyIndex += 1;
+      const [, label, href] = linkMatch;
+      if (isSafeHref(href)) {
+        parts.push(
+          <a
+            key={`link-${keyIndex}`}
+            href={href.trim()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sky-300 underline decoration-sky-400/50 hover:text-sky-200"
+          >
+            {label}
+          </a>
+        );
+      } else {
+        parts.push(label);
+      }
+      remaining = remaining.slice(linkMatch[0].length);
       continue;
     }
 

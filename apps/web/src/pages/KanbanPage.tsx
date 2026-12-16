@@ -88,6 +88,7 @@ export function KanbanPage({
   const [showNewProject, setShowNewProject] = useState(false);
   const [projectNameInput, setProjectNameInput] = useState("");
   const [showExtraFields, setShowExtraFields] = useState(false);
+  const [sortBy, setSortBy] = useState<"manual" | "priority" | "due_at">("manual");
 
   const filteredTasks = tasks.filter((task) => {
     if (priorityFilter !== "all" && task.priority !== priorityFilter) {
@@ -112,6 +113,25 @@ export function KanbanPage({
     }
     return true;
   });
+
+  const priorityRank: Record<TaskPriority, number> = {
+    urgent: 0,
+    high: 1,
+    normal: 2,
+    low: 3,
+  };
+
+  const sortedTasks =
+    sortBy === "manual"
+      ? filteredTasks
+      : [...filteredTasks].sort((a, b) => {
+          if (sortBy === "priority") {
+            return priorityRank[a.priority] - priorityRank[b.priority];
+          }
+          const aDue = a.due_at ? Date.parse(a.due_at) : Number.POSITIVE_INFINITY;
+          const bDue = b.due_at ? Date.parse(b.due_at) : Number.POSITIVE_INFINITY;
+          return aDue - bDue;
+        });
 
   const handleProjectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -212,6 +232,17 @@ export function KanbanPage({
             ))}
           </Select>
         )}
+        <Select
+          containerClassName="w-full sm:w-auto sm:min-w-[150px]"
+          aria-label={t("kanban.sortByLabel", { defaultValue: "Ordenar por" })}
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as "manual" | "priority" | "due_at")}
+          className="h-9 rounded-aura-md py-1.5 text-xs"
+        >
+          <option value="manual">{t("kanban.sort.manual", { defaultValue: "Ordem manual" })}</option>
+          <option value="priority">{t("kanban.sort.priority", { defaultValue: "Prioridade" })}</option>
+          <option value="due_at">{t("kanban.sort.dueAt", { defaultValue: "Prazo" })}</option>
+        </Select>
         {hasFilters && (
           <Button
             size="sm"
@@ -355,7 +386,7 @@ export function KanbanPage({
       </form>
 
       <KanbanBoard
-        tasks={filteredTasks}
+        tasks={sortedTasks}
         projects={projects}
         githubLinks={githubLinks}
         requireDeleteConfirm

@@ -301,11 +301,11 @@ export function KanbanBoard({
             <div
               key={col}
               data-kanban-column={col}
-              className={`rounded-2xl aura-glass ${colAccent} p-3.5 flex flex-col gap-3 min-h-[160px] md:min-h-[360px] transition-colors ${
+              className={`rounded-2xl aura-glass ${colAccent} p-3.5 flex flex-col gap-3 min-h-[160px] md:min-h-[360px] md:max-h-[calc(100vh-16rem)] md:overflow-y-auto transition-colors ${
                 isDropTarget ? "ring-2 ring-sky-400 bg-sky-500/10" : ""
               }`}
             >
-              <div className="flex items-center justify-between border-b border-slate-800/60 pb-2.5">
+              <div className="sticky top-0 z-10 -mx-3.5 -mt-3.5 px-3.5 pt-3.5 pb-2.5 bg-slate-950/85 backdrop-blur-md rounded-t-2xl flex items-center justify-between border-b border-slate-800/60">
                 <div className="flex items-center gap-2">
                   <span className={`h-2 w-2 rounded-full ${dotAccent}`} />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-300">

@@ -256,6 +256,12 @@ pub enum AgentExecutionStatus {
     Failed,
     /// Stopped mid-flight via cancellation token.
     Cancelled,
+    /// Interrupted unexpectedly (e.g. app restart) and not yet verified for resume.
+    Interrupted,
+    /// Interrupted cleanly with a valid checkpoint ready for safe resumption.
+    Recoverable,
+    /// External operation outcome is uncertain and requires reconciliation.
+    NeedsReconciliation,
 }
 
 impl AgentExecutionStatus {
@@ -268,6 +274,9 @@ impl AgentExecutionStatus {
             Self::Completed => "completed",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
+            Self::Interrupted => "interrupted",
+            Self::Recoverable => "recoverable",
+            Self::NeedsReconciliation => "needs_reconciliation",
         }
     }
 }
@@ -458,6 +467,60 @@ pub struct AgentTaskState {
     pub errors: Vec<String>,
     pub termination_reason: Option<String>,
     pub final_answer: Option<String>,
+    /// Idempotency & lifecycle records for tool calls.
+    #[serde(default)]
+    pub tool_records: Vec<ToolExecutionRecord>,
+    /// Versioned execution checkpoint snapshot for safe resume.
+    #[serde(default)]
+    pub checkpoint: Option<ExecutionCheckpoint>,
+}
+
+/// Current supported version for [`ExecutionCheckpoint`].
+pub const CHECKPOINT_VERSION: u32 = 1;
+
+/// Lifecycle phase of a tool call for idempotency and reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolExecutionPhase {
+    ApprovalRequested,
+    ApprovalGranted,
+    ExecutionStarted,
+    ExecutionCompleted,
+    ExecutionResultPersisted,
+    Rejected,
+    NeedsReconciliation,
+}
+
+/// Per-tool-call idempotency record bound to a stable `tool_call_id` and `args_hash`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolExecutionRecord {
+    pub tool_call_id: String,
+    pub tool_name: String,
+    pub args_hash: String,
+    pub phase: ToolExecutionPhase,
+    #[serde(default)]
+    pub result_json: Option<String>,
+    pub updated_at: String,
+}
+
+/// Versioned, integrity-checked snapshot for resuming a paused `AgentRun`.
+///
+/// Never stores API keys, tokens, or credentials.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionCheckpoint {
+    pub version: u32,
+    pub run_id: String,
+    pub session_id: Option<String>,
+    pub bank_scope: Option<String>,
+    pub status: AgentExecutionStatus,
+    pub iteration: usize,
+    pub provider_kind: Option<String>,
+    pub model_id: Option<String>,
+    pub system_prompt: Option<String>,
+    pub timestamp: String,
+    pub integrity_hash: String,
 }
 
 impl AgentTaskState {
@@ -479,6 +542,8 @@ impl AgentTaskState {
             errors: Vec::new(),
             termination_reason: None,
             final_answer: None,
+            tool_records: Vec::new(),
+            checkpoint: None,
         }
     }
 
@@ -530,6 +595,12 @@ fn default_max_history_messages() -> usize {
 fn default_max_no_progress_repeats() -> usize {
     2
 }
+fn default_tool_output_max_tokens() -> usize {
+    8_000
+}
+fn default_context_token_budget() -> usize {
+    16_000
+}
 
 /// Runtime configuration for the `AgentLoop`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -569,6 +640,15 @@ pub struct AgentLoopConfig {
     /// Optional thinking mode forwarded to `ModelRequest.thinking`.
     #[serde(default)]
     pub thinking: Option<crate::domain::ai::ThinkingMode>,
+    /// Optional visibility profile restricting which tools are exposed to the model.
+    #[serde(default)]
+    pub tool_profile: Option<crate::domain::capability_registry::ToolProfile>,
+    /// Token budget per tool output before truncation with explicit notice (0 = disabled).
+    #[serde(default = "default_tool_output_max_tokens")]
+    pub tool_output_max_tokens: usize,
+    /// Layered token budget for `AgentLoop` message history compaction (`AE-06`).
+    #[serde(default = "default_context_token_budget")]
+    pub context_token_budget: usize,
 }
 
 impl Default for AgentLoopConfig {
@@ -587,6 +667,9 @@ impl Default for AgentLoopConfig {
             reasoning_effort: None,
             temperature: None,
             thinking: None,
+            tool_profile: None,
+            tool_output_max_tokens: default_tool_output_max_tokens(),
+            context_token_budget: default_context_token_budget(),
         }
     }
 }

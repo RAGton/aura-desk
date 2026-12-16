@@ -1025,6 +1025,71 @@ impl auradesk_core::infrastructure::provider_runtime::ProviderHttpTransport
         });
         Ok((status, json_body))
     }
+
+    fn post_json_sse(
+        &self,
+        url: &str,
+        headers: &[auradesk_core::infrastructure::provider_runtime::HttpRequestHeader],
+        body: &serde_json::Value,
+        cancellation: Option<&auradesk_core::domain::agent_runtime::CancellationHandle>,
+        on_line: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<u16, auradesk_core::domain::model_provider::ModelError> {
+        use std::io::{BufRead, BufReader};
+        use auradesk_core::domain::model_provider::{ModelError, ModelErrorKind};
+
+        if cancellation.is_some_and(|c| c.is_cancelled()) {
+            return Err(ModelError::new(
+                ModelErrorKind::Cancelled,
+                "Request cancelled before SSE connection",
+                false,
+            ));
+        }
+
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(120))
+            .build()
+            .map_err(|e| {
+                ModelError::new(ModelErrorKind::Internal, format!("http client: {e}"), false)
+            })?;
+
+        let mut req = client.post(url).json(body);
+        for h in headers {
+            req = req.header(h.name.as_str(), h.value.as_str());
+        }
+
+        let resp = req.send().map_err(|e| {
+            let kind = if e.is_timeout() {
+                ModelErrorKind::Timeout
+            } else {
+                ModelErrorKind::Unavailable
+            };
+            ModelError::new(kind, format!("provider stream request failed: {e}"), true)
+        })?;
+
+        let status = resp.status().as_u16();
+        let reader = BufReader::new(resp);
+        for line_res in reader.lines() {
+            if cancellation.is_some_and(|c| c.is_cancelled()) {
+                return Err(ModelError::new(
+                    ModelErrorKind::Cancelled,
+                    "Provider stream cancelled mid-flight",
+                    false,
+                ));
+            }
+            let line = line_res.map_err(|e| {
+                ModelError::new(
+                    ModelErrorKind::MalformedResponse,
+                    format!("provider stream read failed: {e}"),
+                    false,
+                )
+            })?;
+            if !on_line(&line) {
+                break;
+            }
+        }
+
+        Ok(status)
+    }
 }
 
 impl auradesk_core::infrastructure::model_discovery::ProviderHttpGetTransport

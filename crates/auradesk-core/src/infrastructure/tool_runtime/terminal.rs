@@ -182,6 +182,30 @@ impl ProcessManager {
         }
         Ok((proc.exit_code, proc.command.clone()))
     }
+
+    /// Terminate all still-running managed child processes and reap them.
+    pub fn terminate_all(&self) -> usize {
+        let Ok(mut guard) = self.processes.lock() else {
+            return 0;
+        };
+        let mut terminated = 0usize;
+        for proc in guard.values_mut() {
+            if proc.exit_code.is_none() {
+                let _ = proc.child.kill();
+                if let Ok(status) = proc.child.wait() {
+                    proc.exit_code = Some(status.code().unwrap_or(-1));
+                }
+                if let Some(h) = proc.stdout_reader.take() {
+                    let _ = h.join();
+                }
+                if let Some(h) = proc.stderr_reader.take() {
+                    let _ = h.join();
+                }
+                terminated += 1;
+            }
+        }
+        terminated
+    }
 }
 
 /// Execute a command directly (without implicit shell) inside a validated workspace `cwd`.

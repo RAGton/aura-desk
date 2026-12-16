@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FolderKanban,
   GripVertical,
+  Paperclip,
   Play,
   Trash2,
   Unlink,
@@ -87,6 +88,65 @@ export function TaskCard({
 }: TaskCardProps) {
   const { t, i18n } = useTranslation();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [attachments, setAttachments] = useState<Array<{ id: string; name: string; dataUrl: string }>>(() => {
+    try {
+      const raw = localStorage.getItem(`auradesk.kanban.attachments.${task.id}`);
+      return raw ? (JSON.parse(raw) as Array<{ id: string; name: string; dataUrl: string }>) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const saveAttachments = (next: Array<{ id: string; name: string; dataUrl: string }>) => {
+    setAttachments(next);
+    try {
+      if (next.length === 0) {
+        localStorage.removeItem(`auradesk.kanban.attachments.${task.id}`);
+      } else {
+        localStorage.setItem(`auradesk.kanban.attachments.${task.id}`, JSON.stringify(next));
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleAttachFiles = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    Array.from(files).forEach((file) => {
+      if (!file.type.startsWith("image/")) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== "string") return;
+        const item = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: file.name || "imagem.png",
+          dataUrl: reader.result,
+        };
+        setAttachments((prev) => {
+          const next = [...prev, item];
+          try {
+            localStorage.setItem(`auradesk.kanban.attachments.${task.id}`, JSON.stringify(next));
+          } catch {
+            // Ignore storage quota errors
+          }
+          return next;
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  useEffect(() => {
+    if (!showDetails) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowDetails(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showDetails]);
 
   useEffect(() => {
     if (!confirmingDelete) return;
@@ -265,7 +325,7 @@ export function TaskCard({
       ) : (
         <>
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-start gap-1.5 min-w-0">
+            <div className="flex flex-1 items-start gap-1.5 min-w-0">
               <span
                 data-drag-handle="true"
                 style={{ touchAction: "none" }}
@@ -274,9 +334,15 @@ export function TaskCard({
               >
                 <GripVertical className="h-3.5 w-3.5" />
               </span>
-              <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
+              <button
+                type="button"
+                data-no-drag="true"
+                onClick={() => setShowDetails(true)}
+                title={task.title}
+                className="min-w-0 flex-1 text-left text-xs font-semibold text-slate-100 leading-snug [overflow-wrap:anywhere] line-clamp-3 hover:text-sky-300 transition-colors cursor-pointer"
+              >
                 {task.title}
-              </span>
+              </button>
             </div>
             <div
               className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
@@ -326,7 +392,11 @@ export function TaskCard({
           </div>
 
           {task.description && (
-            <p className="text-[11px] text-slate-400 line-clamp-2 break-words pl-5 leading-relaxed">
+            <p
+              data-no-drag="true"
+              onClick={() => setShowDetails(true)}
+              className="text-[11px] text-slate-400 line-clamp-2 [overflow-wrap:anywhere] pl-5 leading-relaxed cursor-pointer hover:text-slate-300 transition-colors"
+            >
               {task.description}
             </p>
           )}
@@ -488,6 +558,198 @@ export function TaskCard({
             )}
           </div>
         </>
+      )}
+
+      {showDetails && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={task.title}
+          data-no-drag="true"
+          onClick={() => setShowDetails(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPaste={(e) => {
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              const imageFiles: File[] = [];
+              for (const item of Array.from(items)) {
+                if (item.type.startsWith("image/")) {
+                  const file = item.getAsFile();
+                  if (file) imageFiles.push(file);
+                }
+              }
+              if (imageFiles.length > 0) {
+                const dt = new DataTransfer();
+                imageFiles.forEach((f) => dt.items.add(f));
+                handleAttachFiles(dt.files);
+              }
+            }}
+            className="w-full max-w-lg rounded-2xl aura-glass-elevated border border-slate-700/70 p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant={priorityBadgeVariant} className="px-2 py-0.5 text-[11px] font-semibold">
+                    {t(`kanban.priority.${task.priority}`)}
+                  </Badge>
+                  {project && (
+                    <Badge variant="neutral" className="px-2 py-0.5 text-[11px]">
+                      {project.name}
+                    </Badge>
+                  )}
+                  {task.estimate_min != null && task.estimate_min > 0 && (
+                    <Badge variant="neutral" className="px-2 py-0.5 text-[11px] tabular-nums">
+                      {task.estimate_min}m
+                    </Badge>
+                  )}
+                </div>
+                <h4 className="text-sm font-semibold text-slate-100 leading-snug [overflow-wrap:anywhere]">
+                  {task.title}
+                </h4>
+              </div>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => setShowDetails(false)}
+                aria-label={t("common.close", { defaultValue: "Fechar" })}
+                className="h-7 w-7 text-slate-400 hover:text-slate-100 shrink-0"
+              >
+                ×
+              </Button>
+            </div>
+
+            {task.description && (
+              <div className="rounded-xl bg-slate-900/60 border border-slate-800/80 p-3 text-xs text-slate-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {task.description}
+              </div>
+            )}
+
+            {tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((tg) => (
+                  <Badge key={tg} variant="neutral" className="px-2 py-0.5 text-[11px]">
+                    #{tg}
+                  </Badge>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {t("kanban.attachments", { defaultValue: "Anexos de imagem" })}
+                </span>
+                <label className="inline-flex items-center gap-1.5 rounded-aura-md border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-500/60 hover:text-sky-300 cursor-pointer transition-colors">
+                  <Paperclip className="h-3 w-3" aria-hidden="true" />
+                  <span>{t("kanban.attachImage", { defaultValue: "Anexar imagem (ou Ctrl+V)" })}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      handleAttachFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+              {attachments.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {attachments.map((att) => (
+                    <div
+                      key={att.id}
+                      className="group/att relative rounded-xl overflow-hidden border border-slate-800 bg-slate-950/60"
+                    >
+                      <a href={att.dataUrl} target="_blank" rel="noreferrer" className="block">
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          className="h-24 w-full object-cover"
+                        />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => saveAttachments(attachments.filter((a) => a.id !== att.id))}
+                        aria-label={t("kanban.removeAttachment", { defaultValue: "Remover anexo" })}
+                        className="absolute top-1 right-1 h-5 w-5 rounded-full bg-slate-950/80 text-slate-300 hover:text-red-400 flex items-center justify-center text-xs opacity-0 group-hover/att:opacity-100 transition-opacity"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Select
+                  aria-label={t("kanban.moveTo", { col: "" })}
+                  value={col}
+                  onChange={(e) => {
+                    const target = e.target.value as TaskStatus;
+                    if (target !== col) {
+                      setShowDetails(false);
+                      onMove(task, target);
+                    }
+                  }}
+                  className="h-8 px-2.5 text-xs rounded-aura-md"
+                >
+                  {KANBAN_COLUMNS.map((c) => (
+                    <option key={c} value={c}>
+                      {t(`kanban.columns.${c}`)}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const text = task.description
+                      ? `${task.title}\n\n${task.description}`
+                      : task.title;
+                    void navigator.clipboard?.writeText(text);
+                  }}
+                  className="h-8 text-xs text-slate-300 hover:text-slate-100"
+                >
+                  {t("common.copy", { defaultValue: "Copiar" })}
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setShowDetails(false);
+                    onStartEdit(task);
+                  }}
+                  className="h-8 text-xs"
+                >
+                  <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("kanban.edit")}
+                </Button>
+                {col !== "done" && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setShowDetails(false);
+                      onFocusTask(task);
+                    }}
+                    className="h-8 text-xs"
+                  >
+                    <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("kanban.focusTask")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

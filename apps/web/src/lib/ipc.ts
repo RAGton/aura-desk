@@ -3121,6 +3121,18 @@ export const agentsApi = {
       botRef: input.botRef ?? null,
       reasoningEffort: input.reasoningEffort ?? null,
     }),
+  startBackgroundRun: (input: RunAgentWithModelInput): Promise<AgentExecutionSummary> =>
+    wrapInvoke<AgentExecutionSummary>("agents_run_start_background", {
+      goal: input.goal,
+      workspaceRoot: input.workspaceRoot ?? null,
+      sessionId: input.sessionId,
+      model: input.model ?? null,
+      projectId: input.projectId ?? null,
+      botRef: input.botRef ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
+    }),
+  getRun: (runId: string): Promise<AgentExecutionSummary> =>
+    wrapInvoke<AgentExecutionSummary>("agents_run_get", { runId }),
   resumeRun: (runId: string): Promise<AgentExecutionSummary> =>
     wrapInvoke<AgentExecutionSummary>("agents_run_resume", { runId }),
   /** Cancels a running (or gated) agent run. */

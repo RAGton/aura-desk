@@ -413,6 +413,11 @@ impl ToolRuntimeService {
         }
     }
 
+    /// Terminate all active child processes managed by this runtime.
+    pub fn terminate_all_processes(&self) -> usize {
+        self.process_manager.terminate_all()
+    }
+
     /// Authorization phase: validate schema, classify argument-aware risk, and evaluate Policy Engine.
     pub fn authorize(
         &self,
@@ -565,12 +570,25 @@ impl ToolRuntimeService {
                     verification::inspect_result(&input.args, ctx, &self.process_manager)
                         .map(|(v, t)| (v, t, None))
                 }
-                _ => Err(ToolError::new(
-                    ERR_NOT_FOUND,
-                    format!("Tool '{}' is not a P0 runtime tool", input.tool_name),
-                    None,
-                    false,
-                )),
+                _ => {
+                    if let (Some(cap), Some(db_ref)) = (
+                        crate::capabilities::find_capability(&input.tool_name),
+                        db,
+                    ) {
+                        crate::capabilities::dispatch_capability(db_ref, cap.name, input.args.clone())
+                            .map(|v| (v, false, None))
+                            .map_err(|e| {
+                                ToolError::new("CAPABILITY_ERROR", e.to_string(), None, false)
+                            })
+                    } else {
+                        Err(ToolError::new(
+                            ERR_NOT_FOUND,
+                            format!("Tool '{}' is not available in ToolRuntime", input.tool_name),
+                            None,
+                            false,
+                        ))
+                    }
+                }
             };
 
         let elapsed_ms = started.elapsed().as_millis() as u64;

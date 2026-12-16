@@ -422,3 +422,178 @@ pub fn resolve_effective_decision(
         ToolExecutionDecision::Allow
     }
 }
+
+/// Strategy used when truncating oversized tool outputs for the model context.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TruncationStrategy {
+    /// Preserve the leading prefix up to the token budget.
+    HeadOnly,
+    /// Preserve leading context and trailing error/summary lines.
+    HeadAndTail,
+}
+
+/// Metadata describing whether and how a tool output was truncated.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TruncationMetadata {
+    pub truncated: bool,
+    pub original_bytes: usize,
+    pub original_estimated_tokens: usize,
+    pub retained_tokens: usize,
+    pub strategy: TruncationStrategy,
+}
+
+/// Tripartite tool output separating redacted raw output, model-facing output, and metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedToolOutput {
+    /// Secret-redacted output (capped in memory).
+    pub raw_output_redacted: String,
+    /// Model-facing output respecting the token budget with explicit truncation notice.
+    pub model_output: String,
+    /// Truncation telemetry.
+    pub metadata: TruncationMetadata,
+}
+
+/// Token-budget-aware tool output truncator with mandatory secret redaction.
+pub struct ToolOutputTruncator;
+
+impl ToolOutputTruncator {
+    /// Conservative token estimate (~4 chars/token).
+    pub fn estimate_tokens(text: &str) -> usize {
+        if text.is_empty() {
+            0
+        } else {
+            text.chars().count().div_ceil(4)
+        }
+    }
+
+    /// Redact secrets and truncate `raw` to `max_tokens` (0 disables truncation).
+    pub fn prepare(raw: &str, max_tokens: usize, strategy: TruncationStrategy) -> PreparedToolOutput {
+        let redacted = crate::domain::secret_scanner::SecretScanner::new().redact(raw);
+        let original_bytes = redacted.len();
+        let original_estimated_tokens = Self::estimate_tokens(&redacted);
+
+        if max_tokens == 0 || original_estimated_tokens <= max_tokens {
+            return PreparedToolOutput {
+                model_output: redacted.clone(),
+                raw_output_redacted: redacted,
+                metadata: TruncationMetadata {
+                    truncated: false,
+                    original_bytes,
+                    original_estimated_tokens,
+                    retained_tokens: original_estimated_tokens,
+                    strategy,
+                },
+            };
+        }
+
+        let max_chars = max_tokens.saturating_mul(4);
+        let kept = match strategy {
+            TruncationStrategy::HeadOnly => Self::slice_head(&redacted, max_chars),
+            TruncationStrategy::HeadAndTail => {
+                let head_chars = (max_chars * 2) / 3;
+                let tail_chars = max_chars.saturating_sub(head_chars);
+                let head = Self::slice_head(&redacted, head_chars);
+                let tail = Self::slice_tail(&redacted, tail_chars);
+                format!("{head}\n...\n{tail}")
+            }
+        };
+        let retained_tokens = Self::estimate_tokens(&kept);
+        let notice = format!(
+            "\n\n[OUTPUT TRUNCATED: original ~{original_estimated_tokens} tokens ({original_bytes} bytes), retained ~{retained_tokens} tokens. Request targeted line ranges or narrower filters to inspect omitted content.]"
+        );
+        let model_output = format!("{kept}{notice}");
+
+        PreparedToolOutput {
+            raw_output_redacted: redacted,
+            model_output,
+            metadata: TruncationMetadata {
+                truncated: true,
+                original_bytes,
+                original_estimated_tokens,
+                retained_tokens,
+                strategy,
+            },
+        }
+    }
+
+    fn slice_head(s: &str, max_chars: usize) -> String {
+        s.chars().take(max_chars).collect()
+    }
+
+    fn slice_tail(s: &str, max_chars: usize) -> String {
+        let total = s.chars().count();
+        if total <= max_chars {
+            return s.to_string();
+        }
+        s.chars().skip(total - max_chars).collect()
+    }
+}
+
+/// Per-tool concurrency policy (`DEC-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolConcurrencyPolicy {
+    pub read_only: bool,
+    pub idempotent: bool,
+    pub resource_scope: String,
+    pub max_concurrency: usize,
+    pub requires_approval: bool,
+}
+
+impl ToolConcurrencyPolicy {
+    /// Resolve conservative concurrency policy for a tool name.
+    pub fn for_tool(tool_name: &str) -> Self {
+        match tool_name {
+            "read_file" | "list_dir" | "search_files" | "find_files" | "inspect_file" => Self {
+                read_only: true,
+                idempotent: true,
+                resource_scope: "workspace_fs_read".to_string(),
+                max_concurrency: 4,
+                requires_approval: false,
+            },
+            "git_status" | "git_diff" | "git_log" => Self {
+                read_only: true,
+                idempotent: true,
+                resource_scope: "workspace_git_read".to_string(),
+                max_concurrency: 2,
+                requires_approval: false,
+            },
+            "process_status" => Self {
+                read_only: true,
+                idempotent: true,
+                resource_scope: "process_manager".to_string(),
+                max_concurrency: 2,
+                requires_approval: false,
+            },
+            "write_file" | "edit_file" | "apply_patch" => Self {
+                read_only: false,
+                idempotent: false,
+                resource_scope: "workspace_fs_write".to_string(),
+                max_concurrency: 1,
+                requires_approval: true,
+            },
+            "run_command" | "process_terminate" | "run_tests" | "run_checks" => Self {
+                read_only: false,
+                idempotent: false,
+                resource_scope: "host_process".to_string(),
+                max_concurrency: 1,
+                requires_approval: true,
+            },
+            _ => Self {
+                read_only: false,
+                idempotent: false,
+                resource_scope: "external".to_string(),
+                max_concurrency: 1,
+                requires_approval: true,
+            },
+        }
+    }
+
+    /// Whether this tool is eligible for parallel execution with other eligible tools.
+    pub fn is_parallel_safe(&self) -> bool {
+        self.read_only && self.idempotent && !self.requires_approval && self.max_concurrency > 1
+    }
+}

@@ -18,8 +18,8 @@ use crate::application::agents::{AgentSkillRecord, McpPluginRecord};
 use crate::capabilities::capabilities as builtin_capabilities;
 use crate::domain::capability_registry::{
     ApprovalPolicy, CapabilityPermission, CapabilitySource, CapabilitySourceKind, CapabilityStatus,
-    SelectedCapability, ToolExecutionDecision, ToolExecutionResult, ToolSelectionCriteria,
-    ToolUsageMetrics, UnifiedCapability,
+    ResolvedCapabilities, SelectedCapability, ToolExecutionDecision, ToolExecutionResult,
+    ToolProfile, ToolProfileKind, ToolSelectionCriteria, ToolUsageMetrics, UnifiedCapability,
 };
 use crate::infrastructure::db::Db;
 use crate::CoreError;
@@ -734,4 +734,99 @@ fn compute_relevance_score(tool: &UnifiedCapability, intent_tokens: &[String]) -
     }
 
     score
+}
+
+/// Resolves which registered tools are visible to the model for a given [`ToolProfile`].
+///
+/// Strictly controls visibility only — never grants execution authorization.
+pub struct CapabilityVisibilityResolver;
+
+impl CapabilityVisibilityResolver {
+    pub fn resolve(
+        registry: &CapabilityRegistry,
+        profile: &ToolProfile,
+        supports_tools: bool,
+    ) -> Result<ResolvedCapabilities, CoreError> {
+        profile
+            .validate()
+            .map_err(|msg| CoreError::validation("tool_profile", msg))?;
+
+        if !supports_tools {
+            let excluded_names = registry.list_all().into_iter().map(|c| c.name).collect();
+            return Ok(ResolvedCapabilities {
+                profile_kind: profile.kind,
+                visible: Vec::new(),
+                excluded_names,
+            });
+        }
+
+        let mut visible = Vec::new();
+        let mut excluded_names = Vec::new();
+
+        for cap in registry.list_all() {
+            if cap.status != CapabilityStatus::Available {
+                excluded_names.push(cap.name);
+                continue;
+            }
+            if Self::is_visible(&cap, profile) {
+                visible.push(cap);
+            } else {
+                excluded_names.push(cap.name);
+            }
+        }
+
+        Ok(ResolvedCapabilities {
+            profile_kind: profile.kind,
+            visible,
+            excluded_names,
+        })
+    }
+
+    fn is_visible(cap: &UnifiedCapability, profile: &ToolProfile) -> bool {
+        if let Some(ref allow) = profile.enabled_tools {
+            return allow.iter().any(|n| n == &cap.name)
+                || profile.skill_requested_tools.iter().any(|n| n == &cap.name);
+        }
+        if let Some(ref deny) = profile.disabled_tools {
+            if deny.iter().any(|n| n == &cap.name) {
+                return false;
+            }
+        }
+        if profile.skill_requested_tools.iter().any(|n| n == &cap.name) {
+            return true;
+        }
+        match profile.kind {
+            ToolProfileKind::ReadOnly => matches!(
+                cap.name.as_str(),
+                "read_file"
+                    | "list_dir"
+                    | "search_files"
+                    | "find_files"
+                    | "inspect_file"
+                    | "git_status"
+                    | "git_diff"
+                    | "git_log"
+                    | "process_status"
+            ),
+            ToolProfileKind::Minimal => matches!(
+                cap.name.as_str(),
+                "read_file" | "write_file" | "edit_file" | "run_command"
+            ),
+            ToolProfileKind::FileTools => matches!(
+                cap.name.as_str(),
+                "read_file"
+                    | "write_file"
+                    | "edit_file"
+                    | "apply_patch"
+                    | "list_dir"
+                    | "search_files"
+                    | "find_files"
+                    | "inspect_file"
+            ),
+            ToolProfileKind::NonDestructive => {
+                !matches!(cap.name.as_str(), "run_command" | "process_terminate")
+            }
+            ToolProfileKind::FullCoding | ToolProfileKind::Custom => true,
+        }
+    }
 }

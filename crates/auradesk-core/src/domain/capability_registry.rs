@@ -264,3 +264,84 @@ pub struct SelectedCapability {
     /// Whether this capability was explicitly required by the caller.
     pub is_required: bool,
 }
+
+/// Compositional visibility profiles controlling which tool schemas are
+/// exposed to the model (never grants runtime execution authorization).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolProfileKind {
+    /// Read-only inspection tools only.
+    ReadOnly,
+    /// Minimal coding toolset (`read_file`, `write_file`, `edit_file`, `run_command`).
+    Minimal,
+    /// Filesystem read/write/edit/search tools without shell execution.
+    FileTools,
+    /// All non-destructive tools (no `run_command` or `process_terminate`).
+    NonDestructive,
+    /// Full coding agent toolset (default).
+    FullCoding,
+    /// Explicit allowlist or denylist configured by caller.
+    Custom,
+}
+
+/// Visibility profile applied before sending tool declarations to the model.
+///
+/// `enabled_tools` and `disabled_tools` are mutually exclusive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolProfile {
+    /// Base profile kind.
+    pub kind: ToolProfileKind,
+    /// Explicit allowlist of tool names (mutually exclusive with `disabled_tools`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled_tools: Option<Vec<String>>,
+    /// Explicit denylist of tool names (mutually exclusive with `enabled_tools`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled_tools: Option<Vec<String>>,
+    /// Additional tool names requested by an active Skill (visibility only).
+    #[serde(default)]
+    pub skill_requested_tools: Vec<String>,
+}
+
+impl Default for ToolProfile {
+    fn default() -> Self {
+        Self {
+            kind: ToolProfileKind::FullCoding,
+            enabled_tools: None,
+            disabled_tools: None,
+            skill_requested_tools: Vec::new(),
+        }
+    }
+}
+
+impl ToolProfile {
+    /// Create a named preset profile.
+    pub fn preset(kind: ToolProfileKind) -> Self {
+        Self {
+            kind,
+            ..Self::default()
+        }
+    }
+
+    /// Validate that `enabled_tools` and `disabled_tools` are not both set.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.enabled_tools.is_some() && self.disabled_tools.is_some() {
+            return Err(
+                "ToolProfile cannot specify both enabled_tools and disabled_tools".to_string(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Result of resolving a [`ToolProfile`] against [`CapabilityRegistry`] and model capabilities.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedCapabilities {
+    /// Profile kind applied.
+    pub profile_kind: ToolProfileKind,
+    /// Capabilities visible to the model (still gated by Permission Manager at runtime).
+    pub visible: Vec<UnifiedCapability>,
+    /// Tool names excluded by profile, availability, or model capability.
+    pub excluded_names: Vec<String>,
+}

@@ -6,7 +6,7 @@
 #![allow(missing_docs)]
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -17,27 +17,30 @@ use sha2::{Digest, Sha256};
 
 use crate::application::agents::AgentPlanStep;
 use crate::application::capability_registry::{
-    CapabilityRegistry, CapabilityRegistryService, ToolPolicyService,
+    CapabilityRegistry, CapabilityRegistryService, CapabilityVisibilityResolver, ToolPolicyService,
 };
-use crate::application::context_engine::ContextEngineService;
+use crate::application::context_engine::{estimate_tokens, ContextEngineService};
 use crate::application::memories::LocalMemoryService;
+use crate::application::planner::{Planner, VerificationEngine};
 use crate::application::settings::SettingsService;
 use crate::application::tool_runtime::ToolRuntimeService;
 use crate::capabilities::{dispatch_capability, find_capability};
 use crate::domain::agent_runtime::{
     AgentCycleStage, AgentEventRecord, AgentEventType, AgentExecutionEvent, AgentExecutionMetrics,
     AgentExecutionStatus, AgentExecutionSummary, AgentLoopConfig, AgentTaskState,
-    CancellationHandle, EvidenceEntry, ExecutionPlan, PendingToolApproval, PlanStep,
-    PlanStepStatus,
+    CancellationHandle, EvidenceEntry, ExecutionCheckpoint, ExecutionPlan, PendingToolApproval,
+    PlanStep, PlanStepStatus, ToolExecutionPhase, ToolExecutionRecord, CHECKPOINT_VERSION,
 };
-use crate::domain::capability_registry::{CapabilityStatus, ToolExecutionDecision};
+use crate::domain::capability_registry::ToolExecutionDecision;
 use crate::domain::memory_port::{MemoryPort, MemoryQuery};
 use crate::domain::model_provider::{
-    ModelMessage, ModelProvider, ModelRequest, ModelRole, ModelToolSpec,
+    ModelErrorKind, ModelMessage, ModelProvider, ModelRequest, ModelRole, ModelStreamEvent,
+    ModelToolSpec,
 };
 use crate::domain::settings_key::SettingsKey;
 use crate::domain::tool_runtime::{
-    ToolExecutionContext, ToolInput, ToolResult, ERR_APPROVAL_REQUIRED,
+    ToolConcurrencyPolicy, ToolExecutionContext, ToolInput, ToolOutputTruncator, ToolResult,
+    TruncationStrategy, ERR_APPROVAL_REQUIRED,
 };
 use crate::infrastructure::db::Db;
 use crate::CoreError;
@@ -154,19 +157,63 @@ fn mock_lock_error<T>(tool_name: &str, err: &std::sync::TryLockError<T>) -> Core
     }
 }
 
+/// Active execution entry tracked for cancellation and child-process cleanup.
+#[derive(Clone)]
+struct ActiveRunEntry {
+    cancellation: CancellationHandle,
+    #[allow(dead_code)]
+    session_id: Option<String>,
+    tool_runtime: Option<Arc<ToolRuntimeService>>,
+}
+
 /// Runs that are currently executing, so a run blocked in another thread can
 /// still be cancelled from the UI.
-static ACTIVE_RUNS: OnceLock<Mutex<HashMap<String, CancellationHandle>>> = OnceLock::new();
+static ACTIVE_RUNS: OnceLock<Mutex<HashMap<String, ActiveRunEntry>>> = OnceLock::new();
 
-fn active_runs() -> &'static Mutex<HashMap<String, CancellationHandle>> {
+fn active_runs() -> &'static Mutex<HashMap<String, ActiveRunEntry>> {
     ACTIVE_RUNS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// Register a running agent loop so it can be cancelled from another thread.
 pub fn register_active_run(run_id: &str, handle: CancellationHandle) {
     if let Ok(mut runs) = active_runs().lock() {
-        runs.insert(run_id.to_string(), handle);
+        runs.insert(
+            run_id.to_string(),
+            ActiveRunEntry {
+                cancellation: handle,
+                session_id: None,
+                tool_runtime: None,
+            },
+        );
     }
+}
+
+/// Register a running agent loop with its session and `ToolRuntimeService`
+/// so cancellation also terminates spawned child processes.
+pub fn register_active_run_with_runtime(
+    run_id: &str,
+    handle: CancellationHandle,
+    session_id: Option<String>,
+    tool_runtime: Option<Arc<ToolRuntimeService>>,
+) {
+    if let Ok(mut runs) = active_runs().lock() {
+        runs.insert(
+            run_id.to_string(),
+            ActiveRunEntry {
+                cancellation: handle,
+                session_id,
+                tool_runtime,
+            },
+        );
+    }
+}
+
+/// Returns whether `run_id` is currently active in memory.
+pub fn is_run_active(run_id: &str) -> bool {
+    active_runs()
+        .lock()
+        .map(|runs| runs.contains_key(run_id))
+        .unwrap_or(false)
 }
 
 /// Forget a finished agent run.
@@ -176,14 +223,20 @@ pub fn unregister_active_run(run_id: &str) {
     }
 }
 
-/// Signal cancellation to a run that is currently executing.
+/// Signal cancellation to a run that is currently executing and terminate any
+/// managed child processes associated with its `ToolRuntimeService`.
 /// Returns whether a running loop was found for that id.
 pub fn cancel_active_run(run_id: &str) -> bool {
-    if let Ok(runs) = active_runs().lock() {
-        if let Some(handle) = runs.get(run_id) {
-            handle.cancel();
-            return true;
+    let entry = active_runs()
+        .lock()
+        .ok()
+        .and_then(|runs| runs.get(run_id).cloned());
+    if let Some(entry) = entry {
+        entry.cancellation.cancel();
+        if let Some(rt) = entry.tool_runtime {
+            rt.terminate_all_processes();
         }
+        return true;
     }
     false
 }
@@ -428,6 +481,8 @@ pub struct AgentLoop {
     cancellation: CancellationHandle,
     /// Structured per-stage timing telemetry populated during `run_with_model`.
     pub metrics: Option<AgentExecutionMetrics>,
+    event_sink: Option<Arc<dyn Fn(&AgentExecutionEvent) + Send + Sync>>,
+    stream_sink: Option<Arc<dyn Fn(ModelStreamEvent) + Send + Sync>>,
 }
 
 impl AgentLoop {
@@ -462,7 +517,26 @@ impl AgentLoop {
             seen_tool_calls: HashSet::new(),
             cancellation: CancellationHandle::new(),
             metrics: None,
+            event_sink: None,
+            stream_sink: None,
         }
+    }
+
+    /// Register a real-time progress sink invoked whenever an [`AgentExecutionEvent`] is emitted.
+    pub fn set_event_sink(&mut self, sink: Arc<dyn Fn(&AgentExecutionEvent) + Send + Sync>) {
+        self.event_sink = Some(sink);
+    }
+
+    /// Register a real-time stream sink invoked for incremental model chunks (`auradesk://agent-stream`).
+    pub fn set_stream_sink(&mut self, sink: Arc<dyn Fn(ModelStreamEvent) + Send + Sync>) {
+        self.stream_sink = Some(sink);
+    }
+
+    fn push_event(&mut self, event: AgentExecutionEvent) {
+        if let Some(ref sink) = self.event_sink {
+            sink(&event);
+        }
+        self.events.push(event);
     }
 
     /// Retrieve a cancellation handle to stop the execution loop from another thread.
@@ -1123,7 +1197,7 @@ impl AgentLoop {
 
         if task_state.messages.is_empty() {
             let guided_system = format!(
-                "{system_prompt}\n\n[TOOL_POLICY] Only invoke workspace tools when the user explicitly requests file inspection, code edits, or terminal commands. Answer simple greetings and conversational messages directly without calling tools."
+                "{system_prompt}\n\n[TOOL_POLICY] When the user asks you to perform an action (such as creating a task, reminder, pomodoro, or inspecting workspace files), invoke the appropriate available tool directly. Never claim an action was completed without a confirmed tool result. Be concise and objective. If no suitable tool is available, explain clearly; ask for clarification only when essential."
             );
             task_state.messages.push(ModelMessage::system(guided_system));
 
@@ -1217,6 +1291,50 @@ impl AgentLoop {
                 return Ok(self.summary());
             }
 
+            // Idempotency check: never re-execute an already persisted or uncertain operation.
+            if let Some(existing_rec) = task_state
+                .tool_records
+                .iter()
+                .find(|r| r.tool_call_id == pending.tool_call_id)
+            {
+                match existing_rec.phase {
+                    ToolExecutionPhase::ExecutionResultPersisted => {
+                        continue;
+                    }
+                    ToolExecutionPhase::ExecutionStarted
+                    | ToolExecutionPhase::NeedsReconciliation => {
+                        ExecutionCheckpointManager::record_tool_phase(
+                            &mut task_state,
+                            &pending.tool_call_id,
+                            &pending.tool_name,
+                            &pending.args_hash,
+                            ToolExecutionPhase::NeedsReconciliation,
+                            None,
+                        );
+                        task_state.stage = AgentCycleStage::Blocked;
+                        task_state.termination_reason = Some("needs_reconciliation".to_string());
+                        task_state.errors.push(format!(
+                            "Tool '{}' started without persisted result; manual reconciliation required",
+                            pending.tool_name
+                        ));
+                        self.status = AgentExecutionStatus::NeedsReconciliation;
+                        self.plan.task_state = Some(task_state);
+                        self.persist_optional(db)?;
+                        return Ok(self.summary());
+                    }
+                    _ => {}
+                }
+            }
+
+            ExecutionCheckpointManager::record_tool_phase(
+                &mut task_state,
+                &pending.tool_call_id,
+                &pending.tool_name,
+                &pending.args_hash,
+                ToolExecutionPhase::ExecutionStarted,
+                None,
+            );
+
             let mut call_ctx = tool_ctx.clone();
             call_ctx.run_id = Some(self.run_id.clone());
             call_ctx.step_id = Some(pending.tool_call_id.clone());
@@ -1229,6 +1347,14 @@ impl AgentLoop {
                 ToolInput::new(pending.tool_name.clone(), pending.args.clone()),
                 &call_ctx,
             );
+            ExecutionCheckpointManager::record_tool_phase(
+                &mut task_state,
+                &pending.tool_call_id,
+                &pending.tool_name,
+                &pending.args_hash,
+                ToolExecutionPhase::ExecutionCompleted,
+                None,
+            );
             task_state.total_tool_calls += 1;
             self.record_tool_outcome(
                 &mut task_state,
@@ -1238,14 +1364,28 @@ impl AgentLoop {
                 &fingerprint,
                 &result,
             );
+            ExecutionCheckpointManager::record_tool_phase(
+                &mut task_state,
+                &pending.tool_call_id,
+                &pending.tool_name,
+                &pending.args_hash,
+                ToolExecutionPhase::ExecutionResultPersisted,
+                serde_json::to_string(&result).ok(),
+            );
         }
         task_state.pending_approvals = remaining_pending;
 
-        // Collect available P0 tool schemas from the unified CapabilityRegistry.
-        let tools: Vec<ModelToolSpec> = registry
-            .list_all()
+        if !self.plan.steps.is_empty() {
+            Planner::validate_dag(&self.plan)?;
+        }
+
+        // Collect available P0 and native AuraDesk tool schemas filtered by ToolProfile (visibility only).
+        let active_profile = self.config.tool_profile.clone().unwrap_or_default();
+        let resolved_caps = CapabilityVisibilityResolver::resolve(registry, &active_profile, true)?;
+        let tools: Vec<ModelToolSpec> = resolved_caps
+            .visible
             .into_iter()
-            .filter(|c| c.status == CapabilityStatus::Available && c.id.starts_with("p0:"))
+            .filter(|c| c.id.starts_with("p0:") || find_capability(&c.name).is_some() || c.id.starts_with("mcp:"))
             .map(|c| ModelToolSpec {
                 name: c.name,
                 description: c.description,
@@ -1278,12 +1418,24 @@ impl AgentLoop {
                 );
             }
 
-            // Trim conversation history while preserving system prompt, objective, and intact turns.
-            trim_model_history(&mut task_state.messages, self.config.max_history_messages);
+            // Compact conversation history using layered token budget + message cap,
+            // preserving system prompt, objective, pending approvals, and intact turns.
+            compact_model_history_with_budget(
+                &mut task_state.messages,
+                self.config.max_history_messages,
+                self.config.context_token_budget,
+                &task_state.pending_approvals,
+            );
 
             // PLAN: invoke ModelProvider with current state + available tools.
             task_state.stage = AgentCycleStage::Plan;
             task_state.iteration += 1;
+            self.push_event(AgentExecutionEvent::new(
+                &self.run_id,
+                AgentEventType::StepStarted,
+                Some(format!("iter-{}", task_state.iteration)),
+                json!({ "iteration": task_state.iteration, "stage": "plan" }),
+            ));
 
             let request = ModelRequest {
                 model: model.to_string(),
@@ -1296,7 +1448,30 @@ impl AgentLoop {
             };
 
             let provider_start = Instant::now();
-            let response = match provider.generate(&request) {
+            let provider_res = if let Some(ref stream_sink) = self.stream_sink {
+                let run_id_clone = self.run_id.clone();
+                let iter = task_state.iteration as u32;
+                let mut seq: u64 = 0;
+                provider.generate_streaming(
+                    &request,
+                    Some(&self.cancellation),
+                    &mut |chunk| {
+                        seq = seq.saturating_add(1);
+                        stream_sink(ModelStreamEvent {
+                            run_id: run_id_clone.clone(),
+                            iteration: iter,
+                            sequence: seq,
+                            content_delta: chunk.content_delta,
+                            reasoning_delta: chunk.reasoning_delta,
+                            done: chunk.done,
+                        });
+                    },
+                )
+            } else {
+                provider.generate(&request)
+            };
+
+            let response = match provider_res {
                 Ok(resp) => {
                     let elapsed = provider_start.elapsed().as_millis() as u64;
                     metrics.provider_latency_ms = metrics.provider_latency_ms.saturating_add(elapsed);
@@ -1310,6 +1485,16 @@ impl AgentLoop {
                     metrics.provider_latency_ms = metrics.provider_latency_ms.saturating_add(elapsed);
                     metrics.total_execution_time_ms = started.elapsed().as_millis() as u64;
                     self.metrics = Some(metrics);
+                    if err.kind == ModelErrorKind::Cancelled || self.cancellation.is_cancelled() {
+                        return self.finish_model_run(
+                            task_state,
+                            AgentExecutionStatus::Cancelled,
+                            AgentCycleStage::Failed,
+                            "cancelled",
+                            AgentEventType::Cancelled,
+                            db,
+                        );
+                    }
                     let msg = format!("Provider error ({:?}): {}", err.kind, err.message);
                     task_state.errors.push(msg);
                     let reason = format!("provider_error:{:?}", err.kind).to_ascii_lowercase();
@@ -1353,6 +1538,29 @@ impl AgentLoop {
                         db,
                     );
                 };
+
+                if !self.plan.steps.is_empty() {
+                    let report = VerificationEngine::verify(&self.plan, &task_state, &[]);
+                    if !report.passed {
+                        if task_state.iteration + 1 < self.config.max_iterations {
+                            task_state.messages.push(ModelMessage::user(format!(
+                                "Verification check failed; do not conclude yet. {}",
+                                report.summary
+                            )));
+                            task_state.iteration += 1;
+                            continue;
+                        }
+                        task_state.errors.push(report.summary);
+                        return self.finish_model_run(
+                            task_state,
+                            AgentExecutionStatus::Failed,
+                            AgentCycleStage::Failed,
+                            "verification_failed",
+                            AgentEventType::RunFailed,
+                            db,
+                        );
+                    }
+                }
 
                 task_state.final_answer = Some(answer_text.to_string());
                 let reason = if task_state.evidence.is_empty() {
@@ -1454,7 +1662,7 @@ impl AgentLoop {
                 call_ctx.cancellation = Some(self.cancellation.clone());
                 call_ctx.approved = is_approved;
 
-                self.events.push(AgentExecutionEvent::new(
+                self.push_event(AgentExecutionEvent::new(
                     &self.run_id,
                     AgentEventType::ToolInvoked,
                     Some(call.id.clone()),
@@ -1479,15 +1687,34 @@ impl AgentLoop {
                             tool_call_id: call.id.clone(),
                             tool_name: call.name.clone(),
                             args: call.arguments.clone(),
-                            args_hash,
+                            args_hash: args_hash.clone(),
                             risk: result.metadata.risk,
                             reason: err.message.clone(),
                             approved: false,
                         });
+                        ExecutionCheckpointManager::record_tool_phase(
+                            &mut task_state,
+                            &call.id,
+                            &call.name,
+                            &args_hash,
+                            ToolExecutionPhase::ApprovalRequested,
+                            None,
+                        );
                         task_state.stage = AgentCycleStage::Blocked;
                         task_state.termination_reason = Some("awaiting_approval".to_string());
                         self.status = AgentExecutionStatus::AwaitingApproval;
-                        self.events.push(AgentExecutionEvent::new(
+                        let ckpt = ExecutionCheckpointManager::create_checkpoint(
+                            &self.run_id,
+                            self.session_id.as_deref(),
+                            None,
+                            self.status.clone(),
+                            task_state.iteration,
+                            None,
+                            Some(model),
+                            Some(system_prompt),
+                        );
+                        task_state.checkpoint = Some(ckpt);
+                        self.push_event(AgentExecutionEvent::new(
                             &self.run_id,
                             AgentEventType::AwaitingApproval,
                             Some(call.id.clone()),
@@ -1621,10 +1848,20 @@ impl AgentLoop {
 
         let serialized_result = serde_json::to_string(result)
             .unwrap_or_else(|_| "{\"success\":false}".to_string());
+        let strategy = if matches!(tool_name, "run_command" | "run_tests" | "run_checks") {
+            TruncationStrategy::HeadAndTail
+        } else {
+            TruncationStrategy::HeadOnly
+        };
+        let prepared = ToolOutputTruncator::prepare(
+            &serialized_result,
+            self.config.tool_output_max_tokens,
+            strategy,
+        );
         task_state.messages.push(ModelMessage::tool_result(
             tool_call_id,
             tool_name,
-            serialized_result,
+            prepared.model_output,
         ));
     }
 
@@ -1696,6 +1933,8 @@ impl AgentLoop {
             AgentExecutionStatus::Completed => "completed",
             AgentExecutionStatus::Failed => "failed",
             AgentExecutionStatus::Cancelled => "failed",
+            AgentExecutionStatus::Interrupted | AgentExecutionStatus::Recoverable => "paused",
+            AgentExecutionStatus::NeedsReconciliation => "blocked",
         };
 
         // The writer lock is scoped to this block on purpose: the SQLite
@@ -1835,10 +2074,31 @@ impl AgentLoop {
 
         let tool_calls: Vec<Value> = serde_json::from_str(&tool_calls_raw).unwrap_or_default();
 
+        let ckpt_status = plan
+            .task_state
+            .as_ref()
+            .and_then(|ts| ts.checkpoint.as_ref())
+            .map(|c| c.status);
+        let is_orphan_interrupted = plan
+            .task_state
+            .as_ref()
+            .and_then(|ts| ts.termination_reason.as_deref())
+            == Some("orphan_interrupted");
         let status = match status_raw.as_str() {
             "planned" => AgentExecutionStatus::Planned,
             "running" => AgentExecutionStatus::Running,
-            "paused" | "blocked" => AgentExecutionStatus::Paused,
+            "paused" => match ckpt_status {
+                Some(AgentExecutionStatus::Interrupted) => AgentExecutionStatus::Interrupted,
+                Some(AgentExecutionStatus::Recoverable) => AgentExecutionStatus::Recoverable,
+                _ if is_orphan_interrupted => AgentExecutionStatus::Interrupted,
+                _ => AgentExecutionStatus::Paused,
+            },
+            "blocked" => match ckpt_status {
+                Some(AgentExecutionStatus::NeedsReconciliation) => {
+                    AgentExecutionStatus::NeedsReconciliation
+                }
+                _ => AgentExecutionStatus::Paused,
+            },
             "awaiting_approval" => AgentExecutionStatus::AwaitingApproval,
             "completed" => AgentExecutionStatus::Completed,
             "cancelled" => AgentExecutionStatus::Cancelled,
@@ -1859,6 +2119,8 @@ impl AgentLoop {
             tool_calls,
             cancellation: CancellationHandle::new(),
             metrics: None,
+            event_sink: None,
+            stream_sink: None,
         })
     }
 }
@@ -2041,6 +2303,159 @@ impl AgentRunService {
         Ok(loop_inst.summary())
     }
 
+    /// Approve or reject a single gated step of a model-driven run, validate its
+    /// checkpoint, and resume `AgentLoop::run_with_model_context`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn approve_step_and_resume_with_model(
+        &self,
+        run_id: &str,
+        step_id: &str,
+        approve: bool,
+        provider: &dyn ModelProvider,
+        tool_runtime: &ToolRuntimeService,
+        registry: &mut CapabilityRegistry,
+        memory: Option<&dyn MemoryPort>,
+        tool_ctx: &ToolExecutionContext,
+        model: &str,
+        system_prompt: &str,
+    ) -> Result<AgentExecutionSummary, CoreError> {
+        self.approve_step_and_resume_with_model_and_sinks(
+            run_id,
+            step_id,
+            approve,
+            provider,
+            tool_runtime,
+            registry,
+            memory,
+            tool_ctx,
+            model,
+            system_prompt,
+            None,
+            None,
+        )
+    }
+
+    /// Variant of [`approve_step_and_resume_with_model`] attaching real-time
+    /// progress and stream sinks for Tauri IPC callers.
+    #[allow(clippy::too_many_arguments)]
+    pub fn approve_step_and_resume_with_model_and_sinks(
+        &self,
+        run_id: &str,
+        step_id: &str,
+        approve: bool,
+        provider: &dyn ModelProvider,
+        tool_runtime: &ToolRuntimeService,
+        registry: &mut CapabilityRegistry,
+        memory: Option<&dyn MemoryPort>,
+        tool_ctx: &ToolExecutionContext,
+        model: &str,
+        system_prompt: &str,
+        event_sink: Option<Arc<dyn Fn(&AgentExecutionEvent) + Send + Sync>>,
+        stream_sink: Option<Arc<dyn Fn(ModelStreamEvent) + Send + Sync>>,
+    ) -> Result<AgentExecutionSummary, CoreError> {
+        if is_run_active(run_id) {
+            return Err(CoreError::validation(
+                "run_id",
+                format!("Run '{run_id}' is already executing"),
+            ));
+        }
+        let mut loop_inst = AgentLoop::restore_from_db(&self.db, run_id)?;
+        if let Some(sink) = event_sink {
+            loop_inst.set_event_sink(sink);
+        }
+        if let Some(sink) = stream_sink {
+            loop_inst.set_stream_sink(sink);
+        }
+        if let Some(ckpt) = loop_inst
+            .plan
+            .task_state
+            .as_ref()
+            .and_then(|ts| ts.checkpoint.as_ref())
+        {
+            ExecutionCheckpointManager::validate_checkpoint(
+                ckpt,
+                run_id,
+                loop_inst.session_id.as_deref(),
+            )?;
+        }
+
+        if approve {
+            loop_inst.approve_pending_tool_call(step_id)?;
+            if let Some(ts) = loop_inst.plan.task_state.as_mut() {
+                let already_started_or_beyond = ts.tool_records.iter().any(|r| {
+                    r.tool_call_id == step_id
+                        && matches!(
+                            r.phase,
+                            ToolExecutionPhase::ExecutionStarted
+                                | ToolExecutionPhase::ExecutionCompleted
+                                | ToolExecutionPhase::ExecutionResultPersisted
+                                | ToolExecutionPhase::NeedsReconciliation
+                        )
+                });
+                if !already_started_or_beyond {
+                    if let Some(pending) = ts
+                        .pending_approvals
+                        .iter()
+                        .find(|p| p.tool_call_id == step_id)
+                        .cloned()
+                    {
+                        ExecutionCheckpointManager::record_tool_phase(
+                            ts,
+                            &pending.tool_call_id,
+                            &pending.tool_name,
+                            &pending.args_hash,
+                            ToolExecutionPhase::ApprovalGranted,
+                            None,
+                        );
+                    }
+                }
+            }
+        } else if let Some(ts) = loop_inst.plan.task_state.as_mut() {
+            if let Some(pos) = ts
+                .pending_approvals
+                .iter()
+                .position(|p| p.tool_call_id == step_id)
+            {
+                let rejected = ts.pending_approvals.remove(pos);
+                ExecutionCheckpointManager::record_tool_phase(
+                    ts,
+                    &rejected.tool_call_id,
+                    &rejected.tool_name,
+                    &rejected.args_hash,
+                    ToolExecutionPhase::Rejected,
+                    None,
+                );
+                let rejection_payload = json!({
+                    "success": false,
+                    "error": {
+                        "code": "APPROVAL_REJECTED",
+                        "message": format!("Operator rejected tool call '{}'", rejected.tool_name),
+                        "recoverable": true
+                    }
+                });
+                ts.messages.push(ModelMessage::tool_result(
+                    &rejected.tool_call_id,
+                    &rejected.tool_name,
+                    rejection_payload.to_string(),
+                ));
+            } else {
+                return Err(CoreError::not_found("pending_tool_approval", step_id));
+            }
+        }
+
+        loop_inst.persist_to_db(&self.db)?;
+        loop_inst.run_with_model_context(
+            provider,
+            tool_runtime,
+            registry,
+            Some(&self.db),
+            memory,
+            tool_ctx,
+            model,
+            system_prompt,
+        )
+    }
+
     /// List the persisted events, newest first.
     ///
     /// `run_id` filters the trail to a single run; `None` lists the events of
@@ -2119,6 +2534,197 @@ fn canonical_json_sha256(value: &Value) -> String {
     format!("{:x}", hasher.finalize())
 }
 
+/// Manages versioned, integrity-checked execution checkpoints and per-tool
+/// idempotency records for `AgentLoop` pause/resume.
+pub struct ExecutionCheckpointManager;
+
+impl ExecutionCheckpointManager {
+    /// Build a versioned [`ExecutionCheckpoint`] with a SHA-256 integrity hash.
+    /// Never includes API keys, tokens, or credentials.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_checkpoint(
+        run_id: &str,
+        session_id: Option<&str>,
+        bank_scope: Option<&str>,
+        status: AgentExecutionStatus,
+        iteration: usize,
+        provider_kind: Option<&str>,
+        model_id: Option<&str>,
+        system_prompt: Option<&str>,
+    ) -> ExecutionCheckpoint {
+        let timestamp = Utc::now().to_rfc3339();
+        let mut ckpt = ExecutionCheckpoint {
+            version: CHECKPOINT_VERSION,
+            run_id: run_id.to_string(),
+            session_id: session_id.map(str::to_string),
+            bank_scope: bank_scope.map(str::to_string),
+            status,
+            iteration,
+            provider_kind: provider_kind.map(str::to_string),
+            model_id: model_id.map(str::to_string),
+            system_prompt: system_prompt.map(str::to_string),
+            timestamp,
+            integrity_hash: String::new(),
+        };
+        ckpt.integrity_hash = Self::compute_hash(&ckpt);
+        ckpt
+    }
+
+    /// Validate checkpoint version, identity (`run_id`, `session_id`), and `integrity_hash`.
+    pub fn validate_checkpoint(
+        checkpoint: &ExecutionCheckpoint,
+        expected_run_id: &str,
+        expected_session_id: Option<&str>,
+    ) -> Result<(), CoreError> {
+        if checkpoint.version != CHECKPOINT_VERSION {
+            return Err(CoreError::validation(
+                "checkpoint.version",
+                format!(
+                    "Incompatible checkpoint version {} (expected {})",
+                    checkpoint.version, CHECKPOINT_VERSION
+                ),
+            ));
+        }
+        if checkpoint.run_id != expected_run_id {
+            return Err(CoreError::validation(
+                "checkpoint.run_id",
+                "Checkpoint run_id does not match target run",
+            ));
+        }
+        if checkpoint.session_id.as_deref() != expected_session_id {
+            return Err(CoreError::validation(
+                "checkpoint.session_id",
+                "Checkpoint session_id does not match target session",
+            ));
+        }
+        let expected_hash = Self::compute_hash(checkpoint);
+        if checkpoint.integrity_hash != expected_hash {
+            return Err(CoreError::validation(
+                "checkpoint.integrity_hash",
+                "Checkpoint integrity hash mismatch (corrupted or tampered)",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Record or update a tool call's lifecycle phase for idempotency tracking.
+    pub fn record_tool_phase(
+        task_state: &mut AgentTaskState,
+        tool_call_id: &str,
+        tool_name: &str,
+        args_hash: &str,
+        phase: ToolExecutionPhase,
+        result_json: Option<String>,
+    ) {
+        let now = Utc::now().to_rfc3339();
+        if let Some(existing) = task_state
+            .tool_records
+            .iter_mut()
+            .find(|r| r.tool_call_id == tool_call_id)
+        {
+            existing.phase = phase;
+            if result_json.is_some() {
+                existing.result_json = result_json;
+            }
+            existing.updated_at = now;
+        } else {
+            task_state.tool_records.push(ToolExecutionRecord {
+                tool_call_id: tool_call_id.to_string(),
+                tool_name: tool_name.to_string(),
+                args_hash: args_hash.to_string(),
+                phase,
+                result_json,
+                updated_at: now,
+            });
+        }
+    }
+
+    fn compute_hash(checkpoint: &ExecutionCheckpoint) -> String {
+        let payload = json!({
+            "version": checkpoint.version,
+            "run_id": checkpoint.run_id,
+            "session_id": checkpoint.session_id,
+            "bank_scope": checkpoint.bank_scope,
+            "status": checkpoint.status.as_str(),
+            "iteration": checkpoint.iteration,
+            "provider_kind": checkpoint.provider_kind,
+            "model_id": checkpoint.model_id,
+            "system_prompt": checkpoint.system_prompt,
+            "timestamp": checkpoint.timestamp,
+        });
+        canonical_json_sha256(&payload)
+    }
+}
+
+/// Compact `messages` to stay within both `max_messages` and `token_budget`
+/// while preserving `messages[0]` (System), `messages[1]` (User objective),
+/// any messages tied to `pending_approvals`, and intact Assistant/Tool boundaries.
+pub fn compact_model_history_with_budget(
+    messages: &mut Vec<ModelMessage>,
+    max_messages: usize,
+    token_budget: usize,
+    pending_approvals: &[PendingToolApproval],
+) {
+    let cap = max_messages.max(4);
+    let pending_ids: HashSet<&str> = pending_approvals
+        .iter()
+        .map(|p| p.tool_call_id.as_str())
+        .collect();
+
+    let total_tokens = |msgs: &[ModelMessage]| -> usize {
+        msgs.iter()
+            .map(|m| {
+                m.content.as_deref().map(estimate_tokens).unwrap_or(0)
+                    + m.reasoning_content.as_deref().map(estimate_tokens).unwrap_or(0)
+                    + 8
+            })
+            .sum()
+    };
+
+    let mut dropped_turns = 0usize;
+    while (messages.len() > cap || (token_budget > 0 && total_tokens(messages) > token_budget))
+        && messages.len() > 3
+    {
+        let idx = 2;
+        if idx >= messages.len() {
+            break;
+        }
+        // Never drop a message belonging to a pending tool approval.
+        let is_pending = messages[idx]
+            .tool_call_id
+            .as_deref()
+            .is_some_and(|id| pending_ids.contains(id))
+            || messages[idx]
+                .tool_calls
+                .iter()
+                .any(|tc| pending_ids.contains(tc.id.as_str()));
+        if is_pending {
+            break;
+        }
+        messages.remove(idx);
+        dropped_turns += 1;
+        while idx < messages.len() && messages[idx].role == ModelRole::Tool {
+            let tool_pending = messages[idx]
+                .tool_call_id
+                .as_deref()
+                .is_some_and(|id| pending_ids.contains(id));
+            if tool_pending {
+                break;
+            }
+            messages.remove(idx);
+            dropped_turns += 1;
+        }
+    }
+
+    if dropped_turns > 0 && messages.len() >= 2 {
+        let notice = ModelMessage::system(format!(
+            "[COMPACTED_HISTORY_SUMMARY: {dropped_turns} older message(s) compacted to respect context token budget; system prompt, objective, pending approvals, and EvidenceLedger preserved.]"
+        ));
+        messages.insert(2, notice);
+    }
+}
+
+#[allow(dead_code)]
 fn trim_model_history(messages: &mut Vec<ModelMessage>, max_messages: usize) {
     let cap = max_messages.max(4);
     if messages.len() <= cap {
@@ -2138,6 +2744,305 @@ fn trim_model_history(messages: &mut Vec<ModelMessage>, max_messages: usize) {
         while idx < messages.len() && messages[idx].role == ModelRole::Tool {
             messages.remove(idx);
             drop_count = drop_count.saturating_sub(1);
+        }
+    }
+}
+
+/// Returns `true` only when every tool call in `batch` is eligible for
+/// controlled parallel execution (`read_only && idempotent && !requires_approval`)
+/// and respects `max_concurrency` per `resource_scope`.
+pub fn can_execute_parallel_batch(calls: &[crate::domain::model_provider::ModelToolCall]) -> bool {
+    if calls.len() <= 1 {
+        return false;
+    }
+    let mut scope_counts: HashMap<String, usize> = HashMap::new();
+    for call in calls {
+        let policy = ToolConcurrencyPolicy::for_tool(&call.name);
+        if !policy.is_parallel_safe() {
+            return false;
+        }
+        let count = scope_counts.entry(policy.resource_scope).or_insert(0);
+        *count += 1;
+        if *count > policy.max_concurrency {
+            return false;
+        }
+    }
+    true
+}
+
+/// Configuration for [`ExecutionRuntime`].
+#[derive(Debug, Clone)]
+pub struct ExecutionRuntimeConfig {
+    /// Maximum number of agent runs allowed to execute concurrently across all sessions.
+    pub max_concurrent_runs: usize,
+}
+
+impl Default for ExecutionRuntimeConfig {
+    fn default() -> Self {
+        Self {
+            max_concurrent_runs: 4,
+        }
+    }
+}
+
+/// Coordinates background execution, per-session logical locks, global concurrency
+/// limits, child-process cleanup on cancel, and startup orphan reconciliation.
+#[derive(Clone)]
+pub struct ExecutionRuntime {
+    max_concurrent_runs: usize,
+    active_count: Arc<(Mutex<usize>, Condvar)>,
+    active_sessions: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Default for ExecutionRuntime {
+    fn default() -> Self {
+        Self::new(ExecutionRuntimeConfig::default())
+    }
+}
+
+impl ExecutionRuntime {
+    pub fn new(config: ExecutionRuntimeConfig) -> Self {
+        Self {
+            max_concurrent_runs: config.max_concurrent_runs.max(1),
+            active_count: Arc::new((Mutex::new(0), Condvar::new())),
+            active_sessions: Arc::new(Mutex::new(HashSet::new())),
+        }
+    }
+
+    /// Global singleton runtime for IPC and background workers.
+    pub fn global() -> &'static Self {
+        static GLOBAL: OnceLock<ExecutionRuntime> = OnceLock::new();
+        GLOBAL.get_or_init(Self::default)
+    }
+
+    /// Acquire an exclusive logical lock for `session_id` so two runs cannot
+    /// concurrently mutate the same session.
+    pub fn acquire_session_lock(&self, session_id: Option<&str>) -> Result<SessionLockGuard, CoreError> {
+        let Some(sid) = session_id.map(str::trim).filter(|s| !s.is_empty()) else {
+            return Ok(SessionLockGuard {
+                session_id: None,
+                active_sessions: Arc::clone(&self.active_sessions),
+            });
+        };
+        let mut guard = self
+            .active_sessions
+            .lock()
+            .map_err(|_| CoreError::internal("active_sessions lock poisoned"))?;
+        if guard.contains(sid) {
+            return Err(CoreError::validation(
+                "session_id",
+                format!("Another agent run is already active for session '{sid}'"),
+            ));
+        }
+        guard.insert(sid.to_string());
+        Ok(SessionLockGuard {
+            session_id: Some(sid.to_string()),
+            active_sessions: Arc::clone(&self.active_sessions),
+        })
+    }
+
+    /// Acquire a global concurrency slot, blocking until one is available.
+    pub fn acquire_concurrency_slot(&self) -> Result<ConcurrencySlotGuard, CoreError> {
+        let (lock, cvar) = &*self.active_count;
+        let mut count = lock
+            .lock()
+            .map_err(|_| CoreError::internal("concurrency limiter lock poisoned"))?;
+        while *count >= self.max_concurrent_runs {
+            count = cvar
+                .wait(count)
+                .map_err(|_| CoreError::internal("concurrency limiter wait failed"))?;
+        }
+        *count += 1;
+        Ok(ConcurrencySlotGuard {
+            active_count: Arc::clone(&self.active_count),
+        })
+    }
+
+    /// Current number of active background/foreground slots held.
+    pub fn active_slot_count(&self) -> usize {
+        self.active_count
+            .0
+            .lock()
+            .map(|c| *c)
+            .unwrap_or(0)
+    }
+
+    /// Reconcile orphaned `running` rows in SQLite after an unexpected shutdown.
+    ///
+    /// - Any run with a [`ToolExecutionRecord`] in [`ToolExecutionPhase::ExecutionStarted`]
+    ///   (external side-effect started without persisted result) is marked
+    ///   [`AgentExecutionStatus::NeedsReconciliation`].
+    /// - Otherwise, if a valid [`ExecutionCheckpoint`] exists, it is marked
+    ///   [`AgentExecutionStatus::Recoverable`].
+    /// - Otherwise it is marked [`AgentExecutionStatus::Interrupted`].
+    pub fn reconcile_orphans(db: &Db) -> Result<Vec<String>, CoreError> {
+        let orphan_ids: Vec<String> = {
+            let conn = db.reader();
+            let mut stmt = conn
+                .prepare("SELECT id FROM agent_runs WHERE status = 'running'")
+                .map_err(|e| CoreError::internal(format!("reconcile_orphans prepare: {e}")))?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| CoreError::internal(format!("reconcile_orphans query: {e}")))?;
+            let mut ids = Vec::new();
+            for row in rows {
+                ids.push(row.map_err(|e| CoreError::internal(format!("reconcile_orphans row: {e}")))?);
+            }
+            ids
+        };
+
+        let mut reconciled = Vec::new();
+        for run_id in orphan_ids {
+            if is_run_active(&run_id) {
+                continue;
+            }
+            let Ok(mut loop_inst) = AgentLoop::restore_from_db(db, &run_id) else {
+                continue;
+            };
+
+            let has_uncertain_tool = loop_inst
+                .plan
+                .task_state
+                .as_ref()
+                .is_some_and(|ts| {
+                    ts.tool_records
+                        .iter()
+                        .any(|r| r.phase == ToolExecutionPhase::ExecutionStarted)
+                });
+
+            let has_valid_checkpoint = loop_inst
+                .plan
+                .task_state
+                .as_ref()
+                .and_then(|ts| ts.checkpoint.as_ref())
+                .is_some_and(|ckpt| {
+                    ExecutionCheckpointManager::validate_checkpoint(
+                        ckpt,
+                        &run_id,
+                        loop_inst.session_id.as_deref(),
+                    )
+                    .is_ok()
+                });
+
+            let new_status = if has_uncertain_tool {
+                AgentExecutionStatus::NeedsReconciliation
+            } else if has_valid_checkpoint {
+                AgentExecutionStatus::Recoverable
+            } else {
+                AgentExecutionStatus::Interrupted
+            };
+
+            loop_inst.status = new_status;
+            let ts = loop_inst
+                .plan
+                .task_state
+                .get_or_insert_with(|| AgentTaskState::new(&loop_inst.plan.goal));
+            if let Some(ckpt) = ts.checkpoint.as_mut() {
+                ckpt.status = new_status;
+                ckpt.timestamp = Utc::now().to_rfc3339();
+                ckpt.integrity_hash = ExecutionCheckpointManager::compute_hash(ckpt);
+            }
+            ts.termination_reason = Some(
+                match new_status {
+                    AgentExecutionStatus::NeedsReconciliation => "orphan_needs_reconciliation",
+                    AgentExecutionStatus::Recoverable => "orphan_recoverable",
+                    _ => "orphan_interrupted",
+                }
+                .to_string(),
+            );
+
+            loop_inst.persist_to_db(db)?;
+            reconciled.push(run_id);
+        }
+
+        Ok(reconciled)
+    }
+
+    /// Spawn a model-driven [`AgentLoop`] on a background OS thread, persisting
+    /// the initial `Running` row synchronously before returning the initial summary.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_run<F>(
+        &self,
+        db: Arc<Db>,
+        mut agent: AgentLoop,
+        tool_runtime: Arc<ToolRuntimeService>,
+        work: F,
+    ) -> Result<(AgentExecutionSummary, std::thread::JoinHandle<Result<AgentExecutionSummary, CoreError>>), CoreError>
+    where
+        F: FnOnce(AgentLoop, Arc<ToolRuntimeService>, Arc<Db>) -> Result<AgentExecutionSummary, CoreError>
+            + Send
+            + 'static,
+    {
+        if is_run_active(&agent.run_id) {
+            return Err(CoreError::validation(
+                "run_id",
+                format!("Run '{}' is already active", agent.run_id),
+            ));
+        }
+
+        let session_guard = self.acquire_session_lock(agent.session_id.as_deref())?;
+        let slot_guard = self.acquire_concurrency_slot()?;
+        let run_id = agent.run_id.clone();
+        let cancel_handle = agent.cancel_handle();
+        let session_id = agent.session_id.clone();
+
+        agent.status = AgentExecutionStatus::Running;
+        agent.persist_to_db(&db)?;
+        let initial_summary = agent.summary();
+
+        register_active_run_with_runtime(
+            &run_id,
+            cancel_handle,
+            session_id,
+            Some(Arc::clone(&tool_runtime)),
+        );
+
+        let thread_run_id = run_id.clone();
+        let handle = std::thread::Builder::new()
+            .name(format!("aura-run-{run_id}"))
+            .spawn(move || {
+                let _session_guard = session_guard;
+                let _slot_guard = slot_guard;
+                let res = work(agent, tool_runtime, db);
+                unregister_active_run(&thread_run_id);
+                res
+            })
+            .map_err(|e| {
+                unregister_active_run(&run_id);
+                CoreError::internal(format!("spawn background run: {e}"))
+            })?;
+
+        Ok((initial_summary, handle))
+    }
+}
+
+/// RAII guard releasing the logical per-session lock on drop.
+pub struct SessionLockGuard {
+    session_id: Option<String>,
+    active_sessions: Arc<Mutex<HashSet<String>>>,
+}
+
+impl Drop for SessionLockGuard {
+    fn drop(&mut self) {
+        if let Some(sid) = &self.session_id {
+            if let Ok(mut guard) = self.active_sessions.lock() {
+                guard.remove(sid);
+            }
+        }
+    }
+}
+
+/// RAII guard releasing a global concurrency slot on drop.
+pub struct ConcurrencySlotGuard {
+    active_count: Arc<(Mutex<usize>, Condvar)>,
+}
+
+impl Drop for ConcurrencySlotGuard {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.active_count;
+        if let Ok(mut count) = lock.lock() {
+            *count = count.saturating_sub(1);
+            cvar.notify_one();
         }
     }
 }

@@ -17,11 +17,13 @@ use serde_json::{json, Value};
 
 use crate::application::chat::ChatService;
 use crate::application::providers::{ProviderRecord, ProviderRegistry};
+use crate::domain::agent_runtime::CancellationHandle;
 use crate::domain::ai::{ReasoningEffort, ThinkingMode};
 use crate::domain::model_provider::{
     ModelError, ModelErrorKind, ModelMessage, ModelProvider, ModelRequest, ModelResponse,
-    ModelRole, ModelToolCall, TokenUsage,
+    ModelRole, ModelStreamChunk, ModelToolCall, TokenUsage,
 };
+use crate::domain::secret_scanner::SecretScanner;
 use crate::infrastructure::db::Db;
 use crate::infrastructure::minimax_provider::{
     MiniMaxConfig, MiniMaxModelProvider, MiniMaxTransport,
@@ -56,6 +58,34 @@ pub trait ProviderHttpTransport: Send + Sync {
         headers: &[HttpRequestHeader],
         body: &Value,
     ) -> Result<(u16, Value), ModelError>;
+
+    /// Stream Server-Sent Events lines from a POST JSON endpoint.
+    /// Defaults to a single non-streaming `post_json` call returning a synthetic `data:` line.
+    fn post_json_sse(
+        &self,
+        url: &str,
+        headers: &[HttpRequestHeader],
+        body: &Value,
+        cancellation: Option<&CancellationHandle>,
+        on_line: &mut dyn FnMut(&str) -> bool,
+    ) -> Result<u16, ModelError> {
+        if cancellation.is_some_and(|c| c.is_cancelled()) {
+            return Err(ModelError::new(
+                ModelErrorKind::Cancelled,
+                "Cancelled before provider request",
+                false,
+            ));
+        }
+        let mut non_stream_body = body.clone();
+        if let Some(obj) = non_stream_body.as_object_mut() {
+            obj.insert("stream".to_string(), json!(false));
+        }
+        let (status, val) = self.post_json(url, headers, &non_stream_body)?;
+        let line = format!("data: {val}");
+        let _ = on_line(&line);
+        let _ = on_line("data: [DONE]");
+        Ok(status)
+    }
 }
 
 /// Bridge adapting [`ProviderHttpTransport`] to [`MiniMaxTransport`].
@@ -137,6 +167,64 @@ impl OpenAiModelProvider {
 }
 
 impl ModelProvider for OpenAiModelProvider {
+    fn supports_streaming(&self) -> bool {
+        !self.config.use_responses_api && !self.config.base_url.trim_end_matches('/').ends_with("/responses")
+    }
+
+    fn generate_streaming(
+        &self,
+        request: &ModelRequest,
+        cancellation: Option<&CancellationHandle>,
+        on_chunk: &mut dyn FnMut(ModelStreamChunk),
+    ) -> Result<ModelResponse, ModelError> {
+        if !self.supports_streaming() {
+            let resp = self.generate(request)?;
+            if let Some(ref c) = resp.content {
+                if !c.is_empty() {
+                    on_chunk(ModelStreamChunk {
+                        content_delta: Some(c.clone()),
+                        reasoning_delta: None,
+                        done: false,
+                    });
+                }
+            }
+            on_chunk(ModelStreamChunk {
+                content_delta: None,
+                reasoning_delta: None,
+                done: true,
+            });
+            return Ok(resp);
+        }
+        if self.config.api_key.trim().is_empty() {
+            return Err(ModelError::new(
+                ModelErrorKind::AuthFailed,
+                "OpenAI API key is missing",
+                false,
+            ));
+        }
+        let model = resolve_model_name(&request.model, &self.config.default_model)?;
+        let base = self.config.base_url.trim_end_matches('/');
+        let headers = vec![HttpRequestHeader::new(
+            "Authorization",
+            format!("Bearer {}", self.config.api_key),
+        )];
+        let url = format!("{base}/chat/completions");
+        let mut body = build_openai_compat_chat_body(&model, request, true, false);
+        if let Some(max_tokens) = request.max_tokens {
+            body["max_completion_tokens"] = json!(max_tokens);
+        }
+        body["stream"] = json!(true);
+        stream_openai_chat_sse(
+            self.transport.as_ref(),
+            &url,
+            &headers,
+            &body,
+            "openai",
+            cancellation,
+            on_chunk,
+        )
+    }
+
     fn generate(&self, request: &ModelRequest) -> Result<ModelResponse, ModelError> {
         if self.config.api_key.trim().is_empty() {
             return Err(ModelError::new(
@@ -230,6 +318,46 @@ impl OpenRouterModelProvider {
 }
 
 impl ModelProvider for OpenRouterModelProvider {
+    fn supports_streaming(&self) -> bool {
+        true
+    }
+
+    fn generate_streaming(
+        &self,
+        request: &ModelRequest,
+        cancellation: Option<&CancellationHandle>,
+        on_chunk: &mut dyn FnMut(ModelStreamChunk),
+    ) -> Result<ModelResponse, ModelError> {
+        if self.config.api_key.trim().is_empty() {
+            return Err(ModelError::new(
+                ModelErrorKind::AuthFailed,
+                "OpenRouter API key is missing",
+                false,
+            ));
+        }
+        let model = resolve_model_name(&request.model, &self.config.default_model)?;
+        let url = format!("{}/chat/completions", self.config.base_url.trim_end_matches('/'));
+        let headers = vec![
+            HttpRequestHeader::new("Authorization", format!("Bearer {}", self.config.api_key)),
+            HttpRequestHeader::new("HTTP-Referer", self.config.referer.clone()),
+            HttpRequestHeader::new("X-Title", self.config.title.clone()),
+        ];
+        let mut body = build_openai_compat_chat_body(&model, request, true, false);
+        if let Some(max_tokens) = request.max_tokens {
+            body["max_tokens"] = json!(max_tokens);
+        }
+        body["stream"] = json!(true);
+        stream_openai_chat_sse(
+            self.transport.as_ref(),
+            &url,
+            &headers,
+            &body,
+            "openrouter",
+            cancellation,
+            on_chunk,
+        )
+    }
+
     fn generate(&self, request: &ModelRequest) -> Result<ModelResponse, ModelError> {
         if self.config.api_key.trim().is_empty() {
             return Err(ModelError::new(
@@ -367,6 +495,40 @@ impl CustomOpenAiModelProvider {
 }
 
 impl ModelProvider for CustomOpenAiModelProvider {
+    fn supports_streaming(&self) -> bool {
+        true
+    }
+
+    fn generate_streaming(
+        &self,
+        request: &ModelRequest,
+        cancellation: Option<&CancellationHandle>,
+        on_chunk: &mut dyn FnMut(ModelStreamChunk),
+    ) -> Result<ModelResponse, ModelError> {
+        validate_base_url(&self.config.base_url)?;
+        let model = resolve_model_name(&request.model, &self.config.default_model)?;
+        let url = format!("{}/chat/completions", self.config.base_url.trim_end_matches('/'));
+        let mut headers = Vec::new();
+        if let Some(key) = self.config.api_key.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            headers.push(HttpRequestHeader::new("Authorization", format!("Bearer {key}")));
+        }
+        let mut body =
+            build_openai_compat_chat_body(&model, request, self.config.supports_tools, true);
+        if let Some(max_tokens) = request.max_tokens {
+            body["max_tokens"] = json!(max_tokens);
+        }
+        body["stream"] = json!(true);
+        stream_openai_chat_sse(
+            self.transport.as_ref(),
+            &url,
+            &headers,
+            &body,
+            "custom",
+            cancellation,
+            on_chunk,
+        )
+    }
+
     fn generate(&self, request: &ModelRequest) -> Result<ModelResponse, ModelError> {
         validate_base_url(&self.config.base_url)?;
         let model = resolve_model_name(&request.model, &self.config.default_model)?;
@@ -1102,3 +1264,197 @@ fn parse_ollama_chat_response(status: u16, body: &Value) -> Result<ModelResponse
 
 #[allow(dead_code)]
 fn _keep_thinking_mode_import(_: ThinkingMode) {}
+
+fn stream_openai_chat_sse(
+    transport: &dyn ProviderHttpTransport,
+    url: &str,
+    headers: &[HttpRequestHeader],
+    body: &Value,
+    provider_label: &str,
+    cancellation: Option<&CancellationHandle>,
+    on_chunk: &mut dyn FnMut(ModelStreamChunk),
+) -> Result<ModelResponse, ModelError> {
+    let scanner = SecretScanner::new();
+    let max_attempts = 2usize;
+
+    for attempt in 0..max_attempts {
+        if cancellation.is_some_and(|c| c.is_cancelled()) {
+            return Err(ModelError::new(
+                ModelErrorKind::Cancelled,
+                "Request cancelled before streaming attempt",
+                false,
+            ));
+        }
+
+        let mut content_acc = String::new();
+        let mut reasoning_acc = String::new();
+        let mut tool_acc: Vec<(String, String, String)> = Vec::new();
+        let mut finish_reason: Option<String> = None;
+        let mut usage: Option<TokenUsage> = None;
+        let mut model_name: Option<String> = None;
+        let mut chunks_emitted = false;
+        let mut raw_error_payload: Option<Value> = None;
+
+        let status_res = transport.post_json_sse(url, headers, body, cancellation, &mut |line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with(':') {
+                return true;
+            }
+            let data = trimmed.strip_prefix("data:").map(str::trim).unwrap_or(trimmed);
+            if data == "[DONE]" {
+                return false;
+            }
+            let Ok(chunk_json) = serde_json::from_str::<Value>(data) else {
+                return true;
+            };
+            if chunk_json.get("error").is_some() {
+                raw_error_payload = Some(chunk_json);
+                return false;
+            }
+            if model_name.is_none() {
+                model_name = chunk_json
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+            }
+            if let Some(u) = chunk_json.get("usage") {
+                let pt = u.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0);
+                let ct = u.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0);
+                let tt = u.get("total_tokens").and_then(Value::as_u64).unwrap_or(pt + ct);
+                if pt > 0 || ct > 0 || tt > 0 {
+                    usage = Some(TokenUsage {
+                        prompt_tokens: pt,
+                        completion_tokens: ct,
+                        total_tokens: tt,
+                    });
+                }
+            }
+            if let Some(choice) = chunk_json
+                .get("choices")
+                .and_then(Value::as_array)
+                .and_then(|arr| arr.first())
+            {
+                if let Some(fr) = choice.get("finish_reason").and_then(Value::as_str) {
+                    finish_reason = Some(fr.to_string());
+                }
+                // Support both streaming `delta` and fallback non-streaming `message`
+                let delta = choice.get("delta").or_else(|| choice.get("message"));
+                if let Some(d) = delta {
+                    let c_delta = d
+                        .get("content")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string);
+                    let r_delta = d
+                        .get("reasoning_content")
+                        .or_else(|| d.get("reasoning"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string);
+
+                    if let Some(ref c) = c_delta {
+                        content_acc.push_str(c);
+                    }
+                    if let Some(ref r) = r_delta {
+                        reasoning_acc.push_str(r);
+                    }
+                    if c_delta.is_some() || r_delta.is_some() {
+                        chunks_emitted = true;
+                        on_chunk(ModelStreamChunk {
+                            content_delta: c_delta,
+                            reasoning_delta: r_delta,
+                            done: false,
+                        });
+                    }
+
+                    if let Some(tcs) = d.get("tool_calls").and_then(Value::as_array) {
+                        for tc in tcs {
+                            let idx = tc.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+                            while tool_acc.len() <= idx {
+                                tool_acc.push((String::new(), String::new(), String::new()));
+                            }
+                            if let Some(id) = tc.get("id").and_then(Value::as_str) {
+                                tool_acc[idx].0 = id.to_string();
+                            }
+                            if let Some(func) = tc.get("function") {
+                                if let Some(name) = func.get("name").and_then(Value::as_str) {
+                                    tool_acc[idx].1.push_str(name);
+                                }
+                                if let Some(args) = func.get("arguments").and_then(Value::as_str) {
+                                    tool_acc[idx].2.push_str(args);
+                                } else if let Some(args_obj) = func.get("arguments").filter(|v| v.is_object()) {
+                                    tool_acc[idx].2 = args_obj.to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            true
+        });
+
+        match status_res {
+            Ok(status) if status == 200 && raw_error_payload.is_none() => {
+                if cancellation.is_some_and(|c| c.is_cancelled()) {
+                    return Err(ModelError::new(
+                        ModelErrorKind::Cancelled,
+                        "Provider stream cancelled",
+                        false,
+                    ));
+                }
+                on_chunk(ModelStreamChunk {
+                    content_delta: None,
+                    reasoning_delta: None,
+                    done: true,
+                });
+                let tool_calls = tool_acc
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, (_, name, _))| !name.is_empty())
+                    .map(|(idx, (id, name, args_str))| {
+                        let arguments = serde_json::from_str::<Value>(&args_str)
+                            .unwrap_or_else(|_| json!({}));
+                        ModelToolCall {
+                            id: if id.is_empty() { format!("call_{idx}") } else { id },
+                            name,
+                            arguments,
+                        }
+                    })
+                    .collect();
+
+                return Ok(ModelResponse {
+                    content: (!content_acc.is_empty()).then_some(content_acc),
+                    reasoning_content: (!reasoning_acc.is_empty()).then_some(reasoning_acc),
+                    tool_calls,
+                    finish_reason,
+                    usage,
+                    model: model_name,
+                });
+            }
+            Ok(status) => {
+                let err_val = raw_error_payload.unwrap_or_else(|| json!({ "status": status }));
+                let mut err = map_http_error(provider_label, status, &err_val);
+                err.message = scanner.redact(&err.message);
+                if err.retryable && !chunks_emitted && attempt + 1 < max_attempts {
+                    std::thread::sleep(std::time::Duration::from_millis(150 * (attempt as u64 + 1)));
+                    continue;
+                }
+                return Err(err);
+            }
+            Err(mut err) => {
+                err.message = scanner.redact(&err.message);
+                if err.retryable && !chunks_emitted && attempt + 1 < max_attempts {
+                    std::thread::sleep(std::time::Duration::from_millis(150 * (attempt as u64 + 1)));
+                    continue;
+                }
+                return Err(err);
+            }
+        }
+    }
+
+    Err(ModelError::new(
+        ModelErrorKind::Unavailable,
+        "Provider streaming exhausted retries",
+        false,
+    ))
+}

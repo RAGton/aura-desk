@@ -3833,6 +3833,7 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
       return { handled: true, result: record };
     }
 
+    case "agents_run_start_background":
     case "agents_run_with_model": {
       const goal = String(args.goal ?? "").trim();
       if (!goal) throw new Error("agents_run_with_model: goal is required");
@@ -4021,6 +4022,26 @@ export async function handleAuraBrowserIpc<TDb extends BrowserAuraStateSlice>(
           completedSteps: 0,
           totalSteps: (found.plan ?? []).length,
           finalResult: null,
+          error: null,
+          eventsCount: (db.agentEvents ?? []).filter((e) => e.runId === found.id).length,
+        } satisfies AgentExecutionSummary,
+      };
+    }
+
+    case "agents_run_get": {
+      const runId = String(args.runId ?? args.run_id ?? "");
+      const runs = db.agentRuns ?? [];
+      const found = runs.find((r) => r.id === runId);
+      if (!found) throw new Error(`agent_run not found: ${runId}`);
+      return {
+        handled: true,
+        result: {
+          runId: found.id,
+          status: found.status,
+          goal: found.goal,
+          completedSteps: 0,
+          totalSteps: (found.plan ?? []).length,
+          finalResult: found.resultSummary ? { answer: found.resultSummary } : null,
           error: null,
           eventsCount: (db.agentEvents ?? []).filter((e) => e.runId === found.id).length,
         } satisfies AgentExecutionSummary,

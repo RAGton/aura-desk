@@ -183,7 +183,9 @@ fn map_error_kind(err: &ModelError) -> ProviderErrorKind {
             }
         }
         ModelErrorKind::InvalidRequest => ProviderErrorKind::RequestInvalid,
-        ModelErrorKind::MalformedResponse | ModelErrorKind::Internal => ProviderErrorKind::Unknown,
+        ModelErrorKind::MalformedResponse
+        | ModelErrorKind::Cancelled
+        | ModelErrorKind::Internal => ProviderErrorKind::Unknown,
     }
 }
 

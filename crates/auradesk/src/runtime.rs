@@ -153,6 +153,20 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
                 format!("open db {data_dir:?}: {e}")
             })?);
 
+            match auradesk_core::application::agent_runtime::ExecutionRuntime::reconcile_orphans(&db) {
+                Ok(reconciled) if !reconciled.is_empty() => {
+                    crate::logging::log_info(format!(
+                        "startup reconciled {} orphaned agent run(s): {:?}",
+                        reconciled.len(),
+                        reconciled
+                    ));
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    crate::logging::log_error(format!("startup orphan reconciliation failed: {err}"));
+                }
+            }
+
             match auradesk_core::application::provider_migration::migrate_legacy_provider_settings(
                 &db,
                 &auradesk_core::infrastructure::secret_store::SecretStore::default(),
@@ -711,6 +725,8 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
             crate::ipc::agents::agents_step_approve,
             crate::ipc::agents::agents_events_list,
             crate::ipc::agents::agents_run_with_model,
+            crate::ipc::agents::agents_run_start_background,
+            crate::ipc::agents::agents_run_get,
         ])
 }
 
