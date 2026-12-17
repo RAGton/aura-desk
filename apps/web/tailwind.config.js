@@ -28,6 +28,10 @@ export default {
           info: "rgb(var(--status-info) / <alpha-value>)",
         },
       },
+      fontFamily: {
+        sans: ["var(--font-sans)"],
+        mono: ["var(--font-mono)"],
+      },
       borderRadius: {
         "aura-sm": "var(--radius-sm)",
         "aura-md": "var(--radius-md)",
@@ -37,6 +41,10 @@ export default {
       boxShadow: {
         "aura-surface": "var(--shadow-surface)",
         "aura-elevated": "var(--shadow-elevated)",
+      },
+      transitionTimingFunction: {
+        "aura-standard": "var(--ease-standard)",
+        "aura-enter": "var(--ease-enter)",
       },
     },
   },

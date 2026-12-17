@@ -171,13 +171,13 @@ export function PluginsSection() {
 
   return (
     <div className="space-y-6 text-sm">
-      <div className="flex items-center justify-between pb-3 border-b border-border/40">
+      <div className="flex items-center justify-between pb-3 border-b border-aura-border/25">
         <div>
-          <h3 className="text-base font-medium text-foreground flex items-center gap-2">
+          <h3 className="text-base font-medium text-aura-primary flex items-center gap-2">
             <Layers className="w-5 h-5 text-indigo-400" aria-hidden="true" />
             {t("settings.plugins.title")}
           </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-aura-text-muted mt-0.5">
             {t("settings.plugins.subtitle")}
           </p>
         </div>
@@ -188,8 +188,8 @@ export function PluginsSection() {
       </div>
 
       {/* Install from GitHub / Git Repository */}
-      <div className="rounded-lg border border-border/40 bg-card/50 p-4 space-y-3">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+      <div className="rounded-lg border border-aura-border/25 bg-aura-surface p-4 space-y-3">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted flex items-center gap-1.5">
           <GitBranch className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
           {t("settings.plugins.gitTitle")}
         </h4>
@@ -200,7 +200,7 @@ export function PluginsSection() {
             placeholder={t("settings.plugins.gitUrlPlaceholder")}
             value={gitUrlInput}
             onChange={(e) => setGitUrlInput(e.target.value)}
-            className="px-3 py-1.5 text-xs rounded bg-background border border-border/50 text-foreground flex-1 focus:outline-none focus:border-indigo-500"
+            className="px-3 py-1.5 text-xs rounded bg-aura-surface border border-aura-border/35 text-aura-primary flex-1 focus:outline-none focus:border-indigo-500"
           />
           <Button
             size="sm"
@@ -214,15 +214,15 @@ export function PluginsSection() {
               : t("settings.plugins.installFromGithub")}
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-[11px] text-aura-text-muted">
           {t("settings.plugins.gitHint")}
         </p>
       </div>
 
       {/* Discover Local Plugins */}
       {discoverable.length > 0 && (
-        <div className="rounded-lg border border-border/40 bg-card/50 p-4 space-y-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="rounded-lg border border-aura-border/25 bg-aura-surface p-4 space-y-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted">
             {t("settings.plugins.localTitle")}
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -231,10 +231,10 @@ export function PluginsSection() {
               return (
                 <div
                   key={d.id}
-                  className="flex items-center justify-between p-3 rounded border border-border/30 bg-background/50"
+                  className="flex items-center justify-between p-3 rounded border border-aura-border/20 bg-aura-elevated"
                 >
                   <div>
-                    <div className="font-medium text-foreground flex items-center gap-2">
+                    <div className="font-medium text-aura-primary flex items-center gap-2">
                       {d.name}
                       <Badge variant="neutral" className="text-[10px]">
                         v{d.version}
@@ -243,7 +243,7 @@ export function PluginsSection() {
                         {t("settings.plugins.contractLabel")} {d.contract_version}
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-xs text-aura-text-muted mt-0.5">
                       {d.description}
                     </p>
                   </div>
@@ -270,23 +270,23 @@ export function PluginsSection() {
 
       {/* Installed Plugins */}
       <div className="space-y-4">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted">
           {t("settings.plugins.installedTitle")}
         </h4>
         {plugins.length === 0 ? (
-          <div className="text-center p-6 rounded-lg border border-dashed border-border/50 text-muted-foreground">
+          <div className="text-center p-6 rounded-lg border border-dashed border-aura-border/35 text-aura-text-muted">
             {t("settings.plugins.empty")}
           </div>
         ) : (
           plugins.map((plugin) => (
             <div
               key={plugin.id}
-              className="rounded-lg border border-border/40 bg-card/30 p-4 space-y-4"
+              className="rounded-lg border border-aura-border/25 bg-aura-surface p-4 space-y-4"
             >
               <div className="flex items-start justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-foreground text-sm">
+                    <span className="font-semibold text-aura-primary text-sm">
                       {plugin.name}
                     </span>
                     <Badge variant={plugin.enabled ? "success" : "neutral"}>
@@ -294,12 +294,12 @@ export function PluginsSection() {
                         ? t("settings.plugins.active")
                         : t("settings.plugins.disabled")}
                     </Badge>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-aura-text-muted">
                       v{plugin.version} ({t("settings.plugins.contractLabel")}{" "}
                       {plugin.contract_version})
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">
+                  <p className="text-xs text-aura-text-muted mt-1">
                     {plugin.description}
                   </p>
                 </div>
@@ -351,8 +351,8 @@ export function PluginsSection() {
               </div>
 
               {/* Permissions */}
-              <div className="pt-2 border-t border-border/30">
-                <h5 className="text-xs font-medium text-foreground mb-2 flex items-center gap-1.5">
+              <div className="pt-2 border-t border-aura-border/20">
+                <h5 className="text-xs font-medium text-aura-primary mb-2 flex items-center gap-1.5">
                   <Shield className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
                   {t("settings.plugins.permissionsTitle")}
                 </h5>
@@ -367,13 +367,13 @@ export function PluginsSection() {
                       className={`text-xs px-2.5 py-1 rounded border transition-colors flex items-center gap-1.5 ${
                         p.granted
                           ? "bg-emerald-500/10 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/20"
-                          : "bg-muted/30 border-border/40 text-muted-foreground hover:bg-muted/50"
+                          : "bg-aura-muted/30 border-aura-border/25 text-aura-text-muted hover:bg-aura-muted/50"
                       }`}
                     >
                       {p.granted ? (
                         <CheckCircle className="w-3 h-3 text-emerald-400" aria-hidden="true" />
                       ) : (
-                        <XCircle className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+                        <XCircle className="w-3 h-3 text-aura-text-muted" aria-hidden="true" />
                       )}
                       <span>{p.permission}</span>
                     </button>
@@ -382,14 +382,14 @@ export function PluginsSection() {
               </div>
 
               {/* Secret Store */}
-              <div className="pt-2 border-t border-border/30">
-                <h5 className="text-xs font-medium text-foreground mb-2 flex items-center gap-1.5">
+              <div className="pt-2 border-t border-aura-border/20">
+                <h5 className="text-xs font-medium text-aura-primary mb-2 flex items-center gap-1.5">
                   <Key className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
                   {t("settings.plugins.vaultTitle")}
                 </h5>
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1.5 text-xs">
-                    <span className="text-muted-foreground">
+                    <span className="text-aura-text-muted">
                       {t("settings.plugins.secretState")}:
                     </span>
                     {hasSecretMap[plugin.id] ? (
@@ -413,7 +413,7 @@ export function PluginsSection() {
                       onChange={(e) =>
                         setSecretInput({ ...secretInput, [plugin.id]: e.target.value })
                       }
-                      className="px-2.5 py-1 text-xs rounded bg-background border border-border/50 text-foreground w-full focus:outline-none focus:border-indigo-500"
+                      className="px-2.5 py-1 text-xs rounded bg-aura-surface border border-aura-border/35 text-aura-primary w-full focus:outline-none focus:border-indigo-500"
                     />
                     <Button
                       size="sm"
@@ -427,8 +427,8 @@ export function PluginsSection() {
               </div>
 
               {/* Actions & Human Confirmation demo */}
-              <div className="pt-2 border-t border-border/30 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">
+              <div className="pt-2 border-t border-aura-border/20 flex items-center justify-between">
+                <span className="text-xs text-aura-text-muted">
                   {t("settings.plugins.actionsLabel")}
                 </span>
                 <div className="flex items-center gap-2">
@@ -458,13 +458,13 @@ export function PluginsSection() {
       </div>
 
       {/* Audit Log */}
-      <div className="rounded-lg border border-border/40 bg-card/30 p-4 space-y-3">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+      <div className="rounded-lg border border-aura-border/25 bg-aura-surface p-4 space-y-3">
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-aura-text-muted flex items-center gap-2">
           <Eye className="w-4 h-4 text-purple-400" aria-hidden="true" />
           {t("settings.plugins.auditTitle")}
         </h4>
         {audits.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-aura-text-muted">
             {t("settings.plugins.auditEmpty")}
           </p>
         ) : (
@@ -472,7 +472,7 @@ export function PluginsSection() {
             {audits.map((a) => (
               <div
                 key={a.id}
-                className="text-xs flex items-center justify-between p-2 rounded bg-background/40 border border-border/20"
+                className="text-xs flex items-center justify-between p-2 rounded bg-aura-elevated border border-aura-border/15"
               >
                 <div className="flex items-center gap-2">
                   <Badge
@@ -481,16 +481,16 @@ export function PluginsSection() {
                   >
                     {a.status}
                   </Badge>
-                  <span className="font-semibold text-foreground">{a.plugin_id}</span>
-                  <span className="text-muted-foreground">&rarr;</span>
-                  <span className="text-foreground">{a.action}</span>
+                  <span className="font-semibold text-aura-primary">{a.plugin_id}</span>
+                  <span className="text-aura-text-muted">&rarr;</span>
+                  <span className="text-aura-primary">{a.action}</span>
                   {a.user_confirmed && (
                     <Badge variant="neutral" className="text-[9px]">
                       {t("settings.plugins.userApproved")}
                     </Badge>
                   )}
                 </div>
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-[10px] text-aura-text-muted">
                   {new Date(a.created_at).toLocaleTimeString()}
                 </span>
               </div>
