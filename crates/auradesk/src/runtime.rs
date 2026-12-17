@@ -122,6 +122,7 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
                     if let Some(settings) = wv.settings() {
                         settings.set_enable_media_stream(true);
                         settings.set_enable_webaudio(true);
+                        settings.set_media_playback_requires_user_gesture(false);
                     }
                     wv.connect_permission_request(|_wv, request| {
                         if request.is::<UserMediaPermissionRequest>() {

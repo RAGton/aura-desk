@@ -59,6 +59,26 @@
           pkgs.openssl
         ];
 
+        # Runtime library path for dlopen()-based dependencies in devShell
+        # (e.g., `libappindicator-sys` loading `libayatana-appindicator3.so.1`
+        # during `cargo tauri dev` / `cargo run`).
+        devRuntimeLibPath = pkgs.lib.makeLibraryPath [
+          pkgs.libayatana-appindicator
+          pkgs.gtk3
+          pkgs.gdk-pixbuf
+          pkgs.glib
+          pkgs.webkitgtk_4_1
+          pkgs.libsoup_3
+          pkgs.librsvg
+          pkgs.openssl
+          pkgs.atk
+          pkgs.cairo
+          pkgs.pango
+          pkgs.wayland
+          pkgs.libpulseaudio
+          pkgs.pipewire
+        ];
+
         # Use the pinned overlay toolchain for both Rust packages. The
         # default nixpkgs rustPlatform is otherwise independent of the
         # rust-overlay selection above.
@@ -233,8 +253,15 @@
             # (which includes transitive .dev deps like glib-2.0, cairo,
             # pango, atk, gdk-pixbuf) while prioritizing explicit Tauri deps.
             export PKG_CONFIG_PATH="${pkgConfigPath}''${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+            export LD_LIBRARY_PATH="${devRuntimeLibPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
             export RUST_SRC_PATH="${rust}/lib/rustlib/src/rust/src"
-            export WEBKIT_DISABLE_COMPOSITING_MODE=1
+            # WebKitGTK 2.54.1 on NVIDIA + Wayland renders black when
+            # WEBKIT_DISABLE_COMPOSITING_MODE=1 is set and hits Error 71
+            # without WEBKIT_DISABLE_DMABUF_RENDERER=1. Running GTK via
+            # XWayland (GDK_BACKEND=x11) with compositing enabled and
+            # DMABUF disabled renders all Tauri windows reliably.
+            export GDK_BACKEND="''${GDK_BACKEND:-x11}"
+            export WEBKIT_DISABLE_DMABUF_RENDERER=1
             export GST_PLUGIN_SYSTEM_PATH_1_0="${pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
               pkgs.gst_all_1.gstreamer
               pkgs.gst_all_1.gst-plugins-base
